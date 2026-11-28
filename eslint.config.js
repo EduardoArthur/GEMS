@@ -1,5 +1,5 @@
 /**
- * ESLint Configuration for GD-KS
+ * ESLint configuration for GEMS
  */
 
 export default [
@@ -8,8 +8,8 @@ export default [
       'node_modules/**',
       'dist/**',
       'build/**',
-      '_gdks/**',
-      '_gdks-output/**'
+      '_gems/**',
+      '_gems-output/**'
     ]
   },
   {

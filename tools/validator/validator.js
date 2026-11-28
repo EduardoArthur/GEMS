@@ -1,8 +1,7 @@
 /**
- * GD-KS Schema Validator
+ * GEMS Schema Validator
  *
  * Validates YAML files against JSON Schemas.
- * Introduced in v0.4 (Sprint 1) to catch structural drift across agents/workflows/modules.
  */
 
 import Ajv from 'ajv/dist/2020.js';
@@ -39,11 +38,8 @@ export class SchemaValidator {
       agent: 'agent.schema.json',
       workflow: 'workflow.schema.json',
       module: 'module.schema.json',
-      'project-state': 'project-state.schema.json',
       'migration-artifact': 'migration-artifact.schema.json',
-      contract: 'contract.schema.json',
-      'engine-profile': 'engine-profile.schema.json',
-      preset: 'preset.schema.json'
+      'engine-profile': 'engine-profile.schema.json'
     };
 
     for (const [key, file] of Object.entries(schemaFiles)) {
@@ -133,13 +129,16 @@ function formatError(err) {
 /**
  * Convenience: singleton loader for one-off validations.
  */
-let _singleton = null;
-export async function getValidator() {
-  if (!_singleton) {
-    _singleton = new SchemaValidator();
-    await _singleton.load();
+let validatorPromise;
+export function getValidator() {
+  if (!validatorPromise) {
+    const validator = new SchemaValidator();
+    validatorPromise = validator.load().then(() => validator).catch(error => {
+      validatorPromise = undefined;
+      throw error;
+    });
   }
-  return _singleton;
+  return validatorPromise;
 }
 
 /**
@@ -147,7 +146,7 @@ export async function getValidator() {
  */
 export async function runCli(argv) {
   const args = parseArgs(argv);
-  const projectRoot = resolve(__dirname, '..', '..');
+  const sourceRoot = resolve(__dirname, '..', '..', 'src', 'gems');
 
   const validator = await getValidator();
 
@@ -156,7 +155,7 @@ export async function runCli(argv) {
   if (!args.type || args.type === 'all' || args.type === 'agent') {
     plans.push({
       schemaName: 'agent',
-      dir: args.path || join(projectRoot, 'src'),
+      dir: args.path || sourceRoot,
       pattern: /\.agent\.yaml$/
     });
   }
@@ -164,7 +163,7 @@ export async function runCli(argv) {
   if (!args.type || args.type === 'all' || args.type === 'workflow') {
     plans.push({
       schemaName: 'workflow',
-      dir: args.path || join(projectRoot, 'src'),
+      dir: args.path || sourceRoot,
       pattern: /^workflow\.yaml$/
     });
   }
@@ -172,7 +171,7 @@ export async function runCli(argv) {
   if (!args.type || args.type === 'all' || args.type === 'module') {
     plans.push({
       schemaName: 'module',
-      dir: args.path || join(projectRoot, 'src'),
+      dir: args.path || sourceRoot,
       pattern: /^module\.yaml$/
     });
   }
@@ -180,24 +179,8 @@ export async function runCli(argv) {
   if (!args.type || args.type === 'all' || args.type === 'engine-profile') {
     plans.push({
       schemaName: 'engine-profile',
-      dir: args.path || join(projectRoot, 'src'),
+      dir: args.path || sourceRoot,
       pattern: /^engine-profile\.yaml$/
-    });
-  }
-
-  if (!args.type || args.type === 'all' || args.type === 'contract') {
-    plans.push({
-      schemaName: 'contract',
-      dir: args.path || join(projectRoot, 'src'),
-      pattern: /\.contract\.yaml$/
-    });
-  }
-
-  if (!args.type || args.type === 'all' || args.type === 'preset') {
-    plans.push({
-      schemaName: 'preset',
-      dir: args.path || join(projectRoot, 'src'),
-      pattern: /\.preset\.yaml$/
     });
   }
 

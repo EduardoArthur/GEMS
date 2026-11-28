@@ -1,9 +1,27 @@
-export const nextPhase = {
-  diagnosis: 'planning',
-  planning: 'implementation',
-  implementation: 'verification',
-  verification: 'complete'
+export const handoffs = {
+  diagnosis: {
+    next: 'planning', recipient: 'Migration Planner',
+    artifacts: ['migration-setup.json', 'migration-diagnosis.json'],
+    checks: 'Project setup, source directory, diagnosis coverage, reference scenarios, and unresolved blockers.'
+  },
+  planning: {
+    next: 'implementation', recipient: 'Engine Specialist',
+    artifacts: ['migration-plan.json'],
+    checks: 'Accepted diagnosis, unit dependencies and paths, mandatory equivalence criteria, and approval of the exact plan.'
+  },
+  implementation: {
+    next: 'verification', recipient: 'Equivalence Verifier',
+    artifacts: ['migration-plan.json', 'attempts/<id>.json'],
+    checks: 'Current passing attempts for all units, technical evidence, and matching candidate files.'
+  },
+  verification: {
+    next: 'complete', recipient: 'Developer',
+    artifacts: ['migration-verification.json'],
+    checks: 'Matching plan and candidate, results for all criteria, and evidence for passing results.'
+  }
 };
+
+export const nextPhase = Object.fromEntries(Object.entries(handoffs).map(([phase, { next }]) => [phase, next]));
 
 export function passedAttempts(units, attempts) {
   const byUnit = new Map(units.map(unit => [unit.id, unit]));
@@ -64,6 +82,9 @@ export class MigrationContracts {
     await this.artifacts.verifySource(setup.data);
     const diagnosis = await this.artifacts.read('diagnosis');
     if (diagnosis.data.blockers.length) throw new Error(diagnosis.data.blockers.join('\n'));
+    if (!state.diagnosis && !diagnosis.data.reference_scenarios?.length) {
+      throw new Error('Record at least one reproducible reference scenario before handing off the diagnosis.');
+    }
     const input = { setup: setup.digest, diagnosis: diagnosis.digest, source_revision: diagnosis.data.source_revision };
     if (state.diagnosis && (input.setup !== state.diagnosis.setup || input.diagnosis !== state.diagnosis.diagnosis)) {
       throw new Error('Setup or diagnosis changed. Run gems replan to review the new inputs.');

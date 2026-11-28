@@ -9,6 +9,27 @@ function printContract(report) {
   if (!report.passed) process.exitCode = 1;
 }
 
+function printHandoff(report, format) {
+  if (format === 'json') return printContract(report);
+
+  const transition = report.next ? `${report.phase} → ${report.next}` : report.phase;
+  const status = report.passed ? (report.next ? 'Ready' : 'Delivery records intact') : 'Blocked';
+  const lines = [
+    `# Migration handoff — ${transition}`, '',
+    `**${status}** · History event ${report.sequence}`, '',
+    `Contract checks include ${report.checks.charAt(0).toLowerCase()}${report.checks.slice(1)}`
+  ];
+  if (report.recipient) lines.push('', `**Recipient** · ${report.recipient}`);
+  if (report.artifacts.length) {
+    lines.push('', '## Records for the receiving phase', '', ...report.artifacts.map(path => `- \`${path}\``));
+  }
+  if (report.blockers.length) {
+    lines.push('', '## Blockers', '', ...report.blockers.map(message => `    ${message}`));
+  }
+  console.log(lines.join('\n'));
+  if (!report.passed) process.exitCode = 1;
+}
+
 export function registerMigrationCommands(program) {
   program.command('status')
     .description('Show the current migration phase, approval, and blockers')
@@ -22,6 +43,11 @@ export function registerMigrationCommands(program) {
   program.command('validate')
     .description('Check the current phase contract without changing migration state')
     .action(async () => printContract(await (await Migration.load()).validate()));
+
+  program.command('handoff')
+    .description('Preview the current phase handoff without changing migration state')
+    .addOption(new Option('--format <format>', 'Output format').choices(['markdown', 'json']).default('markdown'))
+    .action(async ({ format }) => printHandoff(await (await Migration.load()).handoff(), format));
 
   program.command('advance')
     .description('Apply the current phase contract and record the outcome')

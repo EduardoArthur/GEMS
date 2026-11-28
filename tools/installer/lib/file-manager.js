@@ -1,5 +1,4 @@
 /**
- * GD-KS File Manager
  * Handles file system operations
  */
 
@@ -39,6 +38,18 @@ export class FileManager {
   async writeFile(filePath, content) {
     await this.ensureDir(dirname(filePath));
     await writeFile(filePath, content, 'utf-8');
+  }
+
+  /**
+   * Write a default file only when the path is unused.
+   */
+  async writeNewFile(filePath, content) {
+    await this.ensureDir(dirname(filePath));
+    try {
+      await writeFile(filePath, content, { flag: 'wx' });
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
   }
 
   /**

@@ -1,0 +1,55 @@
+schema_version: "1.0"
+
+engine:
+  id: "godot-4"
+  name: "Godot 4"
+  vendor: "Godot Foundation"
+  version_range: "4.0+"
+  documentation_url: "https://docs.godotengine.org/en/stable/"
+
+paradigms:
+  primary_languages:
+    - gdscript
+    - csharp
+  secondary_languages:
+    - cpp           # GDExtension for performance-critical modules
+  has_visual_scripting: false  # Removed in 4.x; signals + nodes cover most cases
+  has_ecs: false
+  has_gas: false
+  rendering:
+    - forward-plus
+    - mobile
+    - compatibility
+
+capabilities:
+  supports_platforms:
+    - pc
+    - console
+    - mobile
+    - web
+  multiplayer:
+    - high-level-multiplayer-api
+    - enet
+    - websocket
+  animation_systems:
+    - animation-player
+    - animation-tree
+    - skeleton2d-animation
+  physics:
+    - godot-physics
+    - jolt-physics     # optional extension
+  audio:
+    - audiostreamplayer
+    - audio-bus-system
+
+migration_guidance:
+  source_diagnosis:
+    - Inspect project settings, input actions, main scene, autoloads, scene instances, signal connections, scripts, and resources. Trace which behavior is authored in scenes and which is established at runtime.
+  target_planning:
+    - Map behavior to scenes, nodes, signals, and resources using the destination's conventions. Assign persistent services deliberately and specify how input and physics timing will be compared against the source.
+  target_implementation:
+    - Verify scene instances, resource references, and signal connections affected by each unit. Run an import or scene-load check and an isolated behavior test when the environment supports them.
+  target_verification:
+    - Run reference scenarios in the relevant scene and record the input actions, frames or physics ticks observed, and resource or scene configuration used.
+  consult_when:
+    - The migration depends on scene-tree lifecycles, signal order, editor-generated resources, or physics timing assumptions that are missing from the evidence.

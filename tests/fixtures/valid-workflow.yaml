@@ -2,7 +2,7 @@ name: test-workflow
 title: Test Workflow
 description: A fixture workflow used by the test suite to validate the workflow schema.
 version: 1.0.0
-module: design
+module: migration
 phase: 2
 
 metadata:
@@ -10,7 +10,7 @@ metadata:
   icon: '🧪'
   time_estimate: '5 minutes'
   difficulty: 'beginner'
-  output_path: '_gdks-output/test/'
+  output_path: '_gems-output/test/'
 
 agents:
   primary: test-agent

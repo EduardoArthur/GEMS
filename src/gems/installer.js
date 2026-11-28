@@ -1,0 +1,145 @@
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AgentCompiler } from '../../tools/installer/lib/agent-compiler.js';
+import { installIdeConfig } from '../../tools/installer/lib/ide-config.js';
+import { FileManager } from '../../tools/installer/lib/file-manager.js';
+import { GitignoreGenerator } from '../../tools/installer/lib/gitignore-generator.js';
+import { ModuleManager } from '../../tools/installer/lib/module-manager.js';
+import { EngineProfileManager, supportedEngines } from './engine-profiles.js';
+import { MigrationState } from './migration-state.js';
+
+const sourceDir = fileURLToPath(new URL('./', import.meta.url));
+const installFolder = '_gems';
+const modules = ['core', 'migration'];
+
+export class GemsInstaller {
+  constructor(options) {
+    this.config = options;
+    this.targetDir = options.targetDir;
+    this.installDir = join(this.targetDir, installFolder);
+    this.outputFolder = options.outputFolder || '_gems-output';
+    this.files = new FileManager();
+    this.moduleManager = new ModuleManager(sourceDir);
+    this.agentCompiler = new AgentCompiler({
+      additionalInstructions: [
+        '## Asking for User Input',
+        '',
+        '- When you need a decision or confirmation from the user and there are clear options, prefer the selectable question tool exposed by the session. In Codex use `request_user_input` or `request_user_input_async` when available. In Claude Code use `AskUserQuestion` when available.',
+        '- Offer two or three distinct options with short labels and explain their consequences when needed. Use a numbered list in chat when the tool is unavailable. Ask for free text when the answer is open-ended, such as a project path or exact version.',
+        '- If the next step depends on the choice, wait for the actual reply. Approval requires an explicit answer. A suggested or preselected option and a dismissed or unanswered question leave approval pending.',
+        '- If you are a delegated specialist, send the question and available options to the Orchestrator so it can ask in the main session.',
+        '',
+        ''
+      ].join('\n')
+    });
+  }
+
+  async install() {
+    await this.files.ensureDir(join(this.installDir, '_config'));
+
+    for (const moduleName of modules) {
+      await this.moduleManager.installModule(moduleName, join(this.installDir, moduleName));
+    }
+    await this.installEngineProfiles();
+    for (const moduleName of modules) {
+      await this.agentCompiler.compileAll(join(this.installDir, moduleName, 'agents'));
+    }
+    await this.writeProjectConfig();
+
+    const gitignore = GitignoreGenerator.generate(this.config.targetEngine, {
+      outputFolder: this.outputFolder
+    });
+    await this.files.writeNewFile(join(this.targetDir, '.gitignore'), gitignore);
+    await this.files.ensureDir(join(this.targetDir, this.outputFolder));
+    await new MigrationState(this.targetDir).initialize();
+
+    const artifacts = await this.listArtifacts();
+    const ideArtifacts = await installIdeConfig(
+      this.files, this.targetDir, this.config.ide,
+      join(sourceDir, 'ide-configs', 'instructions.md'),
+      artifacts.filter(file => file.endsWith('.agent.yaml'))
+    );
+    await this.writeManifest([...artifacts, ...ideArtifacts].sort());
+  }
+
+  async installEngineProfiles() {
+    const profiles = new EngineProfileManager();
+    const profileDir = join(this.installDir, 'migration', 'engine-profiles');
+
+    for (const { id } of supportedEngines) {
+      await this.files.writeYaml(join(profileDir, `${id}.yaml`), await profiles.load(id));
+    }
+  }
+
+  async writeProjectConfig() {
+    const configPath = join(this.installDir, '_config', 'project-config.yaml');
+    const existing = await this.files.exists(configPath) ? await this.files.readYaml(configPath) : {};
+    const { projectName, targetEngine, runtimeEntry, language, ide } = this.config;
+    await this.files.writeYaml(configPath, {
+      ...existing,
+      project: { name: projectName, ...existing?.project },
+      target_engine: targetEngine,
+      runtime: runtimeEntry ? { entry: runtimeEntry } : existing?.runtime,
+      settings: {
+        ...existing?.settings,
+        output_folder: this.outputFolder,
+        communication_language: language || 'en',
+        ide: ide || 'codex'
+      },
+      modules: { installed: modules }
+    });
+  }
+
+  async writeManifest(artifacts) {
+    const manifestPath = join(this.installDir, '_config', 'manifest.yaml');
+    const existing = await this.files.exists(manifestPath) ? await this.files.readYaml(manifestPath) : null;
+    const { installerVersion, projectName, language, targetEngine, ide } = this.config;
+    const manifest = {
+      gems_version: installerVersion,
+      installed_at: existing?.installed_at || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      installation: {
+        method: 'gems install',
+        node_version: process.version,
+        platform: process.platform,
+        arch: process.arch
+      },
+      modules: { installed: modules, available: modules },
+      project: {
+        name: projectName || 'My Game Project',
+        language: language || 'en',
+        output_folder: this.outputFolder,
+        target_engine: targetEngine,
+        ide: ide || 'codex'
+      },
+      agents: { compiled: true, format: 'markdown' },
+      artifacts
+    };
+    await this.files.writeYaml(manifestPath, manifest);
+  }
+
+  async listArtifacts() {
+    const files = new Set([`${installFolder}/_config/project-config.yaml`]);
+    for (const name of modules) {
+      const modulePath = `${installFolder}/${name}`;
+      const descriptor = await this.moduleManager.getModuleConfig(name);
+      files.add(`${modulePath}/module.yaml`);
+      for (const entry of descriptor.agents ?? []) {
+        const id = typeof entry === 'string' ? entry : entry.id;
+        files.add(`${modulePath}/agents/${id}.agent.yaml`);
+        files.add(`${modulePath}/agents/${id}.md`);
+      }
+      for (const entry of descriptor.workflows ?? []) {
+        const id = typeof entry === 'string' ? entry : entry.id;
+        files.add(`${modulePath}/workflows/${id}/workflow.yaml`);
+        files.add(`${modulePath}/workflows/${id}/instructions.md`);
+      }
+      const templates = join(this.moduleManager.getModulePath(name), 'templates');
+      for (const file of await this.files.listFiles(templates)) files.add(`${modulePath}/templates/${file}`);
+    }
+    for (const { id } of supportedEngines) {
+      files.add(`${installFolder}/migration/engine-profiles/${id}.yaml`);
+    }
+    return [...files];
+  }
+}

@@ -1,12 +1,13 @@
 import { Command, Option } from 'commander';
-import { ModuleManager } from '../../tools/installer/index.js';
+import { ideChoices } from '../../tools/installer/lib/ide-config.js';
+import { supportedEngines } from '../gems/engine-profiles.js';
 import { version } from '../version.js';
 import { installGems } from './commands/gems-install.js';
 import { registerMigrationCommands } from './commands/gems-migration.js';
 
 export async function runGemsCli(argv = process.argv) {
   const program = new Command();
-  const engines = ModuleManager.getAvailableEngines().map(({ id }) => id);
+  const engines = supportedEngines.map(({ id }) => id);
 
   program
     .name('gems')
@@ -17,7 +18,7 @@ export async function runGemsCli(argv = process.argv) {
     .command('install')
     .description('Install the GEMS migration agents in the current destination project')
     .addOption(new Option('--engine <id>', 'Destination engine').choices(engines))
-    .addOption(new Option('--ide <id>', 'Assistant integration').choices(['codex', 'none']))
+    .addOption(new Option('--ide <id>', 'Assistant integration').choices(ideChoices.map(({ value }) => value)))
     .option('-y, --yes', 'Skip prompts and use detected or saved settings')
     .action(options => installGems(options));
 

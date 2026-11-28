@@ -47,11 +47,26 @@ test('walks the installed workflows, preserves approval across reloads and valid
     const { destination, source, put, setup, diagnosis, plan } = await fixture(path);
     let migration = await Migration.load(destination);
     assert.equal((await migration.status()).phase, 'diagnosis');
+    const initial = await migration.history();
+    const blockedHandoff = await migration.handoff();
+    assert.equal(blockedHandoff.passed, false);
+    assert.equal(blockedHandoff.recipient, 'Migration Planner');
+    assert.match(blockedHandoff.blockers.join(), /Missing output artifact/);
+    assert.deepEqual(await migration.history(), initial);
     assert.equal((await migration.advance('orchestrator')).passed, false);
     await put('migration-setup.json', { ...setup, source_path: '.' });
     await put('migration-diagnosis.json', diagnosis);
     assert.match((await migration.validate()).blockers.join(), /must not overlap/);
     await put('migration-setup.json', setup);
+    await put('migration-diagnosis.json', { ...diagnosis, reference_scenarios: [] });
+    assert.match((await migration.handoff()).blockers.join(), /reproducible reference scenario/);
+    await put('migration-diagnosis.json', diagnosis);
+    const readyHandoff = await migration.handoff();
+    assert.equal(readyHandoff.passed, true);
+    assert.equal(readyHandoff.next, 'planning');
+    assert.deepEqual(readyHandoff.artifacts, ['migration-setup.json', 'migration-diagnosis.json']);
+    assert.equal((await migration.status()).sequence, readyHandoff.sequence);
+    assert.equal((await migration.status()).phase, 'diagnosis');
     assert.equal((await migration.advance('orchestrator')).next, 'planning');
 
     await put('migration-plan.json', plan);
@@ -139,7 +154,29 @@ test('walks the installed workflows, preserves approval across reloads and valid
     assert.equal(await readFile(join(source, 'project.godot'), 'utf8'), 'source fixture\n');
     await put('jump-run.log', 'Changed after delivery.');
     assert.match((await migration.validate()).blockers.join(), /evidence changed after completion/);
+    assert.equal((await migration.handoff()).passed, false);
   }, 'gems-workflows');
+});
+
+test('preserves a previously accepted diagnosis without reference scenarios', async () => {
+  await withSandbox(async ({ path }) => {
+    const { destination, put, setup, diagnosis, plan } = await fixture(path);
+    const migration = await Migration.load(destination);
+    await put('migration-setup.json', setup);
+    const olderDiagnosis = { ...diagnosis };
+    delete olderDiagnosis.reference_scenarios;
+    await put('migration-diagnosis.json', olderDiagnosis);
+    const current = await migration.state.current();
+    const setupArtifact = await migration.artifacts.read('setup');
+    const diagnosisArtifact = await migration.artifacts.read('diagnosis');
+    await migration.state.commit(current, {
+      ...current.state, phase: 'planning',
+      diagnosis: { setup: setupArtifact.digest, diagnosis: diagnosisArtifact.digest, source_revision: diagnosis.source_revision }
+    }, { type: 'phase-advanced', actor: 'orchestrator', next: 'planning' });
+    await put('migration-plan.json', plan);
+    await migration.approve('r1', 'developer');
+    assert.equal((await migration.handoff()).passed, true);
+  }, 'gems-older-diagnosis');
 });
 
 test('rejects cyclic or escaping units and restarts diagnosis if its inputs changed', async () => {

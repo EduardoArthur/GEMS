@@ -60,22 +60,21 @@ Use conventional commits:
 - `test:` Tests
 - `chore:` Maintenance
 
-Example: `feat: add UE5 architect agent`
+Example: `feat: extend Unreal migration diagnostics`
 
 ## Project Structure
 
 ```
-gd-ks/
-├── bin/           # CLI executables
+gems/
+├── bin/             # GEMS CLI entry point
 ├── src/
-│   ├── cli/       # CLI commands
-│   ├── core/      # Core system
-│   └── modules/   # Feature modules
+│   ├── cli/         # Installation and migration commands
+│   └── gems/        # Installer, agents, engine profiles, and migration workflow
 ├── tools/
-│   ├── installer/ # Installation system
-│   └── compiler/  # Agent compiler
-├── docs/          # Documentation
-└── samples/       # Example projects
+│   ├── installer/   # Agent compilation, file operations, and IDE integration
+│   └── validator/   # Agent, workflow, profile, and artifact schemas
+├── docs/            # Documentation
+└── tests/           # Unit, integration, and package tests
 ```
 
 ## Questions?

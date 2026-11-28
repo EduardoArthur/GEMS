@@ -1,5 +1,5 @@
 /**
- * Prettier Configuration for GD-KS
+ * Prettier configuration for GEMS
  */
 
 export default {

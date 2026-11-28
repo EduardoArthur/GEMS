@@ -2,11 +2,11 @@
 # Used by tests to validate a well-formed agent passes schema.
 
 metadata:
-  id: "_gdks/design/agents/test-agent.md"
+  id: "_gems/migration/agents/test-agent.md"
   name: "Testy"
   title: "Test Agent"
   icon: "🧪"
-  module: "design"
+  module: "migration"
   team: "Design"
   team_number: 2
   hasSidecar: false
@@ -26,7 +26,7 @@ critical_actions:
   - "Do nothing — I am a fixture"
 
 memories:
-  - "Test output folder: /tmp/gdks-test/"
+  - "Test output folder: _gems-output/"
 
 menu:
   - trigger: "ping"

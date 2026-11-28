@@ -2,7 +2,7 @@
 /**
  * validate-all.js
  *
- * Run the schema validator over every YAML file in src/.
+ * Run the schema validator over GEMS YAML files.
  * Exits non-zero if any file fails validation.
  *
  * Usage:

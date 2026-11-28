@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { MigrationArtifacts } from './migration-artifacts.js';
-import { MigrationContracts, changedPaths, passedAttempts } from './migration-contracts.js';
+import { MigrationContracts, changedPaths, handoffs, passedAttempts } from './migration-contracts.js';
 import { MigrationState } from './migration-state.js';
 
 export class Migration {
@@ -27,6 +27,22 @@ export class Migration {
 
   async validate() {
     return this.contracts.check((await this.state.current()).state);
+  }
+
+  async handoff() {
+    const { state, sequence } = await this.state.current();
+    const report = await this.contracts.check(state);
+    const handoff = handoffs[state.phase];
+    return {
+      phase: report.phase,
+      next: report.next,
+      sequence,
+      passed: report.passed,
+      blockers: report.blockers,
+      recipient: handoff?.recipient,
+      artifacts: handoff?.artifacts ?? [],
+      checks: handoff?.checks ?? 'Integrity of the recorded delivery and evidence.'
+    };
   }
 
   async advance(actor, expectedPhase) {

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gdks.dev/schemas/agent.schema.json",
-  "title": "GD-KS Agent Definition",
-  "description": "Schema for a GD-KS agent YAML file (*.agent.yaml)",
+  "$id": "urn:gems:schema:agent",
+  "title": "GEMS Agent Definition",
+  "description": "Schema for a GEMS agent YAML file (*.agent.yaml)",
   "type": "object",
   "required": ["metadata", "persona"],
   "additionalProperties": true,
@@ -14,7 +14,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^_(?:gems|gdks)/[a-z-]+/agents/[a-z0-9-]+\\.md$",
+          "pattern": "^_gems/(?:core|migration)/agents/[a-z0-9-]+\\.md$",
           "description": "Compiled Markdown path, e.g., '_gems/core/agents/gems-orchestrator.md'"
         },
         "name": {
@@ -37,7 +37,7 @@
         },
         "module": {
           "type": "string",
-          "enum": ["core", "ideation", "design", "planning", "engine", "migration"]
+          "enum": ["core", "migration"]
         },
         "team": {
           "type": "string",

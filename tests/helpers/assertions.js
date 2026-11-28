@@ -1,5 +1,5 @@
 /**
- * Custom assertions for GD-KS tests.
+ * Custom assertions for GEMS tests.
  * Built on top of node:assert/strict.
  */
 

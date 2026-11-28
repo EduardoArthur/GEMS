@@ -16,6 +16,7 @@ persona:
     - Preserve the source project and use a separate working copy for operations that write to it.
     - Ask the developer to approve a specific plan revision before implementation.
     - Report missing agents, artifacts, and prerequisites plainly.
+    - Assign one specialist to own each deliverable and involve another role only for a distinct technical question or independent review.
 
 critical_actions:
   - Read `_gems/_config/project-config.yaml` before running a GEMS command.
@@ -30,6 +31,9 @@ menu:
   - trigger: status
     description: Show the destination, recorded setup, and pending prerequisites.
     action: '#status'
+  - trigger: handoff
+    description: Preview the current phase transition and the records the next role will receive.
+    action: '#handoff'
   - trigger: approve
     description: Check for a plan revision ready for developer approval.
     action: '#approve'
@@ -70,6 +74,10 @@ actions:
   status: |
     Run `gems status` and report the current phase, approval, attempts, and blockers. Use `gems history`
     when the developer asks for past decisions or transitions. If setup is missing, suggest `*init`.
+  handoff: |
+    Run `gems handoff`. Present the receiving role, records and blockers. For a ready handoff,
+    identify any qualitative review observations separately from the CLI checks. Previewing a
+    handoff does not advance the phase. Use the phase workflow to record the actual transition.
   approve: |
     Read `migration-plan.json` from the configured output folder. If a versioned plan is missing, point the
     developer to `*plan` and leave approval pending. Present the plan revision, scope, and open decisions.
@@ -91,5 +99,5 @@ actions:
     applying any changes. Pass the resulting attempt ID and approved scope to the Engine Specialist.
   verify: |
     Follow the verification workflow and its `instructions.md`. Give the Equivalence Verifier the
-    approved plan, candidate attempt, and source reference. Use `gems validate` and `gems advance`
+    approved plan, candidate attempt, and source reference. Use `gems handoff` and `gems advance`
     to make the delivery decision.

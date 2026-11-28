@@ -47,7 +47,7 @@ describe('SchemaValidator', () => {
           name: 'X',
           title: 'X Agent',
           icon: '🤖',
-          module: 'design'
+          module: 'migration'
         },
         persona: {
           role: 'Role',
@@ -62,11 +62,11 @@ describe('SchemaValidator', () => {
     it('rejects a menu trigger starting with asterisk', () => {
       const result = validator.validate('agent', {
         metadata: {
-          id: '_gdks/design/agents/x.md',
+          id: '_gems/migration/agents/x.md',
           name: 'XX',
           title: 'X Agent',
           icon: '🤖',
-          module: 'design'
+          module: 'migration'
         },
         persona: { role: 'Role', identity: 'x'.repeat(60) },
         menu: [{ trigger: '*ping', description: 'with asterisk is wrong' }]
@@ -94,9 +94,9 @@ describe('SchemaValidator', () => {
 
   describe('module schema', () => {
     it('validates existing real module.yaml files', async () => {
-      const modulesDir = join(PROJECT_ROOT, 'src', 'modules');
+      const modulesDir = join(PROJECT_ROOT, 'src', 'gems');
       const results = await validator.validateDirectory('module', modulesDir, /^module\.yaml$/);
-      assert.ok(results.length >= 4, `Expected at least 4 module.yaml files, got ${results.length}`);
+      assert.equal(results.length, 2);
       const failures = results.filter((r) => !r.valid);
       assert.equal(
         failures.length,
@@ -105,40 +105,6 @@ describe('SchemaValidator', () => {
           .map((f) => `${f.file}: ${f.errors.join('; ')}`)
           .join('\n')}`
       );
-    });
-  });
-
-  describe('project-state schema (forward compat)', () => {
-    it('accepts a minimal valid state object', () => {
-      const result = validator.validate('project-state', {
-        schema_version: '1.0',
-        project: {
-          id: 'my-game',
-          name: 'My Game',
-          created_at: '2026-04-20T10:00:00Z'
-        }
-      });
-      assert.equal(
-        result.valid,
-        true,
-        `Expected minimal state to pass. Errors:\n${result.errors.join('\n')}`
-      );
-    });
-
-    it('rejects a state with wrong schema_version', () => {
-      const result = validator.validate('project-state', {
-        schema_version: '0.9',
-        project: { id: 'x', name: 'X', created_at: '2026-04-20T10:00:00Z' }
-      });
-      assert.equal(result.valid, false);
-    });
-
-    it('rejects a bad project id', () => {
-      const result = validator.validate('project-state', {
-        schema_version: '1.0',
-        project: { id: 'Bad ID With Spaces', name: 'X', created_at: '2026-04-20T10:00:00Z' }
-      });
-      assert.equal(result.valid, false);
     });
   });
 

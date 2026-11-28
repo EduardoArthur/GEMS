@@ -12,7 +12,7 @@ import { join } from 'path';
 /**
  * Create a unique temporary directory.
  */
-export async function createSandbox(label = 'gdks') {
+export async function createSandbox(label = 'gems') {
   const path = await mkdtemp(join(tmpdir(), `${label}-`));
   return {
     path,

@@ -1,5 +1,5 @@
 /**
- * GD-KS Version
+ * GEMS version
  */
 
 import { createRequire } from 'module';

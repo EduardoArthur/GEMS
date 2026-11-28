@@ -59,11 +59,11 @@ describe('AgentCompiler', () => {
   describe('generateMarkdown()', () => {
     const baseAgent = {
       metadata: {
-        id: '_gdks/design/agents/example.md',
+        id: '_gems/migration/agents/example.md',
         name: 'Example',
         title: 'Example Agent',
         icon: '🎯',
-        module: 'design'
+        module: 'migration'
       },
       persona: {
         role: 'Example Role',
@@ -72,7 +72,7 @@ describe('AgentCompiler', () => {
         principles: ['Be clear', 'Be helpful']
       },
       critical_actions: ['Read docs first'],
-      memories: ['Output goes to _gdks-output/'],
+      memories: ['Output goes to _gems-output/'],
       menu: [
         { trigger: 'hello', description: 'Say hello', workflow: '{module}/hello/workflow.yaml' },
         { trigger: 'bye', description: 'Say bye', action: '#farewell' }
@@ -112,7 +112,7 @@ describe('AgentCompiler', () => {
 
     it('lists memories when provided', () => {
       const md = compiler.generateMarkdown(baseAgent);
-      assertIncludes(md, '_gdks-output/');
+      assertIncludes(md, '_gems-output/');
       assertIncludes(md, 'memories');
     });
 
@@ -142,11 +142,11 @@ describe('AgentCompiler', () => {
       const outputPath = join(inputDir, 'test.md');
 
       const yamlContent = `metadata:
-  id: "_gdks/design/agents/test.md"
+  id: "_gems/migration/agents/test.md"
   name: "Roundtrip"
   title: "Roundtrip Agent"
   icon: "🔁"
-  module: "design"
+  module: "migration"
 persona:
   role: "Roundtrip Role"
   identity: "Compiled from YAML."

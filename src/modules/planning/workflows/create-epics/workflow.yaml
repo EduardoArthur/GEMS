@@ -1,6 +1,0 @@
-name: create-epics
-description: create-epics workflow
-steps:
-  - id: start
-    name: Start workflow
-    type: prompt

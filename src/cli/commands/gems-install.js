@@ -2,7 +2,10 @@ import { basename, join } from 'node:path';
 import { readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import inquirer from 'inquirer';
-import { FileManager, Installer, ModuleManager } from '../../../tools/installer/index.js';
+import { FileManager } from '../../../tools/installer/lib/file-manager.js';
+import { ideChoices } from '../../../tools/installer/lib/ide-config.js';
+import { supportedEngines } from '../../gems/engine-profiles.js';
+import { GemsInstaller } from '../../gems/installer.js';
 import { version } from '../../version.js';
 
 async function detectEngines(targetDir, files) {
@@ -26,7 +29,7 @@ export async function installGems(options, targetDir = process.cwd()) {
 
   if (!targetEngine && detected.length === 1) targetEngine = detected[0];
   if (!targetEngine && interactive) {
-    const choices = ModuleManager.getAvailableEngines()
+    const choices = supportedEngines
       .filter(({ id }) => detected.length === 0 || detected.includes(id))
       .map(({ id, name }) => ({ name, value: id }));
     ({ targetEngine } = await inquirer.prompt({ type: 'list', name: 'targetEngine', message: 'Destination engine:', choices }));
@@ -34,7 +37,7 @@ export async function installGems(options, targetDir = process.cwd()) {
   if (!targetEngine) {
     throw new Error('Could not determine the destination engine. Run from the destination project root and pass --engine.');
   }
-  if (!ModuleManager.getAvailableEngines().some(({ id }) => id === targetEngine)) {
+  if (!supportedEngines.some(({ id }) => id === targetEngine)) {
     throw new Error(`Unknown destination engine: ${targetEngine}. Pass --engine to choose a supported engine.`);
   }
   if (detected.length > 0 && !detected.includes(targetEngine)) {
@@ -47,30 +50,28 @@ export async function installGems(options, targetDir = process.cwd()) {
       type: 'list',
       name: 'ide',
       message: 'Assistant integration:',
-      choices: [{ name: 'Codex', value: 'codex' }, { name: 'Manual setup', value: 'none' }]
+      choices: ideChoices
     }));
   }
   ide ||= 'codex';
-  if (!['codex', 'none'].includes(ide)) {
-    throw new Error(`Unknown assistant integration: ${ide}. Pass --ide codex or --ide none.`);
+  const integration = ideChoices.find(({ value }) => value === ide);
+  if (!integration) {
+    throw new Error(`Unknown assistant integration: ${ide}. Use --ide with one of ${ideChoices.map(({ value }) => value).join(', ')}.`);
   }
 
-  const installer = new Installer({
-    product: 'gems',
+  const installer = new GemsInstaller({
     targetDir,
     targetEngine,
     ide,
-    modules: ['migration'],
     projectName: existing?.project?.name || basename(targetDir),
     language: existing?.settings?.communication_language || 'en',
     runtimeEntry: fileURLToPath(new URL('../../../bin/gems.js', import.meta.url)),
     installerVersion: version
   });
-  const result = await installer.install();
-  if (!result.success) throw new Error(result.error);
+  await installer.install();
 
   console.log(`GEMS agents installed for ${targetEngine}.`);
-  console.log(ide === 'codex'
-    ? 'Open the destination project in Codex and type *init.'
-    : 'Load _gems/core/agents/gems-orchestrator.md in your assistant and type *init.');
+  console.log(ide === 'none'
+    ? 'Load _gems/core/agents/gems-orchestrator.md in your assistant and type *init.'
+    : `Open the destination project in ${integration.name} and type *init.`);
 }

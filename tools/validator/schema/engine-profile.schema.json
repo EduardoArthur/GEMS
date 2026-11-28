@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gdks.dev/schemas/engine-profile.schema.json",
-  "title": "GD-KS Engine Profile",
-  "description": "Schema for engine-profile.yaml — describes the capabilities, idioms, and handoff requirements of a GD-KS engine module.",
+  "$id": "urn:gems:schema:engine-profile",
+  "title": "GEMS Engine Profile",
+  "description": "Describes engine paradigms and capabilities for migration diagnosis.",
   "type": "object",
-  "required": ["schema_version", "engine", "paradigms", "agents_provided", "handoff_consumes"],
+  "required": ["schema_version", "engine", "paradigms", "capabilities"],
   "additionalProperties": true,
   "properties": {
     "schema_version": {
@@ -49,6 +49,18 @@
         }
       }
     },
+    "migration_guidance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_diagnosis", "target_planning", "target_implementation", "target_verification", "consult_when"],
+      "properties": {
+        "source_diagnosis": { "$ref": "#/$defs/checklist" },
+        "target_planning": { "$ref": "#/$defs/checklist" },
+        "target_implementation": { "$ref": "#/$defs/checklist" },
+        "target_verification": { "$ref": "#/$defs/checklist" },
+        "consult_when": { "$ref": "#/$defs/checklist" }
+      }
+    },
     "capabilities": {
       "type": "object",
       "additionalProperties": true,
@@ -77,53 +89,13 @@
           "items": { "type": "string" }
         }
       }
-    },
-    "agents_provided": {
+    }
+  },
+  "$defs": {
+    "checklist": {
       "type": "array",
       "minItems": 1,
-      "items": {
-        "type": "string",
-        "pattern": "^[a-z][a-z0-9-]*$"
-      }
-    },
-    "workflows_provided": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "trigger"],
-        "properties": {
-          "id": { "type": "string" },
-          "trigger": { "type": "string" },
-          "agent": { "type": "string" }
-        }
-      }
-    },
-    "handoff_consumes": {
-      "type": "object",
-      "required": ["from_phase"],
-      "properties": {
-        "from_phase": {
-          "type": "integer",
-          "const": 3
-        },
-        "required_deliverables": {
-          "type": "array",
-          "items": { "type": "string" }
-        }
-      }
-    },
-    "planning_template_hints": {
-      "type": "object",
-      "additionalProperties": true,
-      "properties": {
-        "preferred_for_core_logic": { "type": "string" },
-        "preferred_for_designer_tunables": { "type": "string" },
-        "typical_folder_structure": {
-          "type": "array",
-          "items": { "type": "string" }
-        },
-        "story_implementation_note_template": { "type": "string" }
-      }
+      "items": { "type": "string", "pattern": "\\S" }
     }
   }
 }

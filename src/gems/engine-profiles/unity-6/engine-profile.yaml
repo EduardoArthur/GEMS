@@ -1,0 +1,56 @@
+schema_version: "1.0"
+
+engine:
+  id: "unity-6"
+  name: "Unity 6"
+  vendor: "Unity Technologies"
+  version_range: "6.0+"
+  documentation_url: "https://docs.unity3d.com/6000.0/"
+
+paradigms:
+  primary_languages:
+    - csharp
+  secondary_languages:
+    - hlsl          # Shader Graph fallback
+  has_visual_scripting: true   # Unity Visual Scripting (formerly Bolt)
+  has_ecs: true                # Unity DOTS (Entities, Jobs, Burst)
+  has_gas: false
+  rendering:
+    - urp           # Universal Render Pipeline (default for most games)
+    - hdrp          # High-Definition Render Pipeline
+    - built-in
+
+capabilities:
+  supports_platforms:
+    - pc
+    - console
+    - mobile
+    - vr
+    - web
+  multiplayer:
+    - netcode-for-gameobjects
+    - netcode-for-entities
+    - mirror         # popular community option
+  animation_systems:
+    - mecanim
+    - animation-rigging
+    - timeline
+  physics:
+    - physx
+    - physx-2d      # Box2D under the hood
+  audio:
+    - unity-audio
+    - fmod-integration
+    - wwise-integration
+
+migration_guidance:
+  source_diagnosis:
+    - Trace scene and prefab components, serialized references and overrides, ScriptableObjects, input settings, and project packages before treating C# code as the complete behavior.
+  target_planning:
+    - Set responsibilities across components, reusable prefabs, and serialized data. Identify editor configuration changes and how lifecycle, input, and physics behavior will be checked against the source.
+  target_implementation:
+    - Preserve asset references and metadata required by the destination. Verify scene and prefab bindings alongside script compilation, and record editor-only changes as explicit steps.
+  target_verification:
+    - Use the planned test context and capture the loaded scene, prefab or variant, input mode, and observed behavior. Verify that the candidate exercises the intended serialized configuration.
+  consult_when:
+    - Success depends on serialization, prefab overrides, asset import or packaging, or update-order assumptions across components.

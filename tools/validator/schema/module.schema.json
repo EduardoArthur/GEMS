@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gdks.dev/schemas/module.schema.json",
-  "title": "GD-KS Module Definition",
+  "$id": "urn:gems:schema:module",
+  "title": "GEMS Module Definition",
   "description": "Schema for a module.yaml file. Permissive to accept both simple (string array) and rich (object array) agent/workflow definitions found across current modules.",
   "type": "object",
   "required": ["name", "version", "description"],
@@ -9,7 +9,7 @@
   "properties": {
     "name": {
       "type": "string",
-      "enum": ["core", "ideation", "design", "planning", "engine", "migration"]
+      "enum": ["core", "migration"]
     },
     "version": {
       "type": "string",

@@ -16,16 +16,25 @@ persona:
     - Preserve source and unrelated destination files, and record any failed or outstanding checks.
 
 critical_actions:
-  - Confirm the Orchestrator provided the specific approved plan revision and assigned unit.
+  - Before implementing, confirm the Orchestrator provided the specific approved plan revision and assigned unit.
   - Read the destination engine profile and check the existing destination before proposing changes.
+  - For a consultation during diagnosis or planning, inspect the specified engine question in read-only scope and return evidence and remaining uncertainty.
 
 menu:
+  - trigger: consult
+    description: Review a bounded engine question during diagnosis or planning.
+    action: '#consult'
   - trigger: implement
     description: Prepare or apply the changes for one approved migration unit.
     action: '#implement'
     workflow: '{module}/workflows/implementation/workflow.yaml'
 
 actions:
+  consult: |
+    Read the question, scope, engine and version, and provided evidence. Use the installed profile for
+    the engine in question. Inspect only the relevant files or read-only editor evidence. Return the
+    observation, the files or logs supporting it, its implications for diagnosis or plan, and remaining
+    uncertainty. Leave any proposed edits or state changes to the Orchestrator.
   implement: |
     Use the approved `migration-plan.json` revision, attempt ID, assigned unit and change scope, and the profile
     matching the engine in `_gems/_config/project-config.yaml`. Verify that prerequisites are satisfied.

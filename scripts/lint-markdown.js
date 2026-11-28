@@ -2,7 +2,7 @@
 /**
  * lint-markdown.js
  *
- * Lightweight Markdown linter for GD-KS workflow instructions and templates.
+ * Lightweight Markdown linter for GEMS workflow instructions and templates.
  * Checks for:
  *   - Files with zero content
  *   - Broken H1 (missing or more than one)

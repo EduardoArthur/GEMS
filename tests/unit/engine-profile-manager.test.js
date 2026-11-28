@@ -1,7 +1,7 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { EngineProfileManager } from '../../src/core/engines/engine-profile-manager.js';
+import { EngineProfileManager } from '../../src/gems/engine-profiles.js';
 
 describe('EngineProfileManager', () => {
   let epm;
@@ -45,56 +45,6 @@ describe('EngineProfileManager', () => {
       assert.equal(profile.engine.id, 'unity-6');
       assert.equal(profile.engine.name, 'Unity 6');
       assert.ok(profile.paradigms.primary_languages.includes('csharp'));
-    });
-  });
-
-  describe('listAvailable()', () => {
-    it('includes unreal-5 as available', async () => {
-      const list = await epm.listAvailable();
-      const unreal = list.find((e) => e.id === 'unreal-5');
-      assert.ok(unreal);
-      assert.equal(unreal.available, true);
-    });
-
-    it('includes godot-4 as available (Sprint post-5 — engine expansion)', async () => {
-      const list = await epm.listAvailable();
-      const godot = list.find((e) => e.id === 'godot-4');
-      assert.ok(godot);
-      assert.equal(godot.available, true);
-    });
-
-    it('includes unity-6 as available (Sprint post-5 — engine expansion)', async () => {
-      const list = await epm.listAvailable();
-      const unity = list.find((e) => e.id === 'unity-6');
-      assert.ok(unity);
-      assert.equal(unity.available, true);
-    });
-
-    it('skips the _shared directory', async () => {
-      const list = await epm.listAvailable();
-      assert.ok(!list.some((e) => e.id.startsWith('_')));
-    });
-  });
-
-  describe('getTemplateHints()', () => {
-    it('returns the planning_template_hints for an engine', async () => {
-      const fresh = new EngineProfileManager();
-      const hints = await fresh.getTemplateHints('unreal-5');
-      assert.equal(hints.preferred_for_core_logic, 'cpp');
-      assert.equal(hints.preferred_for_designer_tunables, 'blueprint');
-      assert.ok(hints.story_implementation_note_template);
-    });
-
-    it('returns hints for godot-4', async () => {
-      const fresh = new EngineProfileManager();
-      const hints = await fresh.getTemplateHints('godot-4');
-      assert.equal(hints.preferred_for_core_logic, 'gdscript');
-    });
-
-    it('returns hints for unity-6', async () => {
-      const fresh = new EngineProfileManager();
-      const hints = await fresh.getTemplateHints('unity-6');
-      assert.equal(hints.preferred_for_core_logic, 'csharp');
     });
   });
 });

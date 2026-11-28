@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gdks.dev/schemas/workflow.schema.json",
-  "title": "GD-KS Workflow Definition",
-  "description": "Schema for a GD-KS workflow YAML file (workflow.yaml)",
+  "$id": "urn:gems:schema:workflow",
+  "title": "GEMS Workflow Definition",
+  "description": "Schema for a GEMS workflow YAML file (workflow.yaml)",
   "type": "object",
   "required": ["name", "description"],
   "additionalProperties": true,
@@ -26,13 +26,13 @@
     },
     "module": {
       "type": "string",
-      "enum": ["core", "ideation", "design", "planning", "engine", "migration"]
+      "enum": ["core", "migration"]
     },
     "phase": {
       "type": "integer",
       "minimum": 0,
       "maximum": 4,
-      "description": "0 = cross-phase / tutorial / infrastructure; 1-4 = regular game dev phase"
+      "description": "0 = cross-phase; 1-4 = diagnosis, planning, implementation, and verification"
     },
     "metadata": {
       "type": "object",

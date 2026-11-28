@@ -13,11 +13,22 @@ You need Node.js 20 or newer, npm, a project created in the destination engine, 
    npm exec --package="<absolute path to gems-0.4.1-beta.2.tgz>" -- gems install
    ~~~
 
-3. Open the same destination directory in a new Codex session and type `*init`.
+3. Open the destination directory in the selected assistant and type `*init` to confirm the migration setup.
 
-Use `--engine godot-4`, `--engine unity-6`, or `--engine unreal-5` to select an engine explicitly. `--yes` uses the saved or detected engine and defaults to Codex on a new installation. With `--ide none`, load `_gems/core/agents/gems-orchestrator.md` manually in your assistant, including in Claude Code. The agents prefer selectable choices when the session offers them and use numbered choices in chat otherwise.
+Use `--engine godot-4`, `--engine unity-6`, or `--engine unreal-5` to select an engine explicitly. The interactive installer asks which assistant to configure. With `--yes`, it uses the saved assistant or defaults to Codex on a fresh installation. To choose an integration from a script, pass `--yes --ide <id>`.
 
-To update an installed project, run the installer again with the new archive. Reinstallation updates the distributed workflows and installed assets, preserves migration history and output artifacts, and keeps project instructions outside the managed GEMS block in `AGENTS.md`.
+| `--ide` | Project integration |
+| --- | --- |
+| `codex` | `AGENTS.md` and five registrations in `.codex/agents/`. |
+| `claude-code` | `CLAUDE.md` and five agent definitions in `.claude/agents/`. |
+| `cursor` | A GEMS rule in `.cursor/rules/` and five agent definitions in `.cursor/agents/`. |
+| `vscode` | Copilot instructions in `.github/copilot-instructions.md` and five `.agent.md` definitions in `.github/agents/`. |
+| `windsurf` | A GEMS rule in `.windsurf/rules/` that routes commands to the installed agent instructions. |
+| `none` | Load `_gems/core/agents/gems-orchestrator.md` manually, then type `*init`. |
+
+The Orchestrator delegates to the specialist when the assistant exposes native delegation. It can also follow the specialist's instructions in the main session. The agents prefer selectable choices when the session offers them and use numbered choices in chat otherwise.
+
+To update an installed project, run the installer again with the new archive. Reinstallation updates the distributed agents, workflows, and managed instructions while preserving migration history, output artifacts, existing IDE agent definitions, and project instructions outside the managed block. GEMS creates an engine-specific `.gitignore` when the destination lacks one. The Unreal rules ignore generated files such as `Intermediate/`, `DerivedDataCache/`, and `.slnx` while allowing source assets and prebuilt plugin binaries to be versioned.
 
 ## Run a migration with the agents
 
@@ -29,9 +40,25 @@ To update an installed project, run the installer again with the new archive. Re
 | `*approve` | Orchestrator | Record the developer's explicit approval of the current plan revision. |
 | `*implement` | Engine Specialist | Register an attempt before editing. Apply the approved scope, run the planned checks, and record the candidate. |
 | `*verify` | Equivalence Verifier | Evaluate the current candidate against the agreed criteria and record evidence. |
+| `*handoff` | Orchestrator | Preview what the next role receives and identify blockers. |
 | `*status` and `*resume` | Orchestrator | Read the recorded phase, blockers, and any open attempt. |
 
 The agents read the workflow instructions from `_gems/migration/workflows/` and use templates from `_gems/migration/templates/`. The source project is a read-only reference. Operations that would write to the source use a separate working copy. An upgrade from an older Markdown setup starts with `*init` to confirm its details for the structured record.
+
+### Handoffs and review
+
+| Transition | CLI checks | Review with the receiving role |
+| --- | --- | --- |
+| Diagnosis → planning | Required records, valid source directory, reference scenarios for new diagnoses, and declared blockers. | Check whether the planner can reproduce the source scenarios and distinguish unknown behavior from supported behavior. |
+| Planning → implementation | Accepted diagnosis, valid units and dependencies, a mandatory equivalence criterion, and approval of the exact plan content. | Check that the plan covers the reference scenarios and names who owns each engine-specific boundary. |
+| Implementation → verification | Passing current attempts for every unit, matching files, and integrity of recorded technical evidence. | Check whether the verifier can identify the candidate and repeat the required procedures with the available evidence. |
+| Verification → complete | Matching candidate and plan, a result for every criterion, and evidence for passing results. | Review the observations that support the reported equivalence and explain any unresolved divergence. |
+
+The installed engine profiles carry migration checklists for source diagnosis, target planning, implementation, and verification. A specialist owns each deliverable. The Orchestrator can ask for a read-only engine consultation when the profile identifies a relevant uncertainty. Verification uses a separate reviewer when the assistant can delegate. The CLI checks recorded outcomes and evidence integrity. Reviewers assess the observed behavior.
+
+### Record formats
+
+The CLI reads structured JSON for setup, diagnosis, plan approval, attempts, verification, and history. The schema checks fields and allowed values. Required decisions and evidence links belong in those records. Use Markdown for rationale, design trade-offs, scenario walkthroughs, and review notes. The handoff preview renders the live contract result as Markdown and can be saved with `gems handoff > handoff.md`. Saved previews are review material. `gems advance` rechecks the current records before changing phase.
 
 ## Inspect and recover from the terminal
 
@@ -40,6 +67,7 @@ The agents read the workflow instructions from `_gems/migration/workflows/` and 
 | `gems status` | Show the current phase, approval, attempts, and contract blockers. |
 | `gems history [--phase <phase>]` | Read recorded events, optionally by phase. |
 | `gems validate` | Check the current contract. Exit status 1 means the transition has blockers. |
+| `gems handoff [--format json]` | Preview the current transition, receiving role, records, and blockers. Default output is Markdown. Exit status 1 means the handoff is blocked. |
 | `gems advance --actor <name> [--phase <phase>]` | Apply the current contract and record the result. |
 | `gems approve --revision <id> --actor <developer>` | Record approval for the exact plan content. An edit to the plan requires approval of the revised content. |
 | `gems attempt start --unit <id> --actor <name>` | Open an attempt and record the planned files before editing. |
@@ -61,6 +89,6 @@ The delivery contract checks the plan and candidate identities, planned technica
 | `_gems/core/` and `_gems/migration/` | Agent definitions, compiled menus, workflows, templates, and engine profiles. |
 | `_gems/_state/history/` | Recorded phase, approval, attempts, and history. |
 | `_gems-output/` | Migration records, attempt reports, and evidence. |
-| `AGENTS.md` and `.codex/agents/` | Managed instructions and five agent registrations when Codex integration is enabled. |
+| Integration files | Project instructions and agent registrations for the selected assistant. |
 
 See the [packaging guide](docs/NPM-PUBLISH-GUIDE.md) for the release checks and the [changelog](CHANGELOG.md) for release history.

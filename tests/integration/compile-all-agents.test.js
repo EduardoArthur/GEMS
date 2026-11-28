@@ -19,7 +19,7 @@ import { SchemaValidator } from '../../tools/validator/validator.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const PROJECT_ROOT = join(__dirname, '..', '..');
-const SRC_ROOT = join(PROJECT_ROOT, 'src');
+const SRC_ROOT = join(PROJECT_ROOT, 'src', 'gems');
 
 async function findAgentFiles() {
   const { readdir } = await import('fs/promises');
@@ -47,11 +47,8 @@ describe('All real agents', () => {
     await validator.load();
   });
 
-  it('discovers at least 30 agent YAML files', () => {
-    assert.ok(
-      agentFiles.length >= 30,
-      `Expected ≥30 agents, found ${agentFiles.length}`
-    );
+  it('discovers the Orchestrator and four specialists', () => {
+    assert.equal(agentFiles.length, 5);
   });
 
   it('every agent file compiles to non-empty Markdown', async () => {
@@ -137,20 +134,6 @@ describe('All real workflow.yaml files', () => {
       /^workflow\.yaml$/
     );
     const failures = results.filter((r) => !r.valid);
-    // Allow up to a few workflow failures with diagnostic output — some workflows
-    // in v0.3 may not yet cleanly match the schema. We track and log them but
-    // only hard-fail if more than 5 fail (tech-debt threshold).
-    if (failures.length > 0) {
-      console.warn(
-        `\n[warn] ${failures.length} workflow file(s) failed schema validation:`
-      );
-      for (const f of failures.slice(0, 10)) {
-        console.warn(`  ${f.file}: ${f.errors.slice(0, 2).join('; ')}`);
-      }
-    }
-    assert.ok(
-      failures.length <= 5,
-      `Too many workflow validation failures (${failures.length}). Fix or relax schema.`
-    );
+    assert.deepEqual(failures, []);
   });
 });
