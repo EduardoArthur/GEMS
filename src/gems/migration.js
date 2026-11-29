@@ -15,9 +15,16 @@ export class Migration {
     this.contracts = new MigrationContracts(artifacts);
   }
 
-  async status() {
+  async status(summary = false) {
     const { state, sequence } = await this.state.current();
-    return { ...state, sequence, contract: await this.contracts.check(state) };
+    const contract = await this.contracts.check(state);
+    if (!summary) return { ...state, sequence, contract };
+    const { phase, approval, candidate, attempts } = state;
+    return {
+      phase, sequence, plan_revision: approval?.revision ?? null, candidate,
+      attempts: attempts.map(({ id, unit_id, status }) => ({ id, unit_id, status })),
+      contract: { passed: contract.passed, next: contract.next, blockers: contract.blockers }
+    };
   }
 
   async history(phase) {

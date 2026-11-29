@@ -74,7 +74,7 @@ export class GemsInstaller {
   async writeProjectConfig() {
     const configPath = join(this.installDir, '_config', 'project-config.yaml');
     const existing = await this.files.exists(configPath) ? await this.files.readYaml(configPath) : {};
-    const { projectName, targetEngine, runtimeEntry, language, ide } = this.config;
+    const { projectName, targetEngine, runtimeEntry, language, ide, validationProfile } = this.config;
     await this.files.writeYaml(configPath, {
       ...existing,
       project: { name: projectName, ...existing?.project },
@@ -84,7 +84,8 @@ export class GemsInstaller {
         ...existing?.settings,
         output_folder: this.outputFolder,
         communication_language: language || 'en',
-        ide: ide || 'codex'
+        ide: ide || 'codex',
+        validation_profile: validationProfile
       },
       modules: { installed: modules }
     });

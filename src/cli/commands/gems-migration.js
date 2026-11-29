@@ -1,6 +1,9 @@
+import { readFile } from 'node:fs/promises';
 import { Option } from 'commander';
 import { Migration } from '../../gems/migration.js';
 import { nextPhase } from '../../gems/migration-contracts.js';
+import { importUsage, summarizeUsage } from '../../gems/token-usage.js';
+import { bundleEvidence } from '../../gems/evidence-runs.js';
 
 const print = value => console.log(JSON.stringify(value, null, 2));
 
@@ -33,12 +36,53 @@ function printHandoff(report, format) {
 export function registerMigrationCommands(program) {
   program.command('status')
     .description('Show the current migration phase, approval, and blockers')
-    .action(async () => print(await (await Migration.load()).status()));
+    .option('--summary', 'Show a compact status without attempt evidence or file hashes')
+    .action(async ({ summary }) => print(await (await Migration.load()).status(summary)));
 
   program.command('history')
     .description('Show recorded migration events in sequence')
     .addOption(new Option('--phase <phase>', 'Filter by the phase where the event occurred').choices(Object.keys(nextPhase).concat('complete')))
     .action(async ({ phase }) => print(await (await Migration.load()).history(phase)));
+
+  const usage = program.command('usage').description('Import and summarize model token usage');
+  usage.command('import <file>')
+    .description('Import Codex JSONL from a file or from stdin (-)')
+    .addOption(new Option('--source <name>', 'Codex usage stream type').choices(['codex-exec', 'codex-session']).default('codex-exec'))
+    .addOption(new Option('--phase <phase>', 'GEMS phase for this run').choices(Object.keys(nextPhase)).makeOptionMandatory())
+    .option('--attempt <id>', 'GEMS implementation attempt ID')
+    .option('--revision <id>', 'Approved plan revision for this run')
+    .option('--model <name>', 'Model used in this run')
+    .option('--effort <name>', 'Reasoning effort used in this run')
+    .option('--duration <ms>', 'Measured wall-clock duration in milliseconds', value => {
+      const duration = /^\d+$/.test(value) ? Number(value) : NaN;
+      if (!Number.isSafeInteger(duration)) throw new Error('--duration must be a nonnegative integer.');
+      return duration;
+    })
+    .option('--from <time>', 'Inclusive ISO timestamp for a Codex session log')
+    .option('--to <time>', 'Exclusive ISO timestamp for a Codex session log')
+    .action(async (file, options) => print(await importUsage(await Migration.load(), file, options)));
+
+  usage.command('report')
+    .description('Summarize recorded token usage and identify imports with incomplete coverage')
+    .addOption(new Option('--phase <phase>', 'Filter by GEMS phase').choices(Object.keys(nextPhase)))
+    .action(async ({ phase }) => print(await summarizeUsage((await Migration.load()).artifacts, phase)));
+
+  const evidence = program.command('evidence').description('Manage reusable verification evidence');
+  evidence.command('bundle <id>')
+    .description('Index the files from one execution for use by multiple criteria')
+    .requiredOption('--scenario <name>', 'Scenario executed')
+    .requiredOption('--revision <id>', 'Approved plan revision')
+    .requiredOption('--candidate <revision>', 'Candidate that produced the evidence')
+    .requiredOption('--file <path...>', 'Evidence paths relative to the migration output folder')
+    .action(async (id, options) => print(await bundleEvidence((await Migration.load()).artifacts, id, options)));
+
+  evidence.command('assets <mapping>')
+    .description('Check copied file identities and imported asset presence from an output-relative JSON mapping')
+    .action(async mapping => {
+      const { artifacts } = await Migration.load();
+      const input = JSON.parse(await readFile(await artifacts.outputFile(mapping), 'utf8'));
+      printContract(await artifacts.assetInventory(input));
+    });
 
   program.command('validate')
     .description('Check the current phase contract without changing migration state')

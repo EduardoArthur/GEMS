@@ -67,12 +67,15 @@ actions:
     source engine and version, destination engine version, and platform, reusing confirmed answers.
     Offer selectable options for the engine or platform when there are known alternatives.
     Check that the source is readable and that neither project directory is inside the other.
+    Confirm the validation profile with the developer. Offer Standard for focused checks and compact evidence,
+    or Audit for raw evidence and additional approved measurements. Default to the profile in the project config
+    or Standard if none is set. Record the choice as `validation_profile` in the setup.
     Present the collected setup with options to confirm, edit, or cancel. After confirmation, record the
     paths, engines, versions, and platform in `migration-setup.json` under the configured output folder.
     Use `_gems/migration/templates/setup.json`. Reuse confirmed values from any existing setup and
     confirm changes before editing it. Recommend the diagnosis workflow next.
   status: |
-    Run `gems status` and report the current phase, approval, attempts, and blockers. Use `gems history`
+    Run `gems status --summary` and report the current phase, approval, attempts, and blockers. Use `gems history`
     when the developer asks for past decisions or transitions. If setup is missing, suggest `*init`.
   handoff: |
     Run `gems handoff`. Present the receiving role, records and blockers. For a ready handoff,

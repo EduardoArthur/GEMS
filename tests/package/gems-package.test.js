@@ -57,9 +57,9 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     const localMetadata = JSON.parse(await readFile(join(destination, 'node_modules/gems/package.json')));
     assert.deepEqual(localMetadata.bin, { gems: './bin/gems.js' });
     assert.equal(localMetadata.scripts.prepare, undefined);
-    function gems(args, exitCode = 0) {
+    function gems(args, exitCode = 0, input) {
       const result = spawnSync(process.execPath, [npmCli, 'exec', '--offline', '--cache', cache, '--', 'gems', ...args], {
-        cwd: destination, encoding: 'utf8'
+        cwd: destination, encoding: 'utf8', input
       });
       if (result.error) throw result.error;
       assert.equal(result.status, exitCode, `gems ${args.join(' ')}\n${result.stdout}\n${result.stderr}`);
@@ -68,6 +68,15 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     const json = (args, exitCode) => JSON.parse(gems(args, exitCode));
     assert.equal(gems(['--version']).trim(), pack.version);
     gems(['install', '--yes']);
+    const tokenStream = [
+      { type: 'thread.started', thread_id: 'package-test' },
+      { type: 'turn.started' },
+      { type: 'turn.completed', usage: { input_tokens: 23, cached_input_tokens: 10, output_tokens: 7 } }
+    ].map(JSON.stringify).join('\n');
+    const usage = JSON.parse(gems(['usage', 'import', '-', '--phase', 'diagnosis'], 0, tokenStream));
+    assert.equal(usage.tokens.total_tokens, 30);
+    assert.equal(json(['usage', 'report']).by_phase.diagnosis.runs, 1);
+    assert.deepEqual(json(['status', '--summary']).attempts, []);
     const blockedHandoff = gems(['handoff'], 1);
     assert.match(blockedHandoff, /Migration handoff.*diagnosis.*planning/);
     assert.match(blockedHandoff, /Missing output artifact: migration-setup\.json/);

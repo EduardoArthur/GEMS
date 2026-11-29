@@ -60,11 +60,44 @@ The installed engine profiles carry migration checklists for source diagnosis, t
 
 The CLI reads structured JSON for setup, diagnosis, plan approval, attempts, verification, and history. The schema checks fields and allowed values. Required decisions and evidence links belong in those records. Use Markdown for rationale, design trade-offs, scenario walkthroughs, and review notes. The handoff preview renders the live contract result as Markdown and can be saved with `gems handoff > handoff.md`. Saved previews are review material. `gems advance` rechecks the current records before changing phase.
 
+### Validation profiles and reusable evidence
+
+Set the starting preference with `gems install --yes --profile standard` or `--profile audit`. Confirm it in `*init` and carry it into the approved plan. Standard uses focused tests and representative evidence. Audit retains the raw evidence and adds the measurements specified in the plan. The profile governs the work requested from the agents. Both profiles use the same contract rules for approval and required criteria. Existing records without a profile remain valid.
+
+The [Godot 4 → Unreal 5 recipe](src/gems/modules/migration/templates/godot-to-unreal.md) is installed with the migration templates. It starts with deterministic rules and batches asset checks. Before approving a timing tolerance, pilot the measurement in both engines.
+
+Use `gems evidence assets asset-map.json` with a mapping saved inside the migration output folder. For example:
+
+~~~json
+[
+  { "source": "assets/music.wav", "target": "Content/Audio/music.uasset", "mode": "import" },
+  { "source": "assets/notice.txt", "target": "Content/notice.txt", "mode": "copy" }
+]
+~~~
+
+`copy` checks byte identity. `import` checks that the mapped destination file exists and records both hashes. Schedule the relevant binding and playback checks in the plan. Save the inventory output as a file when citing it as evidence.
+
+`gems evidence bundle packaged-smoke --scenario "Play, pause, retry and restart" --revision r1 --candidate CANDIDATE --file results/smoke.json` writes `evidence-runs/packaged-smoke.json`. Reference that manifest from each criterion it supports. GEMS verifies its plan, candidate and file hashes in the final verification. For Standard, keep the summarized results and the raw evidence the approved criteria cite. Store intermediate captures in a scratch directory and retain raw captures as planned in Audit. Bundling preserves the referenced files.
+
+### Measure Codex token usage
+
+Usage collection is explicit. From the destination project, pipe a single controlled execution to the importer or give it a saved Codex JSONL file.
+
+~~~shell
+codex exec --json "Run the assigned verification scenario" | gems usage import - --phase verification --revision r1 --model MODEL --effort EFFORT
+gems usage report
+~~~
+
+For implementation, pass `--phase implementation --attempt ATTEMPT_ID`. GEMS resolves the unit and plan revision from the attempt record. Use `--duration MILLISECONDS` when wall time has been measured. Model and effort describe the actual Codex run and are supplied as labels. The importer reads the token counters the Codex CLI emits at the end of a turn. It stores numeric counters and attribution in one JSON record per import under `<output-folder>/metrics/`, without retaining the raw stream. [Codex machine-readable output](https://learn.chatgpt.com/docs/non-interactive-mode#make-output-machine-readable)
+
+For an existing local Codex session, provide a selected log and explicit bounds, for example `gems usage import SESSION.jsonl --source codex-session --phase verification --from 2026-11-29T17:14:00Z --to 2026-11-29T18:25:00Z`. Each sample is assigned by timestamp, from inclusive to exclusive. Retrospective totals are partial. Import each relevant child session separately if its counts are separate in the source, and verify aggregation before comparing runs. `gems usage report` excludes overlapping retrospective imports for the same thread and identifies them. The report sums input and output tokens, with cache and reasoning as separate breakdowns. Missing counters stay unknown.
+
 ## Inspect and recover from the terminal
 
 | Command | Purpose |
 | --- | --- |
 | `gems status` | Show the current phase, approval, attempts, and contract blockers. |
+| `gems status --summary` | Show the phase, candidate, attempt IDs and blockers without file fingerprints or evidence lists. |
 | `gems history [--phase <phase>]` | Read recorded events, optionally by phase. |
 | `gems validate` | Check the current contract. Exit status 1 means the transition has blockers. |
 | `gems handoff [--format json]` | Preview the current transition, receiving role, records, and blockers. Default output is Markdown. Exit status 1 means the handoff is blocked. |

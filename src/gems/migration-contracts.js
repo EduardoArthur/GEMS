@@ -86,6 +86,7 @@ export class MigrationContracts {
       throw new Error('Record at least one reproducible reference scenario before handing off the diagnosis.');
     }
     const input = { setup: setup.digest, diagnosis: diagnosis.digest, source_revision: diagnosis.data.source_revision };
+    if (setup.data.validation_profile) input.validation_profile = setup.data.validation_profile;
     if (state.diagnosis && (input.setup !== state.diagnosis.setup || input.diagnosis !== state.diagnosis.diagnosis)) {
       throw new Error('Setup or diagnosis changed. Run gems replan to review the new inputs.');
     }
@@ -94,8 +95,11 @@ export class MigrationContracts {
 
   async plan(state, approved = true) {
     if (!state.diagnosis) throw new Error('Complete the diagnosis phase first.');
-    await this.diagnosis(state);
+    const diagnosis = await this.diagnosis(state);
     const plan = await this.artifacts.read('plan');
+    if (diagnosis.validation_profile && plan.data.validation_profile !== diagnosis.validation_profile) {
+      throw new Error(`Use the ${diagnosis.validation_profile} validation profile confirmed in migration setup.`);
+    }
     validateUnits(plan.data.units, this.artifacts);
     indexBy(plan.data.criteria, 'id', 'criterion');
     if (!plan.data.criteria.some(criterion => criterion.required)) {
@@ -145,6 +149,7 @@ export class MigrationContracts {
     const results = indexBy(data.results, 'criterion_id', 'criterion result');
     const blockers = [];
     const evidence = [];
+    const checked = new Map();
     for (const id of results.keys()) {
       if (!criteria.has(id)) blockers.push(`Unknown criterion result: ${id}.`);
     }
@@ -161,7 +166,9 @@ export class MigrationContracts {
         blockers.push(`Missing evidence for passed criterion ${id}.`);
       }
       try {
-        const files = await this.artifacts.evidence(result.evidence, report.name);
+        const files = await this.artifacts.evidence(result.evidence, report.name, {
+          checked, revision: plan.data.revision, candidate: candidate.revision
+        });
         evidence.push({ criterion_id: id, files });
       } catch (error) {
         blockers.push(`Criterion ${id}: ${error.message}`);

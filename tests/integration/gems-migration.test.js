@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { installGems } from '../../src/cli/commands/gems-install.js';
 import { Migration } from '../../src/gems/migration.js';
+import { bundleEvidence } from '../../src/gems/evidence-runs.js';
+import { collectUsage, importUsage, summarizeUsage } from '../../src/gems/token-usage.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 async function fixture(root) {
@@ -41,6 +43,97 @@ async function fixture(root) {
   };
   return { destination, source, put, setup, diagnosis, plan };
 }
+
+test('attributes Codex usage to its attempt and counts a repeated import once', async () => {
+  await withSandbox(async ({ path }) => {
+    const { destination, put, setup, diagnosis, plan } = await fixture(path);
+    const migration = await Migration.load(destination);
+    await put('migration-setup.json', { ...setup, validation_profile: 'audit' });
+    await put('migration-diagnosis.json', diagnosis);
+    await migration.advance('orchestrator');
+    await put('migration-plan.json', plan);
+    await assert.rejects(migration.approve('r1', 'developer'), /audit validation profile/);
+    await put('migration-plan.json', { ...plan, validation_profile: 'audit' });
+    await migration.approve('r1', 'developer');
+    await migration.advance('orchestrator');
+    const attempt = await migration.start('input', 'engine-specialist');
+    const { sequence } = await migration.status(true);
+    const stream = join(path, 'run.jsonl');
+    await writeFile(stream, [
+      { type: 'thread.started', thread_id: 'example-thread' },
+      { type: 'turn.started' },
+      { type: 'item.completed', item: { text: 'private conversation text' } },
+      { type: 'turn.completed', usage: { input_tokens: 80, output_tokens: 20, cached_input_tokens: 30, reasoning_output_tokens: 7 } },
+      { type: 'turn.started' },
+      { type: 'turn.failed' }
+    ].map(JSON.stringify).join('\n'));
+    const options = { source: 'codex-exec', phase: 'implementation', attempt: attempt.id };
+    const record = await importUsage(migration, stream, options);
+    assert.equal(record.plan_revision, 'r1');
+    assert.equal(record.tokens.total_tokens, 100);
+    assert.equal(record.tokens.cached_input_tokens, 30);
+    assert.equal(record.coverage, 'partial');
+    assert.equal(record.status, 'failed');
+    assert.doesNotMatch(JSON.stringify(record), /private conversation text/);
+    assert.deepEqual(await importUsage(migration, stream, options), JSON.parse(JSON.stringify(record)));
+    const usage = await summarizeUsage(migration.artifacts);
+    assert.equal(usage.by_unit.input.runs, 1);
+    assert.equal(usage.by_phase.implementation.observed_tokens.total_tokens, 100);
+    assert.equal((await migration.status(true)).sequence, sequence);
+  }, 'gems-usage');
+});
+
+test('reads only the selected session interval and excludes overlapping imports', async () => {
+  await withSandbox(async ({ path }) => {
+    const { destination } = await fixture(path);
+    const migration = await Migration.load(destination);
+    const stream = join(path, 'session.jsonl');
+    await writeFile(stream, [
+      { type: 'session_meta', payload: { id: 'session-a', cwd: destination } },
+      ...[10, 30, 45].map((input_tokens, i) => ({
+        type: 'event_msg', timestamp: `2026-11-28T00:0${i}:00Z`,
+        payload: { type: 'token_count', info: { total_token_usage: { input_tokens, output_tokens: i * 5 } } }
+      }))
+    ].map(JSON.stringify).join('\n'));
+    const options = { source: 'codex-session', phase: 'verification', from: '2026-11-28T00:01:00Z', to: '2026-11-28T00:02:00Z' };
+    const record = await importUsage(migration, stream, options);
+    assert.equal(record.tokens.total_tokens, 25);
+    assert.equal(record.tokens.cached_input_tokens, null);
+    assert.equal(record.coverage, 'partial');
+    await assert.rejects(collectUsage(stream, { ...options, projectRoot: path }), /not recorded in this destination/);
+    await importUsage(migration, stream, { ...options, to: '2026-11-28T00:03:00Z' });
+    const usage = await summarizeUsage(migration.artifacts, 'verification');
+    assert.equal(usage.by_phase.verification.counted_runs, 0);
+    assert.equal(usage.overlapping_imports.length, 2);
+  }, 'gems-session-usage');
+});
+
+test('checks asset copies and binds bundled files to the candidate and plan', async () => {
+  await withSandbox(async ({ path }) => {
+    const { destination, source, put, setup } = await fixture(path);
+    const migration = await Migration.load(destination);
+    await put('migration-setup.json', setup);
+    await writeFile(join(source, 'sound.wav'), 'source bytes');
+    await writeFile(join(destination, 'sound.wav'), 'source bytes');
+    await writeFile(join(destination, 'sound.uasset'), 'imported bytes');
+    const mapping = [
+      { source: 'sound.wav', target: 'sound.wav', mode: 'copy' },
+      { source: 'sound.wav', target: 'sound.uasset', mode: 'import' },
+      { source: 'sound.wav', target: 'missing.uasset', mode: 'import' }
+    ];
+    const inventory = await migration.artifacts.assetInventory(mapping);
+    assert.equal(inventory.passed, false);
+    assert.deepEqual(inventory.assets.map(asset => asset.result), ['identical', 'present', 'missing']);
+    await put('summary.json', { passed: true });
+    const run = await bundleEvidence(migration.artifacts, 'packaged-smoke', {
+      scenario: 'Launch and play', revision: 'r1', candidate: 'candidate-a', file: ['summary.json']
+    });
+    await migration.artifacts.evidence([run.path], undefined, { revision: 'r1', candidate: 'candidate-a' });
+    await assert.rejects(migration.artifacts.evidence([run.path], undefined, { revision: 'r1', candidate: 'candidate-b' }), /does not match/);
+    await put('summary.json', { passed: false });
+    await assert.rejects(migration.artifacts.evidence([run.path]), /Evidence run file changed/);
+  }, 'gems-evidence-run');
+});
 
 test('walks the installed workflows, preserves approval across reloads and validates a delivery', async () => {
   await withSandbox(async ({ path }) => {

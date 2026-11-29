@@ -1,5 +1,6 @@
 {
   "kind": "plan",
+  "validation_profile": "standard",
   "revision": "r1",
   "strategy": "Describe the approved scope and proposed approach",
   "units": [{ "id": "example-unit", "description": "Describe the change", "depends_on": [], "paths": ["Source/Example.cpp"], "technical_checks": [{ "id": "compile", "procedure": "Build the target project" }] }],

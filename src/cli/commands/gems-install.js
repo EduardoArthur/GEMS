@@ -6,6 +6,7 @@ import { FileManager } from '../../../tools/installer/lib/file-manager.js';
 import { ideChoices } from '../../../tools/installer/lib/ide-config.js';
 import { supportedEngines } from '../../gems/engine-profiles.js';
 import { GemsInstaller } from '../../gems/installer.js';
+import { defaultValidationProfile, validationProfiles } from '../../gems/validation-profiles.js';
 import { version } from '../../version.js';
 
 async function detectEngines(targetDir, files) {
@@ -59,10 +60,14 @@ export async function installGems(options, targetDir = process.cwd()) {
     throw new Error(`Unknown assistant integration: ${ide}. Use --ide with one of ${ideChoices.map(({ value }) => value).join(', ')}.`);
   }
 
+  const validationProfile = options.profile ?? existing?.settings?.validation_profile ?? defaultValidationProfile;
+  if (!validationProfiles.includes(validationProfile)) throw new Error('Choose --profile standard or audit.');
+
   const installer = new GemsInstaller({
     targetDir,
     targetEngine,
     ide,
+    validationProfile,
     projectName: existing?.project?.name || basename(targetDir),
     language: existing?.settings?.communication_language || 'en',
     runtimeEntry: fileURLToPath(new URL('../../../bin/gems.js', import.meta.url)),

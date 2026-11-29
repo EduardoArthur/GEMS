@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { FileManager } from '../../tools/installer/lib/file-manager.js';
 import { getValidator } from '../../tools/validator/validator.js';
+import { evidenceRunsDirectory } from './evidence-runs.js';
 
 const inside = (root, path) => {
   const difference = relative(root, path);
@@ -81,6 +82,30 @@ export class MigrationArtifacts {
     if (inside(this.projectRoot, source) || inside(source, this.projectRoot)) {
       throw new Error('Source and destination project directories must not overlap.');
     }
+    return source;
+  }
+
+  async assetInventory(mapping) {
+    if (!Array.isArray(mapping) || !mapping.length || mapping.some(entry =>
+      typeof entry?.source !== 'string' || !entry.source || typeof entry.target !== 'string' || !entry.target ||
+      !['copy', 'import'].includes(entry.mode))) {
+      throw new Error('Use a nonempty asset mapping with source, target, and mode (copy or import).');
+    }
+    const setup = await this.read('setup');
+    const sourceRoot = await this.verifySource(setup.data);
+    const targets = await this.fingerprints([...new Set(mapping.map(entry => entry.target))]);
+    const assets = [];
+    for (const { source, target, mode } of mapping) {
+      const path = resolve(sourceRoot, source);
+      if (isAbsolute(source) || !inside(sourceRoot, path)) throw new Error(`Use an asset path relative to the source project: ${source}.`);
+      const actual = await realpath(path);
+      if (!inside(sourceRoot, actual) || !(await stat(actual)).isFile()) throw new Error(`Expected a file inside the source project: ${source}.`);
+      const sourceDigest = await fileDigest(actual);
+      const targetDigest = targets[target];
+      const result = !targetDigest ? 'missing' : mode === 'import' ? 'present' : sourceDigest === targetDigest ? 'identical' : 'different';
+      assets.push({ source, target, mode, source_digest: sourceDigest, target_digest: targetDigest, result });
+    }
+    return { passed: assets.every(asset => ['present', 'identical'].includes(asset.result)), assets };
   }
 
   destinationPath(name) {
@@ -121,14 +146,38 @@ export class MigrationArtifacts {
     return Object.fromEntries(entries);
   }
 
-  async evidence(names, report) {
+  async evidence(names, report, { checked = new Map(), revision, candidate, allowBundles = true } = {}) {
     const evidence = [];
     const reportPath = report && await this.outputFile(report);
     for (const name of names) {
       const path = await this.outputFile(name);
       if (path === reportPath) throw new Error('Provide evidence separately from the verification report.');
-      if (!(await stat(path)).size) throw new Error(`Evidence file is empty: ${name}.`);
-      evidence.push({ path: name, digest: await fileDigest(path) });
+      const bundle = relative(this.outputRoot, path).split(sep)[0] === evidenceRunsDirectory;
+      if (bundle) {
+        if (!allowBundles) throw new Error('List original evidence files instead of other evidence runs.');
+        if (!checked.has(path)) {
+          const raw = await readFile(path, 'utf8');
+          let record;
+          try { record = JSON.parse(raw); } catch { throw new Error(`Invalid evidence run: ${name}.`); }
+          if (record?.schema_version !== 1 || !Array.isArray(record.files) || !record.files.length ||
+              record.files.some(file => typeof file?.path !== 'string' || !/^[a-f0-9]{64}$/.test(file.digest))) {
+            throw new Error(`Invalid evidence run: ${name}.`);
+          }
+          const originals = await this.evidence(record.files.map(file => file.path), report, { checked, allowBundles: false });
+          for (const [index, original] of originals.entries()) {
+            if (original.digest !== record.files[index].digest) throw new Error(`Evidence run file changed: ${original.path}.`);
+          }
+          checked.set(path, { digest: createHash('sha256').update(raw).digest('hex'), record });
+        }
+        const { record } = checked.get(path);
+        if (revision !== undefined && (record.plan_revision !== revision || record.candidate_revision !== candidate)) {
+          throw new Error(`Evidence run does not match the approved plan and candidate: ${name}.`);
+        }
+      } else if (!checked.has(path)) {
+        if (!(await stat(path)).size) throw new Error(`Evidence file is empty: ${name}.`);
+        checked.set(path, { digest: await fileDigest(path) });
+      }
+      evidence.push({ path: name, digest: checked.get(path).digest });
     }
     return evidence;
   }
