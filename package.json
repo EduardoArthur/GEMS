@@ -83,6 +83,7 @@
     "tools/validator/validator.js",
     "tools/validator/schema/",
     "docs/NPM-PUBLISH-GUIDE.md",
+    "docs/prometheus-implementation-deviations.md",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"

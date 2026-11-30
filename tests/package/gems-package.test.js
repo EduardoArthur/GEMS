@@ -30,7 +30,7 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.ok(pack, 'npm did not report the GEMS archive.');
     const packageFiles = new Set(pack.files.map(file => file.path));
     assert.equal(pack.name, 'gems');
-    for (const file of ['bin/gems.js', 'README.md', 'docs/NPM-PUBLISH-GUIDE.md', 'src/gems/installer.js',
+    for (const file of ['bin/gems.js', 'README.md', 'docs/NPM-PUBLISH-GUIDE.md', 'docs/prometheus-implementation-deviations.md', 'src/gems/installer.js',
       'src/gems/modules/migration/templates/plan.json', 'tools/validator/schema/migration-artifact.schema.json']) {
       assert.ok(packageFiles.has(file), `Archived file is missing: ${file}`);
     }
@@ -88,7 +88,9 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     const manifestFile = join(destination, '_gems/_config/manifest.yaml');
     const manifest = yaml.load(await readFile(manifestFile, 'utf8'));
     assert.equal(manifest.gems_version, pack.version);
-    assert.equal(manifest.artifacts.filter(file => file.endsWith('.toml')).length, 5);
+    assert.equal(manifest.artifacts.filter(file => file.endsWith('.toml')).length, 10);
+    assert.ok(manifest.artifacts.includes('.codex/agents/gems-ue5-programmer-lead.toml'));
+    assert.ok(!manifest.artifacts.includes('.codex/agents/gems-unity-csharp-lead.toml'));
     assert.equal(manifest.artifacts.filter(file => file.endsWith('/workflow.yaml')).length, 4);
     await Promise.all(manifest.artifacts.map(file => access(join(destination, file))));
 
@@ -101,7 +103,7 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, JSON.stringify(data));
     };
-    const advance = (phase, exitCode) => json(['advance', '--phase', phase, '--actor', 'orchestrator'], exitCode);
+    const advance = (phase, exitCode) => json(['advance', '--phase', phase, '--actor', 'gems-orchestrator'], exitCode);
     await output('migration-setup.json', await fromTemplate('setup', {
       source_path: source, source_version: '4.5.1', target_version: '5.8.4'
     }));
@@ -116,10 +118,15 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.equal(diagnosisAdvance.usage.migration_total.observed_tokens.total_tokens, 30);
     await access(join(destination, '_gems-output', diagnosisAdvance.usage.path));
     const plan = await fromTemplate('plan', {});
+    const finalUnit = plan.units.find(unit => unit.id === plan.final_validation_unit);
+    for (const check of finalUnit.technical_checks) {
+      check.command = [process.execPath, '-e', 'console.log("Simulated packaged command")'];
+    }
     await output('migration-plan.json', plan);
     assert.equal(advance('planning', 1).passed, false);
     const review = gems(['plan', 'review']);
     assert.match(review, /Migration plan.*r1/);
+    assert.match(review, /Final build and tests.*delivery/);
     assert.match(review, /## Implementation units/);
     assert.match(review, /## Equivalence criteria/);
     const { digest } = json(['plan', 'review', '--format', 'json']);
@@ -128,7 +135,8 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.equal(advance('planning').next, 'implementation');
 
     const unit = plan.units[0];
-    const attempt = json(['attempt', 'start', '--unit', unit.id, '--actor', 'engine-specialist']);
+    const implementer = 'gems-ue5-programmer-lead';
+    const attempt = json(['attempt', 'start', '--unit', unit.id, '--actor', implementer]);
     const destinationFile = join(destination, unit.paths[0]);
     await mkdir(dirname(destinationFile), { recursive: true });
     await writeFile(destinationFile, 'Candidate fixture\n');
@@ -137,15 +145,31 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
       attempt_id: attempt.id, unit_id: unit.id, plan_revision: plan.revision, candidate_revision: 'candidate-1',
       outcome: 'passed', technical_checks: unit.technical_checks.map(check => ({ ...check, outcome: 'passed' }))
     }));
-    json(['attempt', 'finish', attempt.id, '--actor', 'engine-specialist']);
+    json(['attempt', 'finish', attempt.id, '--actor', implementer]);
+    const final = json(['attempt', 'start', '--unit', finalUnit.id, '--actor', implementer]);
+    const executed = finalUnit.technical_checks.map(check =>
+      json(['attempt', 'run', final.id, '--check', check.id, '--actor', implementer]));
+    assert.ok(executed.every(check => check.outcome === 'passed'));
+    await output(`attempts/${final.id}.json`, await fromTemplate('implementation', {
+      attempt_id: final.id, unit_id: finalUnit.id, plan_revision: plan.revision, candidate_revision: 'candidate-2',
+      outcome: 'passed', technical_checks: finalUnit.technical_checks.map(check => ({
+        ...check, outcome: 'passed'
+      }))
+    }));
+    json(['attempt', 'finish', final.id, '--actor', implementer]);
     assert.equal(advance('implementation').next, 'verification');
     const criterion = plan.criteria[0];
-    await output('migration-verification.json', await fromTemplate('verification', {
-      plan_revision: plan.revision, candidate_revision: 'candidate-1', attempt_id: attempt.id,
-      results: [{ criterion_id: criterion.id, outcome: 'passed', evidence: ['fixture.log'], notes: 'Simulated result' }]
-    }));
+    const verdict = await fromTemplate('verification', {
+      plan_revision: plan.revision, candidate_revision: 'candidate-2', attempt_id: final.id,
+      results: [{ criterion_id: criterion.id, outcome: 'passed', evidence: [executed[1].evidence.path], notes: 'Simulated result' }]
+    });
+    await output('migration-verification.json', verdict);
     assert.equal(json(['validate'], 1).passed, false);
-    await writeFile(join(destination, '_gems-output/fixture.log'), 'Simulated observation\n');
+    gems(['verification', 'submit', '--actor', 'gems-orchestrator'], 1);
+    json(['verification', 'submit', '--actor', 'gems-equivalence-verifier']);
+    await output('migration-verification.json', { ...verdict, changed: true });
+    assert.equal(json(['validate'], 1).passed, false);
+    await output('migration-verification.json', verdict);
     assert.equal(advance('verification').next, 'complete');
     const before = json(['status']);
     gems(['install', '--yes']);
@@ -157,5 +181,6 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.deepEqual(json(['status']), before);
     assert.match(await readFile(join(destination, 'CLAUDE.md'), 'utf8'), /_gems\/core\/agents\/gems-orchestrator\.md/);
     assert.match(await readFile(join(destination, '.claude/agents/gems-source-analyst.md'), 'utf8'), /name: gems-source-analyst/);
+    assert.match(await readFile(join(destination, '.claude/agents/gems-ue5-systems-specialist.md'), 'utf8'), /ue5-systems-specialist\.md/);
   }, 'gems-package');
 });

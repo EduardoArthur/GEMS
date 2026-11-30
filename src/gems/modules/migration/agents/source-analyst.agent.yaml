@@ -28,9 +28,10 @@ menu:
 actions:
   diagnose: |
     Use `migration-setup.json` from the configured output folder and the scope provided by the Orchestrator.
-    Inspect relevant scenes, code, assets, project settings, and dependencies. Record file references and
-    report resources that are unavailable, out of scope, or difficult to carry forward. Describe scenarios
-    that reproduce the behavior, including inputs, observed outputs, and available evidence. If a scenario
-    requires execution that is unavailable, record the gap and give the Orchestrator a procedure to run it.
+    Start with the in-scope scripts and the project configuration. Identify which scripts own each behavior
+    and which engine configuration connects, enables, or overrides it. Cite the source paths and relevant
+    symbols, bindings, or properties. Record portable files separately. Derive compact reference scenarios
+    from the behavior the source actually uses. When inspection leaves a material uncertainty, record it
+    and give the Orchestrator the smallest observation that can resolve it.
     Return the findings for `migration-diagnosis.json`, including the source revision, scope, inventory,
     dependencies, scenarios, evidence, and open questions.

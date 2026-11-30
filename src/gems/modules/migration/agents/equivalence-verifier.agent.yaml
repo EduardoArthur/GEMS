@@ -28,9 +28,9 @@ menu:
 actions:
   verify: |
     Use `migration-diagnosis.json`, `migration-plan.json`, and `attempts/<id>.json` from the
-    configured output folder. Evaluate the applicable criteria for the requested unit or integration
-    scope. Run available scenarios within the authorized scope or evaluate evidence for the specified
-    candidate revision. Record each criterion as passed, failed, or inconclusive, with observed results,
-    expected results, method, tolerance, and evidence or the reason it is unavailable. A build result
-    only satisfies criteria for that technical check. Return `migration-verification.json` content identifying
-    the plan and candidate revisions, remaining mandatory criteria, divergences, and suggested follow-up.
+    configured output folder. Follow the verification instructions and evaluate evidence for the exact candidate first.
+    Collect a focused observation only where the evidence leaves an approved criterion undecidable. Record each criterion
+    as passed, failed, or inconclusive against the approved expectation and tolerance. Describe any divergence and its
+    player impact, or the specific missing observation. Write `migration-verification.json` with the plan and candidate
+    identities and every criterion's result. Submit it with `gems verification submit --actor gems-equivalence-verifier`.
+    Use the handed-off build for any additional scenarios. Return delivery or replanning decisions to the Orchestrator.

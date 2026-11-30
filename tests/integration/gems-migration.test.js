@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import yaml from 'js-yaml';
 import { installGems } from '../../src/cli/commands/gems-install.js';
 import { Migration } from '../../src/gems/migration.js';
 import { bundleEvidence } from '../../src/gems/evidence-runs.js';
@@ -9,7 +10,7 @@ import { collectUsage, importUsage, summarizeUsage } from '../../src/gems/token-
 import { checkpointUsage, migrationUsageReport, trackCodexUsage } from '../../src/gems/automatic-usage.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
-async function fixture(root) {
+async function fixture(root, { separated = false } = {}) {
   const destination = join(root, 'destination');
   const source = join(root, 'source');
   await mkdir(source);
@@ -17,6 +18,12 @@ async function fixture(root) {
   await writeFile(join(source, 'project.godot'), 'source fixture\n');
   await writeFile(join(destination, 'Game.uproject'), '{}\n');
   await installGems({ yes: true, ide: 'none' }, destination);
+  if (!separated) {
+    const configPath = join(destination, '_gems', '_config', 'project-config.yaml');
+    const config = yaml.load(await readFile(configPath, 'utf8'));
+    delete config.execution_policy;
+    await writeFile(configPath, yaml.dump(config));
+  }
   const put = async (name, value) => {
     const path = join(destination, '_gems-output', name);
     await mkdir(dirname(path), { recursive: true });
@@ -204,6 +211,9 @@ test('checks asset copies and binds bundled files to the candidate and plan', as
     const inventory = await migration.artifacts.assetInventory(mapping);
     assert.equal(inventory.passed, false);
     assert.deepEqual(inventory.assets.map(asset => asset.result), ['identical', 'present', 'missing']);
+    assert.equal((await migration.artifacts.assetInventory(mapping.slice(0, 1))).passed, true);
+    await writeFile(join(destination, 'sound.wav'), 'changed bytes');
+    assert.equal((await migration.artifacts.assetInventory(mapping.slice(0, 1))).assets[0].result, 'different');
     await put('summary.json', { passed: true });
     const run = await bundleEvidence(migration.artifacts, 'packaged-smoke', {
       scenario: 'Launch and play', revision: 'r1', candidate: 'candidate-a', file: ['summary.json']
@@ -213,6 +223,93 @@ test('checks asset copies and binds bundled files to the candidate and plan', as
     await put('summary.json', { passed: false });
     await assert.rejects(migration.artifacts.evidence([run.path]), /Evidence run file changed/);
   }, 'gems-evidence-run');
+});
+
+test('separates execution, verification and replanning for a managed migration', async () => {
+  await withSandbox(async ({ path }) => {
+    const { destination, put, setup, diagnosis, plan } = await fixture(path, { separated: true });
+    const migration = await Migration.load(destination);
+    const orchestrator = 'gems-orchestrator';
+    const implementer = 'gems-ue5-programmer-lead';
+    const verifier = 'gems-equivalence-verifier';
+    await put('migration-setup.json', setup);
+    await put('migration-diagnosis.json', diagnosis);
+    await migration.advance(orchestrator);
+
+    const inspect = { id: 'review', kind: 'inspection', procedure: 'Review the code mapping' };
+    const build = { id: 'build', kind: 'build', procedure: 'Build the package', command: [process.execPath, '-e', 'console.log("fixture build");'] };
+    const smoke = { id: 'smoke', kind: 'test', procedure: 'Run the packaged scenario', command: [
+      process.execPath, '-e', 'process.exit(require("node:fs").readFileSync("Input.cpp", "utf8") === "bug" ? 12 : 0)'
+    ] };
+    const [input, jump] = plan.units.map(unit => ({ ...unit, technical_checks: [inspect] }));
+    const delivery = { id: 'delivery', depends_on: ['jump'], paths: [], technical_checks: [build, smoke] };
+    const scheduled = { ...plan, final_validation_unit: 'delivery' };
+    await put('migration-plan.json', { ...scheduled, units: [input, jump, { ...delivery, depends_on: ['input'] }] });
+    await assert.rejects(migration.reviewPlan(), /depend on every other unit/);
+    await put('migration-plan.json', { ...scheduled, units: [{ ...input, technical_checks: [build] }, jump, delivery] });
+    await assert.rejects(migration.reviewPlan(), /Schedule build check build in final validation unit delivery/);
+    await put('migration-plan.json', { ...scheduled, units: [input, jump, delivery] });
+    await migration.approve('r1', 'developer', (await migration.reviewPlan()).digest);
+    await assert.rejects(migration.advance(implementer), /belongs to gems-orchestrator/);
+    await migration.advance(orchestrator);
+    await assert.rejects(migration.start(input.id, orchestrator), /Only the destination Engine Specialist/);
+    await assert.rejects(migration.start(input.id, 'gems-ue5-architect'), /Only the destination Engine Specialist/);
+    await assert.rejects(migration.start(delivery.id, implementer), /waiting for: jump/);
+
+    const reportPath = attempt => `attempts/${attempt.id}.json`;
+    const reportFor = (attempt, technicalChecks) => ({
+      kind: 'implementation', attempt_id: attempt.id, plan_revision: 'r1', unit_id: attempt.unit_id,
+      candidate_revision: `candidate-${attempt.id}`, outcome: 'passed', technical_checks: technicalChecks
+    });
+    async function finishInspection(unit, content = unit.id) {
+      const attempt = await migration.start(unit.id, implementer);
+      await assert.rejects(migration.runCheck(attempt.id, 'build', implementer), /only in the open final validation attempt/);
+      await writeFile(join(destination, unit.paths[0]), content);
+      await put(reportPath(attempt), reportFor(attempt, [{ ...inspect, outcome: 'passed' }]));
+      await assert.rejects(migration.finish(attempt.id, orchestrator), /belongs to gems-ue5-programmer-lead/);
+      await migration.finish(attempt.id, implementer);
+    }
+    await finishInspection(input, 'bug');
+    await finishInspection(jump);
+    assert.match((await migration.handoff()).blockers.join(), /passed current attempt: delivery/);
+
+    const attempt = await migration.start(delivery.id, implementer);
+    const checks = [build, smoke].map(check => ({ ...check, outcome: 'passed' }));
+    await put(reportPath(attempt), reportFor(attempt, checks));
+    await assert.rejects(migration.finish(attempt.id, implementer), /Run these final checks through GEMS/);
+    await assert.rejects(migration.runCheck(attempt.id, build.id, orchestrator), /belongs to gems-ue5-programmer-lead/);
+    await assert.rejects(migration.runCheck(attempt.id, smoke.id, implementer), /Finish the approved build/);
+    const run = await migration.runCheck(attempt.id, build.id, implementer);
+    assert.match(await readFile(join(destination, '_gems-output', run.evidence.path), 'utf8'), /fixture build/);
+    await assert.rejects(migration.runCheck(attempt.id, build.id, implementer), /already recorded/);
+    assert.equal((await migration.runCheck(attempt.id, smoke.id, implementer)).exit_code, 12);
+    await put(reportPath(attempt), {
+      ...reportFor(attempt, [{ ...build, outcome: 'passed' }, { ...smoke, outcome: 'failed' }]),
+      outcome: 'failed', failure: { action: 'autofix', reason: 'Correct the input condition.' }
+    });
+    await migration.finish(attempt.id, implementer);
+    await finishInspection(input);
+    await finishInspection(jump);
+    assert.equal((await migration.status()).approval.revision, 'r1');
+
+    const fixed = await migration.start(delivery.id, implementer);
+    const fixedBuild = await migration.runCheck(fixed.id, build.id, implementer);
+    assert.equal((await migration.runCheck(fixed.id, smoke.id, implementer)).outcome, 'passed');
+    await put(reportPath(fixed), reportFor(fixed, checks));
+    await migration.finish(fixed.id, implementer);
+    assert.equal((await migration.handoff()).passed, true);
+    assert.ok((await migration.handoff()).artifacts.includes(fixedBuild.evidence.path));
+
+    const severe = await migration.start(delivery.id, implementer);
+    const failure = { action: 'replan', reason: 'A required dependency changes the approved strategy.' };
+    await put(reportPath(severe), { ...reportFor(severe, []), outcome: 'failed', failure });
+    await migration.finish(severe.id, implementer);
+    await assert.rejects(migration.start(input.id, implementer), /requested replanning/);
+    await assert.rejects(migration.replan(failure.reason, implementer), /belongs to gems-orchestrator/);
+    assert.equal((await migration.replan(failure.reason, orchestrator)).phase, 'planning');
+    await assert.rejects(migration.approve('r1', 'developer', (await migration.reviewPlan()).digest), /new revision/);
+    await assert.rejects(migration.submitVerification(verifier), /handed off to verification first/);
+  }, 'gems-final-validation');
 });
 
 test('walks the installed workflows, preserves approval across reloads and validates a delivery', async () => {

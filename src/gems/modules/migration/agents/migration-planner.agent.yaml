@@ -30,8 +30,9 @@ actions:
     Use `migration-setup.json`, `migration-diagnosis.json`, and available profiles under
     `_gems/migration/engine-profiles/`. Assess feasibility for the configured engine versions and platform.
     Describe what can be adapted or reimplemented, what is unsupported, and what needs confirmation.
-    Define ordered units with IDs, dependencies, allowed change scope, and technical checks with stable IDs. Give each
-    criterion an ID, phase, scenario and inputs, reference behavior, evaluation method, required evidence,
-    whether it is mandatory, and tolerance where applicable. Record pending decisions and suggest alternatives for blocked units.
+    Follow the planning workflow instructions for the final validation unit, reuse of scenarios, and equivalence criteria.
+    Map source scripts to destination scripts or classes and engine configuration to corresponding destination configuration.
+    Preserve the original responsibilities and base verification criteria on the source references for the approved scope.
+    Make proposed exclusions and tolerances visible in the review and identify the minimum evidence needed to decide each criterion.
     Return `migration-plan.json` content as a proposed plan with a revision ID. Use a new revision ID
     for substantive changes to an earlier plan and request review through the Orchestrator.

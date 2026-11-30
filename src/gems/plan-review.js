@@ -29,14 +29,19 @@ export function renderPlanReview({ plan, digest }) {
   const lines = [`# Migration plan · ${inline(plan.revision)}`, '', `**Review SHA-256** \`${digest}\``, '',
     '## Strategy', '', inline(plan.strategy)];
   if (plan.validation_profile) lines.push('', `**Validation profile** · ${inline(plan.validation_profile)}`);
+  if (plan.final_validation_unit) lines.push('', `**Final build and tests** · ${inline(plan.final_validation_unit)}`);
 
   lines.push('', '## Implementation units');
   for (const unit of plan.units) {
     lines.push('', `### ${inline(unit.id)}`, '');
     if (unit.description) lines.push(inline(unit.description), '');
     lines.push(`- **Dependencies** · ${unit.depends_on.map(inline).join(', ') || 'None'}`);
-    lines.push('- **Destination paths**', ...unit.paths.map(path => `  - ${inline(path)}`));
-    lines.push('- **Technical checks**', ...unit.technical_checks.map(check => `  - **${inline(check.id)}** · ${inline(check.procedure)}`));
+    if (unit.paths.length) lines.push('- **Destination paths**', ...unit.paths.map(path => `  - ${inline(path)}`));
+    lines.push('- **Technical checks**');
+    for (const check of unit.technical_checks) {
+      lines.push(`  - **${inline(check.id)}** · ${check.kind ? `${inline(check.kind)} · ` : ''}${inline(check.procedure)}`);
+      if (check.command) lines.push(`    - **Command arguments** · ${inline(JSON.stringify(check.command))}`);
+    }
   }
 
   lines.push('', '## Equivalence criteria');
@@ -49,7 +54,8 @@ export function renderPlanReview({ plan, digest }) {
   }
 
   for (const [key, heading] of Object.entries({
-    reference: 'Reference', decisions: 'Decisions and trade-offs', technical_review: 'Technical review', evidence_plan: 'Evidence plan'
+    reference: 'Reference', limitations: 'Limitations', decisions: 'Decisions and trade-offs',
+    technical_review: 'Technical review', evidence_plan: 'Evidence plan'
   })) {
     if (plan[key] == null) continue;
     lines.push('', `## ${heading}`, '');

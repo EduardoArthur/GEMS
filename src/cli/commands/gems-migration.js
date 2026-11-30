@@ -163,10 +163,26 @@ export function registerMigrationCommands(program) {
     .requiredOption('--actor <name>', 'Person or agent recording the result')
     .action(async (id, { actor }) => print(await (await Migration.load()).finish(id, actor)));
 
+  attempt.command('run <id>')
+    .description('Run an approved build or test from the open final validation attempt')
+    .requiredOption('--check <id>', 'Approved technical check ID')
+    .requiredOption('--actor <name>', 'Implementing specialist assigned to the attempt')
+    .action(async (id, { check, actor }) => {
+      const result = await (await Migration.load()).runCheck(id, check, actor);
+      print(result);
+      if (result.outcome !== 'passed') process.exitCode = 1;
+    });
+
   attempt.command('abandon <id>')
     .description('Close an incomplete attempt while preserving destination files')
     .requiredOption('--reason <text>', 'Reason for abandoning the attempt')
     .requiredOption('--actor <name>', 'Person or agent recording the decision')
     .option('--reconciled', 'Confirm that partial destination changes were reviewed')
     .action(async (id, { reason, reconciled, actor }) => print(await (await Migration.load()).abandon(id, reason, reconciled, actor)));
+
+  program.command('verification').description('Register the independent equivalence report')
+    .command('submit')
+    .description('Submit the current candidate report without advancing the migration')
+    .requiredOption('--actor <name>', 'Equivalence Verifier')
+    .action(async ({ actor }) => print(await (await Migration.load()).submitVerification(actor)));
 }

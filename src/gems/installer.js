@@ -7,6 +7,7 @@ import { GitignoreGenerator } from '../../tools/installer/lib/gitignore-generato
 import { ModuleManager } from '../../tools/installer/lib/module-manager.js';
 import { EngineProfileManager, supportedEngines } from './engine-profiles.js';
 import { MigrationState } from './migration-state.js';
+import { separatedExecution } from './technical-checks.js';
 
 const sourceDir = fileURLToPath(new URL('./', import.meta.url));
 const installFolder = '_gems';
@@ -41,11 +42,12 @@ export class GemsInstaller {
     for (const moduleName of modules) {
       await this.moduleManager.installModule(moduleName, join(this.installDir, moduleName));
     }
-    await this.installEngineProfiles();
+    const engineSpecialists = await this.installEngineProfiles();
+    await this.installEngineSpecialists(engineSpecialists);
     for (const moduleName of modules) {
       await this.agentCompiler.compileAll(join(this.installDir, moduleName, 'agents'));
     }
-    await this.writeProjectConfig();
+    await this.writeProjectConfig(engineSpecialists);
 
     const gitignore = GitignoreGenerator.generate(this.config.targetEngine, {
       outputFolder: this.outputFolder
@@ -54,7 +56,7 @@ export class GemsInstaller {
     await this.files.ensureDir(join(this.targetDir, this.outputFolder));
     await new MigrationState(this.targetDir).initialize();
 
-    const artifacts = await this.listArtifacts();
+    const artifacts = await this.listArtifacts(engineSpecialists);
     const ideArtifacts = await installIdeConfig(
       this.files, this.targetDir, this.config.ide,
       join(sourceDir, 'ide-configs', 'instructions.md'),
@@ -70,9 +72,20 @@ export class GemsInstaller {
     for (const { id } of supportedEngines) {
       await this.files.writeYaml(join(profileDir, `${id}.yaml`), await profiles.load(id));
     }
+    const profile = await profiles.load(this.config.targetEngine);
+    return profile.migration_specialists;
   }
 
-  async writeProjectConfig() {
+  async installEngineSpecialists(specialists) {
+    const source = join(sourceDir, 'engine-profiles', this.config.targetEngine, 'agents');
+    const target = join(this.installDir, 'migration', 'agents');
+    for (const { id } of specialists) {
+      const name = `${id}.agent.yaml`;
+      await this.files.copy(join(source, name), join(target, name));
+    }
+  }
+
+  async writeProjectConfig(engineSpecialists) {
     const configPath = join(this.installDir, '_config', 'project-config.yaml');
     const existing = await this.files.exists(configPath) ? await this.files.readYaml(configPath) : {};
     const { projectName, targetEngine, runtimeEntry, language, ide, validationProfile } = this.config;
@@ -80,6 +93,8 @@ export class GemsInstaller {
       ...existing,
       project: { name: projectName, ...existing?.project },
       target_engine: targetEngine,
+      engine_specialists: engineSpecialists,
+      execution_policy: separatedExecution,
       runtime: runtimeEntry ? { entry: runtimeEntry } : existing?.runtime,
       settings: {
         ...existing?.settings,
@@ -120,7 +135,7 @@ export class GemsInstaller {
     await this.files.writeYaml(manifestPath, manifest);
   }
 
-  async listArtifacts() {
+  async listArtifacts(engineSpecialists) {
     const files = new Set([`${installFolder}/_config/project-config.yaml`]);
     for (const name of modules) {
       const modulePath = `${installFolder}/${name}`;
@@ -141,6 +156,10 @@ export class GemsInstaller {
     }
     for (const { id } of supportedEngines) {
       files.add(`${installFolder}/migration/engine-profiles/${id}.yaml`);
+    }
+    for (const { id } of engineSpecialists) {
+      files.add(`${installFolder}/migration/agents/${id}.agent.yaml`);
+      files.add(`${installFolder}/migration/agents/${id}.md`);
     }
     return [...files];
   }

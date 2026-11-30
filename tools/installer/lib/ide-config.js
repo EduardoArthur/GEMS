@@ -29,11 +29,18 @@ export async function installIdeConfig(files, targetDir, ide, templatePath, agen
     for (const source of agentSources) {
       const id = source.split('/').at(-1).replace(/\.agent\.yaml$/, '');
       const name = id.startsWith('gems-') ? id : `gems-${id}`;
-      const { metadata } = await files.readYaml(join(targetDir, source));
+      const { metadata, menu } = await files.readYaml(join(targetDir, source));
       const relativePath = `${agents}/${name}${extension}`;
       const markdown = source.replace(/\.agent\.yaml$/, '.md');
-      const content = agentDefinition(ide, name, metadata?.title || name, markdown, source);
-      await files.writeNewFile(join(targetDir, relativePath), content);
+      const implementer = menu?.some(({ trigger }) => trigger === 'implement');
+      const args = [ide, name, metadata?.title || name, markdown, source, implementer];
+      const content = agentDefinition(...args);
+      const target = join(targetDir, relativePath);
+      if (await files.exists(target) && (await files.readFile(target)).replaceAll('\r\n', '\n') === agentDefinition(...args, true)) {
+        await files.writeFile(target, content);
+      } else {
+        await files.writeNewFile(target, content);
+      }
       artifacts.push(relativePath);
     }
   }
@@ -44,30 +51,38 @@ export async function installIdeConfig(files, targetDir, ide, templatePath, agen
   return artifacts;
 }
 
-function agentDefinition(ide, name, description, markdown, source) {
+function agentDefinition(ide, name, description, markdown, source, implementer, legacy = false) {
   const context = [
     'Resolve project paths from the project root. Read _gems/_config/project-config.yaml for language and output settings.',
     `Read ${markdown} and its corresponding .agent.yaml before responding.`,
     'Use that persona, principles, and critical actions. Follow the instructions for the assigned command or workflow.'
   ];
-  const specialistScope = [
+  const previousScope = [
     'Follow the parent task scope. Do not show an activation menu or start an interactive workflow unless assigned.',
     'Return findings, proposed changes, or questions to the parent for the assigned step only. Leave file writes to the parent.',
     'The parent handles user interaction, decisions, workflow progression, and file writes.'
   ];
+  const previousCoordinator = ['Handle GEMS commands in the main session. Resolve the requested command in the Orchestrator menu and follow it.'];
+  const taskScope = ['Follow the assigned role and task scope. Report workflow questions to the Orchestrator.'];
+  if (name === 'gems-orchestrator') {
+    taskScope.push('Coordinate assignments and record decisions and handoffs. Never edit destination game files, copy assets, build, run tests, or write the equivalence verdict.');
+  } else if (name === 'gems-equivalence-verifier') {
+    taskScope.push('Use the existing candidate and test results. Run only missing equivalence scenarios. Write and submit the equivalence report. Leave project edits and builds with the implementer.');
+  } else if (implementer) {
+    taskScope.push('For implementation, edit only the assigned destination paths, copy scoped assets, and write the attempt report. Use gems attempt run for approved final build and test checks. For consultations, perform read-only analysis.');
+  } else {
+    taskScope.push('Produce only your assigned analysis, plan, or recommendation. Leave destination changes and build commands with the implementer.');
+  }
+  const instructions = legacy ? (ide !== 'codex' && name === 'gems-orchestrator' ? previousCoordinator : previousScope) : taskScope;
   if (ide === 'codex') {
-    const instructions = [...context, ...specialistScope].join('\n');
     return [
       `name = ${JSON.stringify(name)}`,
       `description = ${JSON.stringify(description)}`,
-      `developer_instructions = ${JSON.stringify(instructions)}`,
+      `developer_instructions = ${JSON.stringify([...context, ...instructions].join('\n'))}`,
       ''
     ].join('\n');
   }
 
-  const instructions = name === 'gems-orchestrator'
-    ? ['Handle GEMS commands in the main session. Resolve the requested command in the Orchestrator menu and follow it.']
-    : specialistScope;
   return [
     '---',
     `name: ${name}`,

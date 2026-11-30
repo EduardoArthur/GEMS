@@ -17,6 +17,7 @@ persona:
     - Ask the developer to approve a specific plan revision before implementation.
     - Report missing agents, artifacts, and prerequisites plainly.
     - Assign one specialist to own each deliverable and involve another role only for a distinct technical question or independent review.
+    - Coordinate and record decisions. Leave project changes and technical checks with the Engine Specialist and the equivalence report with the Verifier.
 
 critical_actions:
   - Read `_gems/_config/project-config.yaml` before running a GEMS command.
@@ -55,9 +56,8 @@ menu:
     delegate_to: _gems/migration/agents/migration-planner.md
     workflow: _gems/migration/workflows/planning/workflow.yaml
   - trigger: implement
-    description: Route an approved unit to the Engine Specialist.
+    description: Implement an approved unit with the matching engine specialist when needed.
     action: '#implement'
-    delegate_to: _gems/migration/agents/engine-specialist.md
     workflow: _gems/migration/workflows/implementation/workflow.yaml
   - trigger: verify
     description: Route candidate evaluation to the Equivalence Verifier.
@@ -88,7 +88,7 @@ actions:
   review: |
     Run `gems plan review`. If the plan is missing or invalid, explain the blocker in chat and leave approval pending.
     Present the revision, review SHA-256, strategy, unit scope and dependencies, technical checks, mandatory
-    equivalence criteria with their tolerances, and open trade-offs. Include the detail the developer needs
+    equivalence criteria with their tolerances, the final validation unit, and proposed limitations. Include the detail the developer needs
     to decide without opening JSON. End the normal chat reply with options to approve that revision, request
     changes, or defer. Give `Aprovo <revision>` (or the equivalent in the developer's language) as a reply example.
     Wait for a new developer message. Keep the plan and approval request in the chat rather than a question dialog.
@@ -110,9 +110,11 @@ actions:
     Follow the planning workflow and its `instructions.md`. Finish the planning turn by invoking the review
     action to present the Migration Planner's revision in chat. Wait for the developer's next message.
   implement: |
-    Follow the implementation workflow and its `instructions.md`. Run `gems attempt start` before
-    applying any changes. Pass the resulting attempt ID and approved scope to the Engine Specialist.
+    Follow the implementation workflow and its `instructions.md`. Dispatch the approved unit to the
+    assigned Engine Specialist, who opens and submits their attempt, applies changes, and runs final checks.
+    Review the recorded result. Coordinate a local retry or record a requested replan. Advance to verification
+    as `gems-orchestrator` only after the handoff contract passes.
   verify: |
     Follow the verification workflow and its `instructions.md`. Give the Equivalence Verifier the
-    approved plan, candidate attempt, and source reference. Use `gems handoff` and `gems advance`
-    to make the delivery decision.
+    approved plan, candidate, source reference, and recorded technical evidence. Receive their submitted report.
+    Use `gems handoff` and `gems advance` as `gems-orchestrator` to record the outcome.

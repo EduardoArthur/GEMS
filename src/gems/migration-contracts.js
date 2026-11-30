@@ -1,3 +1,5 @@
+import { separatedExecution, technicalKinds } from './technical-checks.js';
+
 export const handoffs = {
   diagnosis: {
     next: 'planning', recipient: 'Migration Planner',
@@ -51,7 +53,7 @@ function indexBy(items, field, label) {
   return index;
 }
 
-function validateUnits(units, artifacts) {
+function validateUnits({ units, final_validation_unit: finalId }, artifacts, separateRoles) {
   const indexed = indexBy(units, 'id', 'unit');
   const active = new Set();
   const visited = new Set();
@@ -67,8 +69,40 @@ function validateUnits(units, artifacts) {
   for (const unit of units) {
     visit(unit.id);
     indexBy(unit.technical_checks, 'id', `technical check in unit ${unit.id}`);
+    if (unit.id !== finalId && !unit.paths.length) throw new Error(`Unit ${unit.id} must declare destination paths.`);
     const paths = unit.paths.map(path => artifacts.destinationPath(path));
     if (new Set(paths).size !== paths.length) throw new Error(`Duplicate destination paths in unit ${unit.id}.`);
+  }
+  if (!finalId) {
+    if (separateRoles) throw new Error('Declare a final validation unit before approving this plan.');
+    return;
+  }
+
+  const final = indexed.get(finalId);
+  if (!final) throw new Error(`Unknown final validation unit: ${finalId}.`);
+  const prerequisites = new Set();
+  function collect(id) {
+    if (prerequisites.has(id)) return;
+    prerequisites.add(id);
+    for (const dependency of indexed.get(id).depends_on) collect(dependency);
+  }
+  collect(finalId);
+  if (prerequisites.size !== units.length) throw new Error(`Final validation unit ${finalId} must depend on every other unit, directly or indirectly.`);
+
+  for (const unit of units) {
+    for (const check of unit.technical_checks) {
+      if (!check.kind) throw new Error(`Declare a kind for check ${check.id} in unit ${unit.id}.`);
+      const technical = technicalKinds.includes(check.kind);
+      if (unit !== final && technical) {
+        throw new Error(`Schedule ${check.kind} check ${check.id} in final validation unit ${finalId}.`);
+      }
+      if (separateRoles && technical && !check.command) throw new Error(`Give final check ${check.id} an executable command.`);
+      if (separateRoles && !technical && check.command) throw new Error(`Only final build and test checks may declare commands: ${check.id}.`);
+    }
+  }
+  const finalKinds = new Set(final.technical_checks.map(check => check.kind));
+  if (!finalKinds.has('build') || !finalKinds.has('test')) {
+    throw new Error(`Final validation unit ${finalId} must include a build and a test check.`);
   }
 }
 
@@ -100,7 +134,8 @@ export class MigrationContracts {
     if (diagnosis.validation_profile && plan.data.validation_profile !== diagnosis.validation_profile) {
       throw new Error(`Use the ${diagnosis.validation_profile} validation profile confirmed in migration setup.`);
     }
-    validateUnits(plan.data.units, this.artifacts);
+    const policy = approved ? state.approval?.execution_policy : this.artifacts.config.execution_policy;
+    validateUnits(plan.data, this.artifacts, policy === separatedExecution);
     indexBy(plan.data.criteria, 'id', 'criterion');
     if (!plan.data.criteria.some(criterion => criterion.required)) {
       throw new Error('The plan must include at least one mandatory equivalence criterion.');
@@ -113,6 +148,7 @@ export class MigrationContracts {
 
   async implementation(state) {
     const plan = await this.plan(state);
+    if (state.replan_request) throw new Error(`Replanning requested by ${state.replan_request.actor}: ${state.replan_request.reason}`);
     if (state.attempts.some(attempt => attempt.status === 'started')) throw new Error('An implementation attempt is still open.');
     const passed = passedAttempts(plan.data.units, state.attempts);
     const pending = plan.data.units.filter(unit => !passed.get(unit.id));
@@ -137,7 +173,7 @@ export class MigrationContracts {
     return { plan, candidate: { attempt_id: last.id, revision: last.candidate_revision } };
   }
 
-  async verification(state) {
+  async verificationReport(state) {
     const { plan, candidate } = await this.implementation(state);
     const report = await this.artifacts.read('verification');
     const data = report.data;
@@ -145,6 +181,15 @@ export class MigrationContracts {
         data.candidate_revision !== candidate.revision) {
       throw new Error('Verification does not match the approved plan and current candidate attempt.');
     }
+    return { plan, candidate, report };
+  }
+
+  async verification(state) {
+    const { plan, candidate, report } = await this.verificationReport(state);
+    if (state.approval.execution_policy === separatedExecution && state.verification_submission?.digest !== report.digest) {
+      throw new Error('The Equivalence Verifier must submit this exact report before delivery.');
+    }
+    const data = report.data;
     const criteria = indexBy(plan.data.criteria, 'id', 'criterion');
     const results = indexBy(data.results, 'criterion_id', 'criterion result');
     const blockers = [];

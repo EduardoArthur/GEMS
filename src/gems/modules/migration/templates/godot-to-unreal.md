@@ -3,17 +3,17 @@
 ## Prepare the route
 
 1. Record both engine versions, the installed Unreal editor/build locations, the destination `.uproject`, the target platform, and whether the source can be run in a read-only snapshot. Reuse the source test entry points when available. Resolve missing executables and export capabilities before approving the plan.
-2. Split the inventory by behavior. Distinguish file copies, imported assets, deterministic game rules, editor wiring, and rendering or audio produced at runtime. Trace Godot `_draw()`, `queue_redraw()`, tweens, shaders, and audio buses to their events and state. For each behavior in scope, name the destination owner and a reproducible check.
-3. Pilot one scenario before approving a timing tolerance. Step both engines through the same inputs and record a shared event marker and the observable output on one time reference. Use the measured uncertainty to decide whether the proposed method can assess that tolerance. A screenshot tests a state and cannot establish its onset. A dispatch trace locates a sound request and cannot establish when the sound was heard.
+2. Map the relevant `.gd` or C# scripts to Unreal scripts or C++ classes with equivalent responsibilities. Map engine-owned settings and bindings from `project.godot`, scenes, and resources to the corresponding Unreal configuration. List portable files separately.
+3. Derive reference scenarios from the mapped source behavior. Use matched inputs and state for comparison. For criteria that measure timing, establish the precision of the observation method before approving a tolerance.
 
 ## Implement in batches
 
 | Batch | Procedure | Stop condition |
 | --- | --- | --- |
-| Core rules | Translate the state model first. Reuse source cases and feeds such as seeds, fixed steps, and input sequences. Compare transitions and invariants in one scripted run. | The approved deterministic cases pass, or the first difference is captured for investigation. |
-| Assets | Create an output-relative JSON file with `source`, `target`, and `mode` per asset. Use `copy` for bytes carried over unchanged and `import` for destination-native files. Run `gems evidence assets <mapping>` after copying or importing. | All mapped paths are present, copied hashes match, and one runtime check covers each materially different binding or import configuration. |
-| Presentation and audio | Bind the migrated rules to input, scenes, UI, and playback. Run the smallest approved scenario that reaches the changed state or triggers the cue. For timing, retain synchronized observations of origin and destination at the tested event. | The intended states, cues, and measured tolerances pass, or the report identifies the precise divergence or missing measurement. |
-| Delivery | Build, cook, and stage the final candidate once using the approved platform configuration. Record its identity. Run one packaged session that exercises the core loop and any required restart or persistence checks. | The exact package launches and all scenarios assigned to that run have observable results. |
+| Scripts | Read the source implementation. Port its handlers, conditions, state updates, and outputs into the corresponding script or class. Adapt engine APIs at the integration points. | The mapped scripts preserve their responsibilities and are ready for the shared checks. |
+| Engine configuration | Translate the properties, defaults, and bindings actually used in the source. For configured input actions, match their defined bindings to the destination input configuration and connect them to the ported handler. | Destination configuration corresponds to the source entries approved for migration. |
+| Assets | Copy portable files directly as bytes. If Unreal requires a native asset, preserve the original and use its supported importer. Record `source`, `target`, and `mode` (`copy` or `import`) in one mapping and run `gems evidence assets <mapping>`. | All expected files are at their mapped paths and the hashes match for direct copies. Imported asset bindings and playback are covered by the final gameplay scenarios where applicable. |
+| Final validation | After the edits to every prerequisite unit, build, cook, and stage the candidate using the approved configuration. Run the planned checks on that candidate and reuse one packaged session where scenarios share inputs and state. | The build and technical checks pass. The handoff identifies the exact package, each observed result, and the differences or missing evidence that the verifier must assess. |
 
 ## Handoff
 

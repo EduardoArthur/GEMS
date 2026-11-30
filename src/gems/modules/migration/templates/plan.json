@@ -2,7 +2,34 @@
   "kind": "plan",
   "validation_profile": "standard",
   "revision": "r1",
-  "strategy": "Describe the approved scope and proposed approach",
-  "units": [{ "id": "example-unit", "description": "Describe the change", "depends_on": [], "paths": ["Source/Example.cpp"], "technical_checks": [{ "id": "compile", "procedure": "Build the target project" }] }],
-  "criteria": [{ "id": "example-behavior", "phase": "verification", "scenario": "Describe the inputs", "method": "Compare recorded outcomes", "expected": "Describe the expected behavior", "required": true, "tolerance": null }]
+  "strategy": "State the engine mapping and destination scope",
+  "final_validation_unit": "delivery",
+  "units": [
+    {
+      "id": "example-script",
+      "description": "Name the source script and symbols and map their responsibilities to the destination class",
+      "depends_on": [],
+      "paths": ["Source/Example.cpp"],
+      "technical_checks": [{ "id": "review-script", "kind": "inspection", "procedure": "Compare the ported conditions, state updates, and outputs with those in the source script" }]
+    },
+    {
+      "id": "delivery",
+      "depends_on": ["example-script"],
+      "paths": [],
+      "technical_checks": [
+        { "id": "build", "kind": "build", "procedure": "Build and package the approved platform configuration and record the candidate identity", "command": ["replace-with-build-executable", "replace-with-build-argument"] },
+        { "id": "candidate-smoke", "kind": "test", "procedure": "Run the approved reference scenarios on the packaged candidate and record the observations", "command": ["replace-with-test-executable", "replace-with-test-argument"] }
+      ]
+    }
+  ],
+  "criteria": [{
+    "id": "example-behavior",
+    "phase": "verification",
+    "scenario": "Cite the source script or configuration and describe a reproducible scenario found there",
+    "method": "Use the same initial state and actions in both engines and compare the observable result",
+    "expected": "Describe the specific source result the candidate should produce",
+    "required": true,
+    "tolerance": null
+  }],
+  "limitations": []
 }

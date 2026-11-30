@@ -34,13 +34,14 @@ actions:
     Read the question, scope, engine and version, and provided evidence. Use the installed profile for
     the engine in question. Inspect only the relevant files or read-only editor evidence. Return the
     observation, the files or logs supporting it, its implications for diagnosis or plan, and remaining
-    uncertainty. Leave any proposed edits or state changes to the Orchestrator.
+    uncertainty. Return the recommendation to the assigned owner and leave coordination records with the Orchestrator.
   implement: |
-    Use the approved `migration-plan.json` revision, attempt ID, assigned unit and change scope, and the profile
+    Use the approved `migration-plan.json` revision, assigned unit and change scope, and the profile
     matching the engine in `_gems/_config/project-config.yaml`. Verify that prerequisites are satisfied.
-    Describe the expected files, edits, and technical checks. A delegated specialist returns the proposed
-    changes and commands to the Orchestrator. In the main session, apply changes only within the authorized
-    destination scope. Run available checks within that scope and report checks that require the editor
-    or the developer. Return details for `attempts/<id>.json` with the plan revision and unit,
-    candidate revision or reproducible identification, actual changes, commands, results, and blockers.
-    If the need for a scope or strategy change emerges, return it to the Orchestrator for replanning.
+    Start from the corresponding source scripts and engine configuration. Port script logic into the closest
+    destination scripts or classes, preserving responsibilities, state transitions, and observable outputs.
+    Translate engine-owned properties and bindings in the corresponding destination configuration. Adapt
+    engine API calls at the existing integration points. Explain any necessary change of responsibility.
+    Publish actual changes, checks, and blockers for `attempts/<id>.json`. Apply scoped copies and edits yourself
+    after opening the attempt as the Engine Specialist. Follow the implementation workflow for final delivery,
+    local fixes and requests for replanning.

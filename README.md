@@ -26,7 +26,7 @@ Use `--engine godot-4`, `--engine unity-6`, or `--engine unreal-5` to select an 
 | `windsurf` | A GEMS rule in `.windsurf/rules/` that routes commands to the installed agent instructions. |
 | `none` | Load `_gems/core/agents/gems-orchestrator.md` manually, then type `*init`. |
 
-The Orchestrator delegates to the specialist when the assistant exposes native delegation. It can also follow the specialist's instructions in the main session. The agents prefer selectable choices when the session offers them and use numbered choices in chat otherwise.
+The Orchestrator dispatches tasks and records workflow decisions. Use native delegation when available. On manual integrations, explicitly hand off to the designated role before acting. The Engine Specialist changes the destination and submits attempts. The Equivalence Verifier submits the verdict for the handed-off candidate.
 
 To update an installed project, run the installer again with the new archive. Reinstallation updates the distributed agents, workflows, and managed instructions while preserving migration history, output artifacts, existing IDE agent definitions, and project instructions outside the managed block. GEMS creates an engine-specific `.gitignore` when the destination lacks one. The Unreal rules ignore generated files such as `Intermediate/`, `DerivedDataCache/`, and `.slnx` while allowing source assets and prebuilt plugin binaries to be versioned.
 
@@ -59,6 +59,8 @@ After `*plan` or `*review`, the Orchestrator presents the strategy, units, check
 
 The installed engine profiles carry migration checklists for source diagnosis, target planning, implementation, and verification. A specialist owns each deliverable. The Orchestrator can ask for a read-only engine consultation when the profile identifies a relevant uncertainty. Verification uses a separate reviewer when the assistant can delegate. The CLI checks recorded outcomes and evidence integrity. Reviewers assess the observed behavior.
 
+GEMS installs the migration specialists for the destination engine. Unreal has a C++ lead, architect, systems specialist, Blueprint specialist, and coordinator. Godot and Unity each have a language lead, architect, scene or Prefab specialist, and coordinator. The active `engine_specialists` list in `_gems/_config/project-config.yaml` records when to use each role. Script work goes to the matching implementation lead. Consultations handle specific engine questions, and related work can reuse the same specialist session. [Engine routing guide](src/gems/modules/migration/templates/engine-specialists.md)
+
 ### Record formats
 
 The CLI reads structured JSON for setup, diagnosis, plan approval, attempts, verification, and history. The schema checks fields and allowed values. Required decisions and evidence links belong in those records. Use Markdown for rationale, design trade-offs, scenario walkthroughs, and review notes. The handoff preview renders the live contract result as Markdown and can be saved with `gems handoff > handoff.md`. Saved previews are review material. `gems advance` rechecks the current records before changing phase.
@@ -67,7 +69,11 @@ The CLI reads structured JSON for setup, diagnosis, plan approval, attempts, ver
 
 Set the starting preference with `gems install --yes --profile standard` or `--profile audit`. Confirm it in `*init` and carry it into the approved plan. Standard uses focused tests and representative evidence. Audit retains the raw evidence and adds the measurements specified in the plan. The profile governs the work requested from the agents. Both profiles use the same contract rules for approval and required criteria. Existing records without a profile remain valid.
 
-The [Godot 4 → Unreal 5 recipe](src/gems/modules/migration/templates/godot-to-unreal.md) is installed with the migration templates. It starts with deterministic rules and batches asset checks. Before approving a timing tolerance, pilot the measurement in both engines.
+Plans approved after installation with the `separated-roles` policy designate `final_validation_unit`, which depends on every other implementation unit. Earlier units record inspection and asset-integrity checks. The specialist runs each approved final `command` through `gems attempt run`. GEMS registers the exit result and log and requires successful runs before accepting the final attempt. A local fix stays under the approved plan. A failure requiring replanning blocks further attempts until the Orchestrator records the request and a new revision is approved. Approved historical plans retain their recorded contract until replanned.
+
+The Verifier reuses the package and existing results where they cover the criteria. The CLI requires a matching report submission before it accepts delivery. These checks govern the GEMS command and record paths. The assistant host controls filesystem and terminal access. For research reporting, see the [Prometheus implementation deviations](docs/prometheus-implementation-deviations.md).
+
+Map source scripts to destination scripts or classes with equivalent responsibilities. Map engine-owned bindings and settings to the corresponding destination configuration. Derive acceptance criteria from reproducible behaviors in the approved source scope. A confirmed divergence outside the approved tolerance fails the criterion. Missing or unreliable evidence makes it inconclusive. The [Godot 4 → Unreal 5 recipe](src/gems/modules/migration/templates/godot-to-unreal.md) is installed with the migration templates.
 
 Use `gems evidence assets asset-map.json` with a mapping saved inside the migration output folder. For example:
 
@@ -78,7 +84,7 @@ Use `gems evidence assets asset-map.json` with a mapping saved inside the migrat
 ]
 ~~~
 
-`copy` checks byte identity. `import` checks that the mapped destination file exists and records both hashes. Schedule the relevant binding and playback checks in the plan. Save the inventory output as a file when citing it as evidence.
+Copy portable assets directly through the filesystem. `copy` confirms the expected paths and byte identity. Use `import` where the engine requires a native asset. It records both hashes and checks presence at the intended native path. Cover any relevant binding or playback in the shared final scenarios. Save one inventory result for the batch when citing it as evidence.
 
 `gems evidence bundle packaged-smoke --scenario "Play, pause, retry and restart" --revision r1 --candidate CANDIDATE --file results/smoke.json` writes `evidence-runs/packaged-smoke.json`. Reference that manifest from each criterion it supports. GEMS verifies its plan, candidate and file hashes in the final verification. For Standard, keep the summarized results and the raw evidence the approved criteria cite. Store intermediate captures in a scratch directory and retain raw captures as planned in Audit. Bundling preserves the referenced files.
 
@@ -112,7 +118,9 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 | `gems plan review [--format json]` | Show the plan and its review hash without changing migration state. Default output is Markdown. |
 | `gems approve --revision <id> --digest <sha256> --actor <developer>` | Record approval for the reviewed plan content. An edit to the plan requires a new review and approval. |
 | `gems attempt start --unit <id> --actor <name>` | Open an attempt and record the planned files before editing. |
+| `gems attempt run <id> --check <id> --actor <name>` | Execute a build or test declared in the approved final validation unit and record its result. |
 | `gems attempt finish <id> --actor <name>` | Register the outcome from `attempts/<id>.json` in the output folder. |
+| `gems verification submit --actor gems-equivalence-verifier` | Register the Verifier's report for the exact candidate. |
 | `gems resume` | Find any open attempt and inspect changes to its planned files. |
 | `gems attempt abandon <id> --reason <text> --actor <name>` | Close an incomplete attempt and preserve the files. If partial files changed, review them and then pass `--reconciled`. |
 | `gems replan --reason <text> --actor <name>` | Return to planning, or diagnosis if its inputs changed. |

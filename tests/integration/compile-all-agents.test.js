@@ -47,8 +47,25 @@ describe('All real agents', () => {
     await validator.load();
   });
 
-  it('discovers the Orchestrator and four specialists', () => {
-    assert.equal(agentFiles.length, 5);
+  it('ships a definition and active command for each registered engine specialist', async () => {
+    const { readdir } = await import('fs/promises');
+    const engines = ['unreal-5', 'godot-4', 'unity-6'];
+    let engineAgentCount = 0;
+    for (const engine of engines) {
+      const adapted = join(SRC_ROOT, 'engine-profiles', engine);
+      const fromYaml = async path => yaml.load(await readFile(path, 'utf8'));
+      const { migration_specialists: specialists } = await fromYaml(join(adapted, 'engine-profile.yaml'));
+      const names = specialists.map(({ id }) => `${id}.agent.yaml`).sort();
+      assert.deepEqual(names, (await readdir(join(adapted, 'agents'))).sort());
+      for (const { id, action } of specialists) {
+        const agent = await fromYaml(join(adapted, 'agents', `${id}.agent.yaml`));
+        assert.equal(agent.metadata.id, `_gems/migration/agents/${id}.md`);
+        assert.ok(agent.menu.some(entry => entry.trigger === action && entry.action === `#${action}`));
+        assert.ok(agent.actions[action].trim());
+      }
+      engineAgentCount += names.length;
+    }
+    assert.equal(agentFiles.length, 5 + engineAgentCount);
   });
 
   it('every agent file compiles to non-empty Markdown', async () => {
