@@ -37,13 +37,16 @@ To update an installed project, run the installer again with the new archive. Re
 | `*init` | Orchestrator | Confirm the source path, engine versions, and target platform. |
 | `*diagnose` | Source Analyst | Record the source revision, inventory, scenarios, and gaps in route coverage. |
 | `*plan` | Migration Planner | Propose a versioned strategy, units, technical checks, and equivalence criteria. |
-| `*approve` | Orchestrator | Record the developer's explicit approval of the current plan revision. |
+| `*review` | Orchestrator | Show the current plan in chat so the developer can review it at their pace. |
+| `*approve` | Orchestrator | Record the developer's explicit approval of the plan previously displayed in chat. |
 | `*implement` | Engine Specialist | Register an attempt before editing. Apply the approved scope, run the planned checks, and record the candidate. |
 | `*verify` | Equivalence Verifier | Evaluate the current candidate against the agreed criteria and record evidence. |
 | `*handoff` | Orchestrator | Preview what the next role receives and identify blockers. |
 | `*status` and `*resume` | Orchestrator | Read the recorded phase, blockers, and any open attempt. |
 
 The agents read the workflow instructions from `_gems/migration/workflows/` and use templates from `_gems/migration/templates/`. The source project is a read-only reference. Operations that would write to the source use a separate working copy. An upgrade from an older Markdown setup starts with `*init` to confirm its details for the structured record.
+
+After `*plan` or `*review`, the Orchestrator presents the strategy, units, checks, and criteria in a normal chat message. Reply with an explicit decision such as `Aprovo r1` after reading it. GEMS checks that the content still matches the SHA-256 shown during review before recording the approval. The transition to implementation is a separate action.
 
 ### Handoffs and review
 
@@ -81,7 +84,11 @@ Use `gems evidence assets asset-map.json` with a mapping saved inside the migrat
 
 ### Measure Codex token usage
 
-Usage collection is explicit. From the destination project, pipe a single controlled execution to the importer or give it a saved Codex JSONL file.
+In a Codex migration chat, GEMS associates the verified local thread automatically when a phase advances or an implementation attempt starts. To start tracking during a phase, run `gems usage track` from that chat, or specify its ID with `gems usage track --thread <id>` from the destination terminal. The recorded project directory must match the destination. `gems usage report` reads the tracked local counters and shows `by_phase` and the cumulative `total` while the migration runs. A phase filter keeps the cumulative total. Each successful `gems advance` also includes the closed phase and cumulative counts in `usage` and saves a checkpoint in `<output-folder>/metrics/phase-*.json`.
+
+Automatic counts are partial, based on recorded timestamps up to each GEMS transition. A closing response generated afterward can appear in the next phase. GEMS tracks the selected chat and excludes other conversations. Subagent logs can be imported separately when their usage is reported separately. If manual imports exist for an automatically tracked thread, the report uses its manual records and flags the omission of automatic counts for that thread. Saved phase checkpoints remain accessible in `metrics/` when local session logs are unavailable.
+
+For a controlled `codex exec` run, pipe its output to the importer or give it a saved Codex JSONL file.
 
 ~~~shell
 codex exec --json "Run the assigned verification scenario" | gems usage import - --phase verification --revision r1 --model MODEL --effort EFFORT
@@ -102,7 +109,8 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 | `gems validate` | Check the current contract. Exit status 1 means the transition has blockers. |
 | `gems handoff [--format json]` | Preview the current transition, receiving role, records, and blockers. Default output is Markdown. Exit status 1 means the handoff is blocked. |
 | `gems advance --actor <name> [--phase <phase>]` | Apply the current contract and record the result. |
-| `gems approve --revision <id> --actor <developer>` | Record approval for the exact plan content. An edit to the plan requires approval of the revised content. |
+| `gems plan review [--format json]` | Show the plan and its review hash without changing migration state. Default output is Markdown. |
+| `gems approve --revision <id> --digest <sha256> --actor <developer>` | Record approval for the reviewed plan content. An edit to the plan requires a new review and approval. |
 | `gems attempt start --unit <id> --actor <name>` | Open an attempt and record the planned files before editing. |
 | `gems attempt finish <id> --actor <name>` | Register the outcome from `attempts/<id>.json` in the output folder. |
 | `gems resume` | Find any open attempt and inspect changes to its planned files. |

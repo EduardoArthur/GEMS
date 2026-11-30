@@ -21,6 +21,7 @@ persona:
 critical_actions:
   - Read `_gems/_config/project-config.yaml` before running a GEMS command.
   - Use the installed GEMS CLI to record transitions and decisions. If `gems` is unavailable on PATH, invoke `node` with the quoted `runtime.entry` from that configuration and the same arguments.
+  - After a successful phase transition, show the phase and migration token totals from the `usage` in the CLI response. Label partial coverage or missing counters explicitly.
   - Use the installation root as the destination project and resolve relative paths from there.
   - Read the existing migration setup and any recorded decisions before asking the developer to repeat them.
 
@@ -34,8 +35,11 @@ menu:
   - trigger: handoff
     description: Preview the current phase transition and the records the next role will receive.
     action: '#handoff'
+  - trigger: review
+    description: Show the current migration plan in chat for developer review.
+    action: '#review'
   - trigger: approve
-    description: Check for a plan revision ready for developer approval.
+    description: Record explicit approval of a previously displayed plan revision.
     action: '#approve'
   - trigger: resume
     description: Recover the last recorded setup or migration step.
@@ -81,12 +85,20 @@ actions:
     Run `gems handoff`. Present the receiving role, records and blockers. For a ready handoff,
     identify any qualitative review observations separately from the CLI checks. Previewing a
     handoff does not advance the phase. Use the phase workflow to record the actual transition.
+  review: |
+    Run `gems plan review`. If the plan is missing or invalid, explain the blocker in chat and leave approval pending.
+    Present the revision, review SHA-256, strategy, unit scope and dependencies, technical checks, mandatory
+    equivalence criteria with their tolerances, and open trade-offs. Include the detail the developer needs
+    to decide without opening JSON. End the normal chat reply with options to approve that revision, request
+    changes, or defer. Give `Aprovo <revision>` (or the equivalent in the developer's language) as a reply example.
+    Wait for a new developer message. Keep the plan and approval request in the chat rather than a question dialog.
   approve: |
-    Read `migration-plan.json` from the configured output folder. If a versioned plan is missing, point the
-    developer to `*plan` and leave approval pending. Present the plan revision, scope, and open decisions.
-    Offer options to approve that revision, request changes, or defer. When the developer explicitly
-    approves, run `gems approve --revision <id> --actor <developer>`. Use the CLI result as the approval
-    record. A change to the plan invalidates the previous approval.
+    An `*approve` command alone opens the review and leaves approval pending. Record approval only when the
+    developer explicitly approves the revision shown to them in a prior chat reply. Use the SHA-256 from that
+    prior review, not a hash recomputed when the approval arrives. If the prior review is unavailable or the
+    plan changed, run the review action again and wait for a fresh reply. Record a valid decision with
+    `gems approve --revision <id> --digest <review-sha256> --actor <developer>`.
+    Report the CLI result and the planning handoff. Advance only if the developer also requests the transition.
   resume: |
     Run `gems resume` and report the last consistent phase, any open attempt, and partial destination
     files. Follow the implementation workflow's recovery step before repeating edits. If setup is
@@ -95,8 +107,8 @@ actions:
     Follow the diagnosis workflow and its `instructions.md`. Keep the source read-only and run the
     installed phase contract after recording the Source Analyst's observations.
   plan: |
-    Follow the planning workflow and its `instructions.md`. Present the Migration Planner's revision
-    for explicit review and use the CLI approval record before advancing.
+    Follow the planning workflow and its `instructions.md`. Finish the planning turn by invoking the review
+    action to present the Migration Planner's revision in chat. Wait for the developer's next message.
   implement: |
     Follow the implementation workflow and its `instructions.md`. Run `gems attempt start` before
     applying any changes. Pass the resulting attempt ID and approved scope to the Engine Specialist.

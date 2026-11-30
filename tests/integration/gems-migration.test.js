@@ -6,6 +6,7 @@ import { installGems } from '../../src/cli/commands/gems-install.js';
 import { Migration } from '../../src/gems/migration.js';
 import { bundleEvidence } from '../../src/gems/evidence-runs.js';
 import { collectUsage, importUsage, summarizeUsage } from '../../src/gems/token-usage.js';
+import { checkpointUsage, migrationUsageReport, trackCodexUsage } from '../../src/gems/automatic-usage.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 async function fixture(root) {
@@ -83,6 +84,31 @@ test('attributes Codex usage to its attempt and counts a repeated import once', 
   }, 'gems-usage');
 });
 
+test('reviews the plan without approving it and rejects edits made under the same revision', async () => {
+  await withSandbox(async ({ path }) => {
+    const { destination, put, setup, diagnosis, plan } = await fixture(path);
+    const migration = await Migration.load(destination);
+    await put('migration-setup.json', setup);
+    await put('migration-diagnosis.json', diagnosis);
+    await migration.advance('orchestrator');
+    await put('migration-plan.json', plan);
+
+    const before = await migration.history();
+    const review = await migration.reviewPlan();
+    assert.equal(review.plan.revision, 'r1');
+    assert.match(review.digest, /^[a-f0-9]{64}$/);
+    assert.deepEqual(await migration.history(), before);
+
+    await put('migration-plan.json', { ...plan, strategy: 'A different strategy with the same revision.' });
+    await assert.rejects(migration.approve('r1', 'developer', review.digest), /plan changed after it was displayed/);
+    assert.deepEqual(await migration.history(), before);
+    const latest = await migration.reviewPlan();
+    const approval = await migration.approve('r1', 'developer', latest.digest);
+    assert.equal(approval.digest, latest.digest);
+    assert.equal((await migration.status()).phase, 'planning');
+  }, 'gems-plan-review');
+});
+
 test('reads only the selected session interval and excludes overlapping imports', async () => {
   await withSandbox(async ({ path }) => {
     const { destination } = await fixture(path);
@@ -106,6 +132,60 @@ test('reads only the selected session interval and excludes overlapping imports'
     assert.equal(usage.by_phase.verification.counted_runs, 0);
     assert.equal(usage.overlapping_imports.length, 2);
   }, 'gems-session-usage');
+});
+
+test('automatically counts only tracked Codex logs, by phase and at a durable checkpoint', async () => {
+  await withSandbox(async ({ path }) => {
+    const { destination } = await fixture(path);
+    const realMigration = await Migration.load(destination);
+    const thread = '019ad000-abcd-7000-8000-0123456789ab';
+    const unrelated = '019ad000-abcd-7000-8000-0123456789ac';
+    const codexHome = join(path, 'codex-home');
+    const sessions = join(codexHome, 'sessions', '2026', '11', '29');
+    await mkdir(sessions, { recursive: true });
+    const log = (id, values) => [
+      { type: 'session_meta', payload: { id, cwd: destination } },
+      ...values.map(([second, input_tokens, output_tokens]) => ({
+        type: 'event_msg', timestamp: `2026-11-29T15:00:${second}Z`,
+        payload: { type: 'token_count', info: { total_token_usage: { input_tokens, output_tokens } } }
+      }))
+    ].map(JSON.stringify).join('\n');
+    await writeFile(join(sessions, `rollout-test-${thread}.jsonl`), log(thread, [['00', 5, 2], ['11', 15, 4], ['22', 35, 9]]));
+    await writeFile(join(sessions, `rollout-test-${unrelated}.jsonl`), log(unrelated, [['00', 1, 0], ['22', 9999, 0]]));
+    const oldCodexHome = process.env.CODEX_HOME;
+    process.env.CODEX_HOME = codexHome;
+    try {
+      const events = [
+        { type: 'initialized', phase: 'diagnosis', timestamp: '2026-11-29T15:00:10Z', sequence: 1 },
+        { type: 'phase-advanced', phase: 'diagnosis', next: 'planning', timestamp: '2026-11-29T15:00:20Z', sequence: 2 }
+      ];
+      const migration = {
+        artifacts: realMigration.artifacts, history: async () => events,
+        state: { current: async () => events.at(-1) }
+      };
+      await Promise.all([trackCodexUsage(migration.artifacts, thread), trackCodexUsage(migration.artifacts, thread)]);
+      const checkpoint = await checkpointUsage(migration, 'diagnosis');
+      assert.equal(checkpoint.phase_total.observed_tokens.total_tokens, 12);
+      assert.equal(checkpoint.migration_total.observed_tokens.total_tokens, 12);
+      assert.equal(JSON.parse(await readFile(join(destination, '_gems-output', checkpoint.path), 'utf8')).event_sequence, 2);
+
+      const report = await migrationUsageReport(migration, 'planning', Date.parse('2026-11-29T15:00:30Z'));
+      assert.equal(report.total.observed_tokens.total_tokens, 37);
+      assert.equal(report.by_phase.planning.observed_tokens.total_tokens, 25);
+      assert.equal(report.tracking.tracked_threads, 1);
+      assert.equal(report.by_phase.diagnosis, undefined);
+
+      await importUsage(realMigration, join(sessions, `rollout-test-${thread}.jsonl`), {
+        source: 'codex-session', phase: 'planning', from: '2026-11-29T15:00:20Z', to: '2026-11-29T15:00:30Z'
+      });
+      const combined = await migrationUsageReport(migration, undefined, Date.parse('2026-11-29T15:00:30Z'));
+      assert.equal(combined.total.observed_tokens.total_tokens, 25);
+      assert.match(combined.tracking.warnings.join(), /avoid double counting/);
+    } finally {
+      if (oldCodexHome === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = oldCodexHome;
+    }
+  }, 'gems-auto-usage');
 });
 
 test('checks asset copies and binds bundled files to the candidate and plan', async () => {

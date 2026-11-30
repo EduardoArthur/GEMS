@@ -68,11 +68,20 @@ export class Migration {
     return report;
   }
 
-  async approve(revision, actor) {
+  async reviewPlan() {
+    const { state } = await this.state.current();
+    const { data, digest } = await this.contracts.plan(state, false);
+    return { plan: data, digest };
+  }
+
+  async approve(revision, actor, reviewedDigest) {
     const current = await this.state.current();
     if (current.state.phase !== 'planning') throw new Error('Plan approval is only available in the planning phase.');
     const plan = await this.contracts.plan(current.state, false);
     if (revision !== plan.data.revision) throw new Error(`The current plan revision is ${plan.data.revision}.`);
+    if (reviewedDigest !== undefined && reviewedDigest !== plan.digest) {
+      throw new Error('The plan changed after it was displayed. Run gems plan review and obtain a fresh approval.');
+    }
     const approval = { revision, digest: plan.digest, actor };
     await this.state.commit(current, { ...current.state, approval }, { type: 'plan-approved', actor, approval });
     return approval;

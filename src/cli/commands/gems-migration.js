@@ -2,8 +2,10 @@ import { readFile } from 'node:fs/promises';
 import { Option } from 'commander';
 import { Migration } from '../../gems/migration.js';
 import { nextPhase } from '../../gems/migration-contracts.js';
-import { importUsage, summarizeUsage } from '../../gems/token-usage.js';
+import { importUsage } from '../../gems/token-usage.js';
+import { autoTrackCodexUsage, checkpointUsage, migrationUsageReport, trackCodexUsage } from '../../gems/automatic-usage.js';
 import { bundleEvidence } from '../../gems/evidence-runs.js';
+import { renderPlanReview } from '../../gems/plan-review.js';
 
 const print = value => console.log(JSON.stringify(value, null, 2));
 
@@ -63,9 +65,14 @@ export function registerMigrationCommands(program) {
     .action(async (file, options) => print(await importUsage(await Migration.load(), file, options)));
 
   usage.command('report')
-    .description('Summarize recorded token usage and identify imports with incomplete coverage')
+    .description('Show current token usage by phase and across the migration')
     .addOption(new Option('--phase <phase>', 'Filter by GEMS phase').choices(Object.keys(nextPhase)))
-    .action(async ({ phase }) => print(await summarizeUsage((await Migration.load()).artifacts, phase)));
+    .action(async ({ phase }) => print(await migrationUsageReport(await Migration.load(), phase)));
+
+  usage.command('track')
+    .description('Track the current Codex chat or a selected local Codex thread')
+    .option('--thread <id>', 'Codex thread ID for this destination project')
+    .action(async ({ thread }) => print(await trackCodexUsage((await Migration.load()).artifacts, thread)));
 
   const evidence = program.command('evidence').description('Manage reusable verification evidence');
   evidence.command('bundle <id>')
@@ -97,13 +104,36 @@ export function registerMigrationCommands(program) {
     .description('Apply the current phase contract and record the outcome')
     .addOption(new Option('--phase <phase>', 'Require this phase before attempting the transition').choices(Object.keys(nextPhase)))
     .requiredOption('--actor <name>', 'Person or agent recording the transition')
-    .action(async ({ actor, phase }) => printContract(await (await Migration.load()).advance(actor, phase)));
+    .action(async ({ actor, phase }) => {
+      const migration = await Migration.load();
+      const report = await migration.advance(actor, phase);
+      if (report.passed && report.next) {
+        try {
+          const warning = await autoTrackCodexUsage(migration.artifacts);
+          report.usage = await checkpointUsage(migration, report.phase, warning);
+        } catch (error) {
+          report.usage = { warning: error.message };
+        }
+      }
+      printContract(report);
+    });
+
+  program.command('plan').description('Inspect the migration plan')
+    .command('review')
+    .description('Render the current plan for review without recording approval')
+    .addOption(new Option('--format <format>', 'Output format').choices(['markdown', 'json']).default('markdown'))
+    .action(async ({ format }) => {
+      const review = await (await Migration.load()).reviewPlan();
+      if (format === 'json') print(review);
+      else console.log(renderPlanReview(review));
+    });
 
   program.command('approve')
     .description('Record explicit developer approval of the current plan revision')
     .requiredOption('--revision <id>', 'Exact plan revision approved by the developer')
     .requiredOption('--actor <name>', 'Developer who approved this revision')
-    .action(async ({ revision, actor }) => print(await (await Migration.load()).approve(revision, actor)));
+    .option('--digest <sha256>', 'Exact review SHA-256 shown to the developer')
+    .action(async ({ revision, actor, digest }) => print(await (await Migration.load()).approve(revision, actor, digest)));
 
   program.command('resume')
     .description('Inspect the last consistent state and partial files from an open attempt')
@@ -121,7 +151,12 @@ export function registerMigrationCommands(program) {
     .description('Record an implementation attempt before touching destination files')
     .requiredOption('--unit <id>', 'Unit in the approved plan')
     .requiredOption('--actor <name>', 'Person or agent implementing the unit')
-    .action(async ({ unit, actor }) => print(await (await Migration.load()).start(unit, actor)));
+    .action(async ({ unit, actor }) => {
+      const migration = await Migration.load();
+      const record = await migration.start(unit, actor);
+      const warning = await autoTrackCodexUsage(migration.artifacts);
+      print(warning ? { ...record, usage_warning: warning } : record);
+    });
 
   attempt.command('finish <id>')
     .description('Register the result from attempts/<id>.json in the configured output folder')

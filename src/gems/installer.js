@@ -24,9 +24,10 @@ export class GemsInstaller {
       additionalInstructions: [
         '## Asking for User Input',
         '',
-        '- When you need a decision or confirmation from the user and there are clear options, prefer the selectable question tool exposed by the session. In Codex use `request_user_input` or `request_user_input_async` when available. In Claude Code use `AskUserQuestion` when available.',
-        '- Offer two or three distinct options with short labels and explain their consequences when needed. Use a numbered list in chat when the tool is unavailable. Ask for free text when the answer is open-ended, such as a project path or exact version.',
-        '- If the next step depends on the choice, wait for the actual reply. Approval requires an explicit answer. A suggested or preselected option and a dismissed or unanswered question leave approval pending.',
+        '- For plan review and approval, put the plan and the response options in a normal chat reply. End the turn after the request and wait for a new developer message. Keep this decision in chat even when the session offers a selectable dialog.',
+        '- For short choices, use `request_user_input` or `AskUserQuestion` only when it waits for the user response. If only `request_user_input_async` is available, ask in chat so the question remains visible across turns.',
+        '- Offer two or three distinct options with short labels and explain their consequences when needed. Use a numbered list in chat when a blocking tool is unavailable. Ask for free text when the answer is open-ended.',
+        '- Approval requires an explicit answer. A suggested option, a tool acknowledgment, a timeout, or a dismissed question leaves approval pending. Pause all dependent steps until the developer replies.',
         '- If you are a delegated specialist, send the question and available options to the Orchestrator so it can ask in the main session.',
         '',
         ''

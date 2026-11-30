@@ -110,11 +110,21 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.equal(readyHandoff.passed, true);
     assert.equal(readyHandoff.recipient, 'Migration Planner');
     assert.equal(readyHandoff.sequence, 1);
-    assert.equal(advance('diagnosis').next, 'planning');
+    const diagnosisAdvance = advance('diagnosis');
+    assert.equal(diagnosisAdvance.next, 'planning');
+    assert.equal(diagnosisAdvance.usage.phase_total.observed_tokens.total_tokens, 30);
+    assert.equal(diagnosisAdvance.usage.migration_total.observed_tokens.total_tokens, 30);
+    await access(join(destination, '_gems-output', diagnosisAdvance.usage.path));
     const plan = await fromTemplate('plan', {});
     await output('migration-plan.json', plan);
     assert.equal(advance('planning', 1).passed, false);
-    json(['approve', '--revision', plan.revision, '--actor', 'developer']);
+    const review = gems(['plan', 'review']);
+    assert.match(review, /Migration plan.*r1/);
+    assert.match(review, /## Implementation units/);
+    assert.match(review, /## Equivalence criteria/);
+    const { digest } = json(['plan', 'review', '--format', 'json']);
+    assert.ok(review.includes(digest));
+    json(['approve', '--revision', plan.revision, '--digest', digest, '--actor', 'developer']);
     assert.equal(advance('planning').next, 'implementation');
 
     const unit = plan.units[0];
