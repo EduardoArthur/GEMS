@@ -67,6 +67,8 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     }
     const json = (args, exitCode) => JSON.parse(gems(args, exitCode));
     assert.equal(gems(['--version']).trim(), pack.version);
+    assert.match(gems(['reinstall', '--help']), /--profile/);
+    gems(['reinstall', '--yes'], 1);
     gems(['install', '--yes']);
     const tokenStream = [
       { type: 'thread.started', thread_id: 'package-test' },
@@ -180,8 +182,9 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.ok((await readFile(join(destination, 'AGENTS.md'), 'utf8')).startsWith(originalInstructions));
     assert.equal(await readFile(projectFile, 'utf8'), project);
     assert.equal(await readFile(join(source, 'project.godot'), 'utf8'), 'Source fixture\n');
-    gems(['install', '--yes', '--ide', 'claude-code']);
+    assert.match(gems(['reinstall', '--yes', '--ide', 'claude-code', '--profile', 'audit']), /reinstalled.*Claude Code.*audit/);
     assert.deepEqual(json(['status']), before);
+    assert.equal(yaml.load(await readFile(manifestFile, 'utf8')).project.validation_profile, 'audit');
     assert.match(await readFile(join(destination, 'CLAUDE.md'), 'utf8'), /_gems\/core\/agents\/gems-orchestrator\.md/);
     assert.match(await readFile(join(destination, '.claude/agents/gems-source-analyst.md'), 'utf8'), /name: gems-source-analyst/);
     assert.match(await readFile(join(destination, '.claude/agents/gems-ue5-systems-specialist.md'), 'utf8'), /ue5-systems-specialist\.md/);

@@ -21,6 +21,53 @@ const engineRoles = {
   'unity-6': ['unity-csharp-lead', 'unity-architect', 'unity-prefab-specialist', 'engine-coordinator-unity']
 };
 
+test('offers profile selection and a reversible reinstall menu in the interactive installer', async () => {
+  await withSandbox(async ({ path }) => {
+    await writeFile(join(path, 'Sample.uproject'), '{}\n');
+    const prompts = replies => async question => {
+      const [name, answer, expectedDefault] = replies.shift();
+      assert.equal(question.name, name);
+      if (expectedDefault !== undefined) assert.equal(question.default, expectedDefault);
+      if (question.choices) assert.ok(question.choices.some(choice => choice.value === answer));
+      return { [name]: answer };
+    };
+    const read = name => readFile(join(path, name), 'utf8');
+    const first = [['ide', 'codex', 'codex'], ['validationProfile', 'audit', 'standard'], ['confirmed', true]];
+    await installGems({}, path, prompts(first));
+    assert.equal(first.length, 0);
+    const config = yaml.load(await read(configPath));
+    assert.equal(config.settings.validation_profile, 'audit');
+    assert.equal(yaml.load(await read(manifestPath)).project.validation_profile, 'audit');
+
+    config.settings.output_folder = 'results/migration';
+    await writeFile(join(path, configPath), yaml.dump(config));
+    await mkdir(join(path, 'results', 'migration'), { recursive: true });
+    await writeFile(join(path, 'results/migration/evidence.txt'), 'existing evidence');
+    const historyPath = '_gems/_state/history/000000000001.json';
+    const history = await read(historyPath);
+    const manifest = await read(manifestPath);
+    await installGems({}, path, prompts([['mode', 'cancel']]));
+    await installGems({}, path, prompts([['mode', 'reinstall'], ['confirmed', false]]));
+    assert.equal(await read(manifestPath), manifest);
+
+    const saved = [['mode', 'reinstall'], ['confirmed', true]];
+    await installGems({ requireExisting: true }, path, prompts(saved));
+    assert.equal(saved.length, 0);
+    assert.equal(yaml.load(await read(configPath)).settings.validation_profile, 'audit');
+
+    const edited = [['mode', 'configure'], ['ide', 'claude-code', 'codex'], ['validationProfile', 'standard', 'audit'], ['confirmed', true]];
+    await installGems({ requireExisting: true }, path, prompts(edited));
+    assert.equal(edited.length, 0);
+    const current = yaml.load(await read(configPath));
+    assert.equal(current.settings.ide, 'claude-code');
+    assert.equal(current.settings.validation_profile, 'standard');
+    assert.equal(current.settings.output_folder, 'results/migration');
+    assert.equal(await read('results/migration/evidence.txt'), 'existing evidence');
+    assert.equal(await read(historyPath), history);
+    assert.match(await read('CLAUDE.md'), /GEMS migration instructions/);
+  }, 'gems-interactive-install');
+});
+
 test('creates a .gitignore for generated Unreal files on GEMS installation', async () => {
   await withSandbox(async ({ path }) => {
     await writeFile(join(path, 'Sample.uproject'), '{"FileVersion": 3}\n');

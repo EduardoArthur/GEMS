@@ -15,7 +15,7 @@ You need Node.js 20 or newer, npm, a project created in the destination engine, 
 
 3. Open the destination directory in the selected assistant and type `*init` to confirm the migration setup.
 
-Use `--engine godot-4`, `--engine unity-6`, or `--engine unreal-5` to select an engine explicitly. The interactive installer asks which assistant to configure. With `--yes`, it uses the saved assistant or defaults to Codex on a fresh installation. To choose an integration from a script, pass `--yes --ide <id>`.
+Use `--engine godot-4`, `--engine unity-6`, or `--engine unreal-5` to select an engine explicitly. The interactive installer asks which assistant to configure and which validation profile to use. **Standard** uses focused checks and compact evidence. **Audit** keeps raw evidence and captures extra measurements approved in the plan. Review the engine, assistant, and profile before confirming. With `--yes`, the installer uses saved settings when available and defaults to Codex and Standard on a fresh installation. Use `--ide <id>` and `--profile <id>` to supply choices from a script.
 
 | `--ide` | Project integration |
 | --- | --- |
@@ -28,7 +28,16 @@ Use `--engine godot-4`, `--engine unity-6`, or `--engine unreal-5` to select an 
 
 The Orchestrator dispatches tasks and records workflow decisions. Use native delegation when available. On manual integrations, explicitly hand off to the designated role before acting. The Engine Specialist changes the destination and submits attempts. The Equivalence Verifier submits the verdict for the handed-off candidate.
 
-To update an installed project, run the installer again with the new archive. Reinstallation updates the distributed agents, workflows, and managed instructions while preserving migration history, output artifacts, existing IDE agent definitions, and project instructions outside the managed block. GEMS creates an engine-specific `.gitignore` when the destination lacks one. The Unreal rules ignore generated files such as `Intermediate/`, `DerivedDataCache/`, and `.slnx` while allowing source assets and prebuilt plugin binaries to be versioned.
+### Reinstall or change settings
+
+Run `gems reinstall` from the already installed destination, or run `gems install` there again. In an interactive terminal the installer offers to reinstall with saved settings, change the assistant or validation profile, or cancel. When updating from a new npm archive, use its absolute path.
+
+~~~shell
+npm exec --package="<absolute path to the updated archive>" -- gems reinstall
+gems reinstall --yes --ide claude-code --profile audit
+~~~
+
+Reinstallation refreshes the distributed agents, workflows, and managed instructions while preserving migration history, output artifacts, customized IDE agent definitions, and project instructions outside the managed block. The selected profile becomes the default for new migrations. Use `*status` to resume an existing migration. GEMS creates an engine-specific `.gitignore` when the destination lacks one. The Unreal rules ignore generated files such as `Intermediate/`, `DerivedDataCache/`, and `.slnx` while allowing source assets and prebuilt plugin binaries to be versioned.
 
 ## Run a migration with the agents
 
@@ -67,7 +76,7 @@ The CLI reads structured JSON for setup, diagnosis, plan approval, attempts, ver
 
 ### Validation profiles and reusable evidence
 
-Set the starting preference with `gems install --yes --profile standard` or `--profile audit`. Confirm it in `*init` and carry it into the approved plan. Standard uses focused tests and representative evidence. Audit retains the raw evidence and adds the measurements specified in the plan. The profile governs the work requested from the agents. Both profiles use the same contract rules for approval and required criteria. Existing records without a profile remain valid.
+Choose the starting profile in the installer or with `gems install --yes --profile standard` or `--profile audit`. Confirm it in `*init` and carry it into the approved plan. Standard uses focused tests and representative evidence. Audit retains the raw evidence and adds the measurements specified in the plan. The profile governs the work requested from the agents. Both profiles use the same contract rules for approval and required criteria. Existing records without a profile remain valid.
 
 Plans approved after installation with the `separated-roles` policy designate `final_validation_unit`, which depends on every other implementation unit. Earlier units record inspection and asset-integrity checks. The specialist runs each approved final `command` through `gems attempt run`. GEMS registers the exit result and log and requires successful runs before accepting the final attempt. A local fix stays under the approved plan. A failure requiring replanning blocks further attempts until the Orchestrator records the request and a new revision is approved. Approved historical plans retain their recorded contract until replanned.
 

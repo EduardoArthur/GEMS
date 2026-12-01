@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AgentCompiler } from '../../tools/installer/lib/agent-compiler.js';
 import { installIdeConfig } from '../../tools/installer/lib/ide-config.js';
@@ -12,6 +13,26 @@ import { separatedExecution } from './technical-checks.js';
 const sourceDir = fileURLToPath(new URL('./', import.meta.url));
 const installFolder = '_gems';
 const modules = ['core', 'migration'];
+
+async function resolveOutputFolder(targetDir, outputFolder) {
+  const root = await realpath(targetDir);
+  const directory = resolve(root, outputFolder);
+  const relativePath = relative(root, directory);
+  const escapes = path => isAbsolute(path) || path === '..' || path.startsWith(`..${sep}`);
+  if (!relativePath || escapes(relativePath)) throw new Error('The output folder must be inside the destination project.');
+  let ancestor = directory;
+  for (;;) {
+    try {
+      const actual = await realpath(ancestor);
+      const resolvedPath = relative(root, resolve(actual, relative(ancestor, directory)));
+      if (!resolvedPath || escapes(resolvedPath)) throw new Error('The output folder must resolve inside the destination project.');
+      return relativePath.split(sep).join('/');
+    } catch (error) {
+      if (error.code !== 'ENOENT' || ancestor === root) throw error;
+      ancestor = dirname(ancestor);
+    }
+  }
+}
 
 export class GemsInstaller {
   constructor(options) {
@@ -37,6 +58,8 @@ export class GemsInstaller {
   }
 
   async install() {
+    this.outputFolder = await resolveOutputFolder(this.targetDir, this.outputFolder);
+    await this.files.ensureDir(join(this.targetDir, this.outputFolder));
     await this.files.ensureDir(join(this.installDir, '_config'));
 
     for (const moduleName of modules) {
@@ -53,7 +76,6 @@ export class GemsInstaller {
       outputFolder: this.outputFolder
     });
     await this.files.writeNewFile(join(this.targetDir, '.gitignore'), gitignore);
-    await this.files.ensureDir(join(this.targetDir, this.outputFolder));
     await new MigrationState(this.targetDir).initialize();
 
     const artifacts = await this.listArtifacts(engineSpecialists);
@@ -110,7 +132,7 @@ export class GemsInstaller {
   async writeManifest(artifacts) {
     const manifestPath = join(this.installDir, '_config', 'manifest.yaml');
     const existing = await this.files.exists(manifestPath) ? await this.files.readYaml(manifestPath) : null;
-    const { installerVersion, projectName, language, targetEngine, ide } = this.config;
+    const { installerVersion, projectName, language, targetEngine, ide, validationProfile } = this.config;
     const manifest = {
       gems_version: installerVersion,
       installed_at: existing?.installed_at || new Date().toISOString(),
@@ -127,7 +149,8 @@ export class GemsInstaller {
         language: language || 'en',
         output_folder: this.outputFolder,
         target_engine: targetEngine,
-        ide: ide || 'codex'
+        ide: ide || 'codex',
+        validation_profile: validationProfile
       },
       agents: { compiled: true, format: 'markdown' },
       artifacts
