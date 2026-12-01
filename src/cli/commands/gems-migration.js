@@ -163,6 +163,16 @@ export function registerMigrationCommands(program) {
     .requiredOption('--actor <name>', 'Person or agent recording the result')
     .action(async (id, { actor }) => print(await (await Migration.load()).finish(id, actor)));
 
+  attempt.command('review-validation <id>')
+    .description('Show the final build and test commands and approval digest for the open attempt')
+    .action(async id => print(await (await Migration.load()).reviewValidation(id)));
+
+  attempt.command('approve-validation <id>')
+    .description('Record developer approval to start the reviewed final validation')
+    .requiredOption('--digest <sha256>', 'Exact final validation digest shown for review')
+    .requiredOption('--actor <name>', 'Developer who approved the final checks')
+    .action(async (id, { actor, digest }) => print(await (await Migration.load()).approveValidation(id, actor, digest)));
+
   attempt.command('run <id>')
     .description('Run an approved build or test from the open final validation attempt')
     .requiredOption('--check <id>', 'Approved technical check ID')

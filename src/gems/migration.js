@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { MigrationArtifacts } from './migration-artifacts.js';
 import { MigrationContracts, changedPaths, handoffs, passedAttempts } from './migration-contracts.js';
 import { MigrationState } from './migration-state.js';
@@ -159,19 +159,57 @@ export class Migration {
     return attempt;
   }
 
-  async runCheck(id, checkId, actor) {
-    const current = await this.state.current();
-    const { state } = current;
+  async finalValidation(state, id, actor) {
     if (state.phase !== 'implementation' || !separatesRoles(state)) {
       throw new Error('Managed build and test execution requires an implementation phase with an approved separated-roles plan.');
     }
     const attempt = this.openAttempt(state, id);
-    requireActor(actor, attempt.actor);
+    if (actor !== undefined) requireActor(actor, attempt.actor);
     const plan = await this.contracts.plan(state);
     if (plan.digest !== attempt.plan_digest || attempt.unit_id !== plan.data.final_validation_unit) {
       throw new Error('Build and tests run only in the open final validation attempt for the approved plan.');
     }
     const unit = plan.data.units.find(item => item.id === attempt.unit_id);
+    return { attempt, plan, unit };
+  }
+
+  async validationSnapshot(attempt, plan) {
+    const paths = [...new Set(plan.data.units.flatMap(item => item.paths))].sort();
+    const inputs = await this.artifacts.fingerprints(paths);
+    const digest = createHash('sha256').update(JSON.stringify([attempt.id, plan.digest, inputs])).digest('hex');
+    return { inputs, digest };
+  }
+
+  async reviewValidation(id) {
+    const { state } = await this.state.current();
+    const { attempt, plan, unit } = await this.finalValidation(state, id);
+    const { digest } = await this.validationSnapshot(attempt, plan);
+    return {
+      attempt_id: id, implementer: attempt.actor, plan_revision: plan.data.revision, digest,
+      approved: attempt.validation_approval?.digest === digest,
+      checks: unit.technical_checks.filter(check => technicalKinds.includes(check.kind))
+    };
+  }
+
+  async approveValidation(id, actor, reviewedDigest) {
+    const current = await this.state.current();
+    const { attempt, plan } = await this.finalValidation(current.state, id);
+    const { digest } = await this.validationSnapshot(attempt, plan);
+    if (digest !== reviewedDigest) throw new Error('The validation inputs changed after review. Show the current attempt and request a fresh approval.');
+    if (attempt.validation_approval?.digest === digest) return attempt.validation_approval;
+    if (attempt.check_runs?.length) throw new Error('Validation already started. Close this attempt before approving changed inputs.');
+    const approval = { attempt_id: id, plan_revision: plan.data.revision, digest, actor };
+    const updated = { ...attempt, validation_approval: approval };
+    await this.state.commit(current, { ...current.state, attempts: current.state.attempts.map(item => item.id === id ? updated : item) }, {
+      type: 'final-validation-approved', actor, approval
+    });
+    return approval;
+  }
+
+  async runCheck(id, checkId, actor) {
+    const current = await this.state.current();
+    const { state } = current;
+    const { attempt, plan, unit } = await this.finalValidation(state, id, actor);
     const check = unit.technical_checks.find(item => item.id === checkId);
     if (!technicalKinds.includes(check?.kind)) throw new Error(`Unknown final build or test check: ${checkId}.`);
     const runs = attempt.check_runs ?? [];
@@ -182,10 +220,12 @@ export class Migration {
         !runs.some(run => run.check_id === item.id && run.outcome === 'passed'))) {
       throw new Error('Finish the approved build checks before running a test.');
     }
-    const paths = [...new Set(plan.data.units.flatMap(item => item.paths))];
-    const inputs = await this.artifacts.fingerprints(paths);
+    const { inputs, digest } = await this.validationSnapshot(attempt, plan);
     if (attempt.validation_inputs && changedPaths(attempt.validation_inputs, inputs).length) {
       throw new Error('Candidate files changed during final validation. Close this attempt and validate the changed candidate.');
+    }
+    if ((!runs.length || attempt.validation_approval) && attempt.validation_approval?.digest !== digest) {
+      throw new Error('Final build and tests require explicit approval of this attempt and candidate. Run gems attempt review-validation.');
     }
     const run = { id: randomUUID(), check_id: checkId, actor, outcome: 'running' };
     const started = { ...attempt, check_runs: [...runs, run], validation_inputs: inputs };

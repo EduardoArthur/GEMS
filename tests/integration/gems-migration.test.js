@@ -279,6 +279,16 @@ test('separates execution, verification and replanning for a managed migration',
     await assert.rejects(migration.finish(attempt.id, implementer), /Run these final checks through GEMS/);
     await assert.rejects(migration.runCheck(attempt.id, build.id, orchestrator), /belongs to gems-ue5-programmer-lead/);
     await assert.rejects(migration.runCheck(attempt.id, smoke.id, implementer), /Finish the approved build/);
+    await assert.rejects(migration.runCheck(attempt.id, build.id, implementer), /require explicit approval/);
+    const reviewed = await migration.reviewValidation(attempt.id);
+    assert.deepEqual(reviewed.checks, [build, smoke]);
+    await writeFile(join(destination, input.paths[0]), 'changed-before-approval');
+    await assert.rejects(migration.approveValidation(attempt.id, 'developer', reviewed.digest), /changed after review/);
+    await writeFile(join(destination, input.paths[0]), 'bug');
+    await migration.approveValidation(attempt.id, 'developer', reviewed.digest);
+    await writeFile(join(destination, input.paths[0]), 'changed-after-approval');
+    await assert.rejects(migration.runCheck(attempt.id, build.id, implementer), /require explicit approval/);
+    await writeFile(join(destination, input.paths[0]), 'bug');
     const run = await migration.runCheck(attempt.id, build.id, implementer);
     assert.match(await readFile(join(destination, '_gems-output', run.evidence.path), 'utf8'), /fixture build/);
     await assert.rejects(migration.runCheck(attempt.id, build.id, implementer), /already recorded/);
@@ -293,6 +303,8 @@ test('separates execution, verification and replanning for a managed migration',
     assert.equal((await migration.status()).approval.revision, 'r1');
 
     const fixed = await migration.start(delivery.id, implementer);
+    await assert.rejects(migration.approveValidation(fixed.id, 'developer', reviewed.digest), /changed after review/);
+    await migration.approveValidation(fixed.id, 'developer', (await migration.reviewValidation(fixed.id)).digest);
     const fixedBuild = await migration.runCheck(fixed.id, build.id, implementer);
     assert.equal((await migration.runCheck(fixed.id, smoke.id, implementer)).outcome, 'passed');
     await put(reportPath(fixed), reportFor(fixed, checks));

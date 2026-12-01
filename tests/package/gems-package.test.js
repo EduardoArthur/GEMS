@@ -147,6 +147,9 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     }));
     json(['attempt', 'finish', attempt.id, '--actor', implementer]);
     const final = json(['attempt', 'start', '--unit', finalUnit.id, '--actor', implementer]);
+    const reviewValidation = json(['attempt', 'review-validation', final.id]);
+    assert.equal(reviewValidation.approved, false);
+    json(['attempt', 'approve-validation', final.id, '--digest', reviewValidation.digest, '--actor', 'developer']);
     const executed = finalUnit.technical_checks.map(check =>
       json(['attempt', 'run', final.id, '--check', check.id, '--actor', implementer]));
     assert.ok(executed.every(check => check.outcome === 'passed'));

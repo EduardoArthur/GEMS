@@ -71,6 +71,8 @@ Set the starting preference with `gems install --yes --profile standard` or `--p
 
 Plans approved after installation with the `separated-roles` policy designate `final_validation_unit`, which depends on every other implementation unit. Earlier units record inspection and asset-integrity checks. The specialist runs each approved final `command` through `gems attempt run`. GEMS registers the exit result and log and requires successful runs before accepting the final attempt. A local fix stays under the approved plan. A failure requiring replanning blocks further attempts until the Orchestrator records the request and a new revision is approved. Approved historical plans retain their recorded contract until replanned.
 
+Before starting the final build and tests, the Orchestrator presents the prepared attempt for separate approval in chat. The approval binds the attempt ID, approved plan content, and declared candidate file hashes. A fresh attempt or a change to those inputs requires a new review. Standard validation reuses a short packaged scenario, uses integrity checks for unchanged media, and captures scoped manual observations where the approved criteria need them.
+
 The Verifier reuses the package and existing results where they cover the criteria. The CLI requires a matching report submission before it accepts delivery. These checks govern the GEMS command and record paths. The assistant host controls filesystem and terminal access. For research reporting, see the [Prometheus implementation deviations](docs/prometheus-implementation-deviations.md).
 
 Map source scripts to destination scripts or classes with equivalent responsibilities. Map engine-owned bindings and settings to the corresponding destination configuration. Derive acceptance criteria from reproducible behaviors in the approved source scope. A confirmed divergence outside the approved tolerance fails the criterion. Missing or unreliable evidence makes it inconclusive. The [Godot 4 → Unreal 5 recipe](src/gems/modules/migration/templates/godot-to-unreal.md) is installed with the migration templates.
@@ -118,6 +120,8 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 | `gems plan review [--format json]` | Show the plan and its review hash without changing migration state. Default output is Markdown. |
 | `gems approve --revision <id> --digest <sha256> --actor <developer>` | Record approval for the reviewed plan content. An edit to the plan requires a new review and approval. |
 | `gems attempt start --unit <id> --actor <name>` | Open an attempt and record the planned files before editing. |
+| `gems attempt review-validation <id>` | Show the final build and test commands and approval hash for the prepared attempt. |
+| `gems attempt approve-validation <id> --digest <sha256> --actor <name>` | Record the developer's approval of that attempt's final checks. |
 | `gems attempt run <id> --check <id> --actor <name>` | Execute a build or test declared in the approved final validation unit and record its result. |
 | `gems attempt finish <id> --actor <name>` | Register the outcome from `attempts/<id>.json` in the output folder. |
 | `gems verification submit --actor gems-equivalence-verifier` | Register the Verifier's report for the exact candidate. |

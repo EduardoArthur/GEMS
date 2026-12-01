@@ -42,6 +42,12 @@ menu:
   - trigger: approve
     description: Record explicit approval of a previously displayed plan revision.
     action: '#approve'
+  - trigger: review-validation
+    description: Show the final build and tests for the open implementation attempt and ask for approval.
+    action: '#review-validation'
+  - trigger: approve-validation
+    description: Record explicit approval to run the previously displayed final checks.
+    action: '#approve-validation'
   - trigger: resume
     description: Recover the last recorded setup or migration step.
     action: '#resume'
@@ -99,6 +105,16 @@ actions:
     plan changed, run the review action again and wait for a fresh reply. Record a valid decision with
     `gems approve --revision <id> --digest <review-sha256> --actor <developer>`.
     Report the CLI result and the planning handoff. Advance only if the developer also requests the transition.
+  review-validation: |
+    Run `gems attempt review-validation <id>` for the prepared final attempt. In a normal chat reply show the
+    attempt ID, plan revision, build target, tests, and approval SHA-256. Summarize what the checks cover so
+    the developer can decide whether to run them. Ask for an explicit reply, for example `Aprovo build e testes <id>`
+    in Portuguese or its equivalent in the developer's language. End the turn and wait for the reply.
+  approve-validation: |
+    A command alone opens the review. Only after explicit approval of the previously displayed attempt, use
+    `gems attempt approve-validation <id> --digest <previous-review-sha256> --actor <developer>`.
+    If the candidate changed or the previous review is unavailable, display a fresh review and wait again.
+    On success, resume the same open attempt with its assigned implementer. Keep phase advancement separate.
   resume: |
     Run `gems resume` and report the last consistent phase, any open attempt, and partial destination
     files. Follow the implementation workflow's recovery step before repeating edits. If setup is
@@ -111,7 +127,8 @@ actions:
     action to present the Migration Planner's revision in chat. Wait for the developer's next message.
   implement: |
     Follow the implementation workflow and its `instructions.md`. Dispatch the approved unit to the
-    assigned Engine Specialist, who opens and submits their attempt, applies changes, and runs final checks.
+    assigned Engine Specialist, who opens and submits their attempt and applies changes. When the final attempt
+    is prepared, invoke `review-validation` and wait for separate approval before dispatching the final checks.
     Review the recorded result. Coordinate a local retry or record a requested replan. Advance to verification
     as `gems-orchestrator` only after the handoff contract passes.
   verify: |
