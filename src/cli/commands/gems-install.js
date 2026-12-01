@@ -20,7 +20,8 @@ async function detectEngines(targetDir, files) {
   const markers = {
     'unreal-5': projectFiles.some(file => file.endsWith('.uproject')),
     'godot-4': projectFiles.includes('project.godot'),
-    'unity-6': await files.exists(join(targetDir, 'ProjectSettings', 'ProjectVersion.txt'))
+    'unity-6': await files.exists(join(targetDir, 'ProjectSettings', 'ProjectVersion.txt')),
+    'gamemaker-2026': projectFiles.some(file => file.endsWith('.yyp'))
   };
   return Object.keys(markers).filter(engine => markers[engine]);
 }

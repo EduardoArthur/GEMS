@@ -18,7 +18,8 @@ const specialists = {
 const engineRoles = {
   'unreal-5': ['ue5-programmer-lead', 'ue5-architect', 'ue5-systems-specialist', 'ue5-blueprint-specialist', 'engine-coordinator'],
   'godot-4': ['godot-gdscript-lead', 'godot-architect', 'godot-node-specialist', 'engine-coordinator-godot'],
-  'unity-6': ['unity-csharp-lead', 'unity-architect', 'unity-prefab-specialist', 'engine-coordinator-unity']
+  'unity-6': ['unity-csharp-lead', 'unity-architect', 'unity-prefab-specialist', 'engine-coordinator-unity'],
+  'gamemaker-2026': ['gamemaker-gml-lead', 'gamemaker-architect', 'gamemaker-room-specialist', 'engine-coordinator-gamemaker']
 };
 
 test('offers profile selection and a reversible reinstall menu in the interactive installer', async () => {
@@ -174,7 +175,7 @@ test('installs all GEMS agents and preserves destination files on reinstall', as
       assert.ok((await read(path)).includes(`### \`*${action}\``));
       assert.ok((await read(`.codex/agents/gems-${id}.toml`)).includes(path));
     }
-    for (const id of [...engineRoles['godot-4'], ...engineRoles['unity-6']]) {
+    for (const id of [...engineRoles['godot-4'], ...engineRoles['unity-6'], ...engineRoles['gamemaker-2026']]) {
       assert.ok(!manifest.artifacts.includes(`.codex/agents/gems-${id}.toml`));
     }
     for (const compiled of compiledAgents) {
@@ -188,7 +189,7 @@ test('installs all GEMS agents and preserves destination files on reinstall', as
     assert.ok(orchestrator.includes('End the normal chat reply'));
     assert.ok(orchestrator.includes('Use the SHA-256 from that'));
     assert.ok((await read('AGENTS.md')).includes('Route an explicit reply approving the displayed revision'));
-    for (const id of ['godot-4', 'unity-6', 'unreal-5']) {
+    for (const id of Object.keys(engineRoles)) {
       const profile = yaml.load(await read(`_gems/migration/engine-profiles/${id}.yaml`));
       assert.equal(profile.engine.id, id);
       assert.ok(profile.paradigms && profile.capabilities);
@@ -254,6 +255,37 @@ test('registers the complete Unity team from the detected destination', async ()
     for (const id of engineRoles['unity-6']) assert.ok(native.includes(`gems-${id}.toml`));
     for (const id of [...engineRoles['godot-4'], ...engineRoles['unreal-5']]) assert.ok(!native.includes(`gems-${id}.toml`));
   }, 'gems-unity-team');
+});
+
+test('detects GameMaker, registers its specialist routes, and preserves project files on reinstall', async () => {
+  await withSandbox(async ({ path }) => {
+    const read = file => readFile(join(path, file), 'utf8');
+    const projectFile = 'Sample.YYP';
+    const project = '{"resources":[]}\n';
+    await writeFile(join(path, projectFile), project);
+    await installGems({ yes: true }, path);
+
+    const config = yaml.load(await read(configPath));
+    assert.equal(config.target_engine, 'gamemaker-2026');
+    assert.deepEqual(config.engine_specialists.map(({ id, action }) => [id, action]),
+      engineRoles['gamemaker-2026'].map((id, index) => [id, index === 0 ? 'implement' : 'consult']));
+    const manifest = yaml.load(await read(manifestPath));
+    for (const { id, action } of config.engine_specialists) {
+      const agent = `_gems/migration/agents/${id}.md`;
+      const registration = `.codex/agents/gems-${id}.toml`;
+      assert.ok(manifest.artifacts.includes(registration));
+      assert.ok((await read(registration)).includes(agent));
+      assert.ok((await read(agent)).includes(`### \`*${action}\``));
+    }
+    const patterns = (await read('.gitignore')).split('\n').filter(line => line && !line.startsWith('#'));
+    assert.deepEqual(patterns.slice(-2), ['/*.resource_order', '/*.yyz']);
+
+    const customIgnore = '*.resource_order\n/local-exports/\n';
+    await writeFile(join(path, '.gitignore'), customIgnore);
+    await installGems({ yes: true, engine: 'gamemaker-2026', requireExisting: true }, path);
+    assert.equal(await read(projectFile), project);
+    assert.equal(await read('.gitignore'), customIgnore);
+  }, 'gems-gamemaker-team');
 });
 
 test('rejects an engine that conflicts with the destination before installing', async () => {

@@ -13,6 +13,7 @@ import { fileURLToPath } from 'url';
 import { readFile } from 'fs/promises';
 import yaml from 'js-yaml';
 
+import { supportedEngines } from '../../src/gems/engine-profiles.js';
 import { AgentCompiler } from '../../tools/installer/lib/agent-compiler.js';
 import { SchemaValidator } from '../../tools/validator/validator.js';
 
@@ -49,9 +50,8 @@ describe('All real agents', () => {
 
   it('ships a definition and active command for each registered engine specialist', async () => {
     const { readdir } = await import('fs/promises');
-    const engines = ['unreal-5', 'godot-4', 'unity-6'];
     let engineAgentCount = 0;
-    for (const engine of engines) {
+    for (const { id: engine } of supportedEngines) {
       const adapted = join(SRC_ROOT, 'engine-profiles', engine);
       const fromYaml = async path => yaml.load(await readFile(path, 'utf8'));
       const { migration_specialists: specialists } = await fromYaml(join(adapted, 'engine-profile.yaml'));

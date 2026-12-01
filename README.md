@@ -4,7 +4,7 @@ GEMS installs migration agents and workflows in an existing destination game pro
 
 ## Install in a destination project
 
-You need Node.js 20 or newer, npm, a project created in the destination engine, and access to the source project. GEMS includes profiles for Godot 4, Unity 6, and Unreal Engine 5. The diagnosis evaluates coverage for the selected versions, platform, resources, and behaviors.
+You need Node.js 20 or newer, npm, a project created in the destination engine, and access to the source project. GEMS includes profiles for GameMaker 2026 LTS, Godot 4, Unity 6, and Unreal Engine 5. The diagnosis evaluates coverage for the selected versions, platform, resources, and behaviors.
 
 1. Obtain the GEMS npm archive or run `npm install` and `npm pack` from the GEMS repository to build it.
 2. Open a terminal at the **destination project root** and run the installer with the absolute path to that archive.
@@ -15,14 +15,16 @@ You need Node.js 20 or newer, npm, a project created in the destination engine, 
 
 3. Open the destination directory in the selected assistant and type `*init` to confirm the migration setup.
 
-Use `--engine godot-4`, `--engine unity-6`, or `--engine unreal-5` to select an engine explicitly. The interactive installer asks which assistant to configure and which validation profile to use. **Standard** uses focused checks and compact evidence. **Audit** keeps raw evidence and captures extra measurements approved in the plan. Review the engine, assistant, and profile before confirming. With `--yes`, the installer uses saved settings when available and defaults to Codex and Standard on a fresh installation. Use `--ide <id>` and `--profile <id>` to supply choices from a script.
+Use `--engine gamemaker-2026`, `--engine godot-4`, `--engine unity-6`, or `--engine unreal-5` to select an engine explicitly. The installer detects GameMaker from a `.yyp` file at the destination root. Confirm the actual GameMaker IDE and runtime versions during setup and diagnosis. [GameMaker project format](https://manual.gamemaker.io/lts/en/Additional_Information/Project_Format.htm)
+
+The interactive installer asks which assistant to configure and which validation profile to use. **Standard** uses focused checks and compact evidence. **Audit** keeps raw evidence and captures extra measurements approved in the plan. Review the engine, assistant, and profile before confirming. With `--yes`, the installer uses saved settings when available and defaults to Codex and Standard on a fresh installation. Use `--ide <id>` and `--profile <id>` to supply choices from a script.
 
 | `--ide` | Project integration |
 | --- | --- |
-| `codex` | `AGENTS.md` and five registrations in `.codex/agents/`. |
-| `claude-code` | `CLAUDE.md` and five agent definitions in `.claude/agents/`. |
-| `cursor` | A GEMS rule in `.cursor/rules/` and five agent definitions in `.cursor/agents/`. |
-| `vscode` | Copilot instructions in `.github/copilot-instructions.md` and five `.agent.md` definitions in `.github/agents/`. |
+| `codex` | `AGENTS.md` and agent registrations in `.codex/agents/`. |
+| `claude-code` | `CLAUDE.md` and agent definitions in `.claude/agents/`. |
+| `cursor` | A GEMS rule in `.cursor/rules/` and agent definitions in `.cursor/agents/`. |
+| `vscode` | Copilot instructions in `.github/copilot-instructions.md` and `.agent.md` definitions in `.github/agents/`. |
 | `windsurf` | A GEMS rule in `.windsurf/rules/` that routes commands to the installed agent instructions. |
 | `none` | Load `_gems/core/agents/gems-orchestrator.md` manually, then type `*init`. |
 
@@ -68,7 +70,7 @@ After `*plan` or `*review`, the Orchestrator presents the strategy, units, check
 
 The installed engine profiles carry migration checklists for source diagnosis, target planning, implementation, and verification. A specialist owns each deliverable. The Orchestrator can ask for a read-only engine consultation when the profile identifies a relevant uncertainty. Verification uses a separate reviewer when the assistant can delegate. The CLI checks recorded outcomes and evidence integrity. Reviewers assess the observed behavior.
 
-GEMS installs the migration specialists for the destination engine. Unreal has a C++ lead, architect, systems specialist, Blueprint specialist, and coordinator. Godot and Unity each have a language lead, architect, scene or Prefab specialist, and coordinator. The active `engine_specialists` list in `_gems/_config/project-config.yaml` records when to use each role. Script work goes to the matching implementation lead. Consultations handle specific engine questions, and related work can reuse the same specialist session. [Engine routing guide](src/gems/modules/migration/templates/engine-specialists.md)
+GEMS installs the migration specialists for the destination engine. Unreal has a C++ lead, architect, systems specialist, Blueprint specialist, and coordinator. Godot and Unity each have a language lead, architect, scene or Prefab specialist, and coordinator. GameMaker has a GML lead, architect, room and object specialist, and coordinator. The active `engine_specialists` list in `_gems/_config/project-config.yaml` records when to use each role. Script work goes to the matching implementation lead. Consultations handle specific engine questions, and related work can reuse the same specialist session. [Engine routing guide](src/gems/modules/migration/templates/engine-specialists.md)
 
 ### Record formats
 

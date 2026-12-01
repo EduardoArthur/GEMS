@@ -6,7 +6,8 @@ import { getValidator } from '../../tools/validator/validator.js';
 export const supportedEngines = [
   { id: 'unreal-5', name: 'Unreal Engine 5' },
   { id: 'godot-4', name: 'Godot 4' },
-  { id: 'unity-6', name: 'Unity 6' }
+  { id: 'unity-6', name: 'Unity 6' },
+  { id: 'gamemaker-2026', name: 'GameMaker 2026' }
 ];
 
 const profilesDir = fileURLToPath(new URL('./engine-profiles/', import.meta.url));

@@ -31,6 +31,8 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     const packageFiles = new Set(pack.files.map(file => file.path));
     assert.equal(pack.name, 'gems');
     for (const file of ['bin/gems.js', 'README.md', 'docs/NPM-PUBLISH-GUIDE.md', 'docs/prometheus-implementation-deviations.md', 'src/gems/installer.js',
+      'src/gems/engine-profiles/gamemaker-2026/engine-profile.yaml',
+      'src/gems/engine-profiles/gamemaker-2026/agents/gamemaker-gml-lead.agent.yaml',
       'src/gems/modules/migration/templates/plan.json', 'tools/validator/schema/migration-artifact.schema.json']) {
       assert.ok(packageFiles.has(file), `Archived file is missing: ${file}`);
     }
@@ -67,6 +69,7 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     }
     const json = (args, exitCode) => JSON.parse(gems(args, exitCode));
     assert.equal(gems(['--version']).trim(), pack.version);
+    assert.match(gems(['install', '--help']), /gamemaker-2026/);
     assert.match(gems(['reinstall', '--help']), /--profile/);
     gems(['reinstall', '--yes'], 1);
     gems(['install', '--yes']);

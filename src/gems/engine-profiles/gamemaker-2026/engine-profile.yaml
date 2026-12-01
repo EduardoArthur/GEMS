@@ -1,0 +1,66 @@
+schema_version: "1.0"
+
+migration_specialists:
+  - id: gamemaker-gml-lead
+    action: implement
+    use_when: Port scoped script and object event behavior to GML in the destination project.
+  - id: gamemaker-architect
+    action: consult
+    use_when: State ownership across rooms, event scheduling, or runtime and platform capabilities need a decision.
+  - id: gamemaker-room-specialist
+    action: consult
+    use_when: Room layers, placed instances, object inheritance, or resource and variable bindings need mapping.
+  - id: engine-coordinator-gamemaker
+    action: consult
+    use_when: A GameMaker handoff spans GML, registered resources, editor operations, or build prerequisites.
+
+engine:
+  id: "gamemaker-2026"
+  name: "GameMaker 2026"
+  vendor: "YoYo Games"
+  version_range: "2026.x (LTS)"
+  documentation_url: "https://manual.gamemaker.io/lts/en/"
+
+paradigms:
+  primary_languages:
+    - gml
+  secondary_languages:
+    - glsl-es
+  has_visual_scripting: true   # GML Visual
+  has_ecs: false
+  has_gas: false
+  rendering:
+    - sprite-and-tilemap-rendering
+    - shaders
+
+capabilities:
+  supports_platforms:
+    - pc
+    - console
+    - mobile
+    - web
+  multiplayer:
+    - socket-networking
+  animation_systems:
+    - sprite-animation
+    - sequences
+  physics:
+    - collision-masks
+    - box2d-physics
+  audio:
+    - gamemaker-audio
+
+migration_guidance:
+  source_diagnosis:
+    - Inspect the root .yyp and referenced .yy resources, including scripts, object events, source rooms, room order, instance overrides, and room or instance creation code. Check GML Visual where used and trace asset references before treating .gml files as the complete behavior.
+    - Record the source IDE and runtime versions, target and output mode, and relevant extensions or options. Trace event timing and state that persists between rooms.
+  target_planning:
+    - Map source state and callbacks to GameMaker scripts, object events, and room instances. Specify event phases, instance initialization, and the lifetime of any state carried across rooms.
+    - Confirm the planned APIs, extensions, export target, and output mode against the selected runtime, SDKs, and license. Identify any approved editor work needed to wire the resources.
+  target_implementation:
+    - Port behavior into existing GML scripts and object events where their ownership and timing match. Preserve inherited event calls and distinguish object defaults, placed-instance overrides, and runtime state.
+    - Keep .yyp resource registrations and .yy references consistent with the destination GML and asset files. Use the editor for operations that need it. Run the approved build and scenarios with the selected runtime and target in final validation.
+  target_verification:
+    - Record build output and observed behavior for the approved room, instance, or transition. Include the IDE and runtime versions, platform, and output mode so the evidence can be reproduced.
+  consult_when:
+    - Equivalence depends on initialization or event order, persistent instances, room layers, collision masks or physics, resource bindings, or a runtime or platform limitation.

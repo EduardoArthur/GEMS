@@ -70,6 +70,12 @@ export class GitignoreGenerator {
         'Recordings/',
         ''
       ],
+      'gamemaker-2026': [
+        '# GameMaker local Asset Browser order and project exports',
+        '/*.resource_order',
+        '/*.yyz',
+        ''
+      ],
       agnostic: [
         '# No engine-specific generated files for an engine-agnostic project',
         ''
