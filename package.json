@@ -1,6 +1,6 @@
 {
-  "name": "gems",
-  "version": "0.4.1-beta.2",
+  "name": "ge-ms",
+  "version": "0.0.1-beta",
   "description": "Game Engine Migration System — agent-orchestrated migration for game projects.",
   "type": "module",
   "main": "src/index.js",
@@ -49,11 +49,15 @@
     "re-g3x",
     "research"
   ],
-  "author": "Murilo Moro",
+  "author": "Eduardo Arthur",
   "contributors": [
     {
       "name": "RE-G3X",
       "url": "https://re-g3x.github.io/homepage/"
+    },
+    {
+      "name": "muriloms",
+      "url": "https://github.com/muriloms"
     }
   ],
   "license": "MIT",
@@ -102,6 +106,7 @@
     "prettier": "^3.4.2"
   },
   "overrides": {
+    "cross-spawn@^7": "^7.1.0",
     "test-exclude": {
       "glob": "14.0.6",
       "minimatch": "11.0.9"

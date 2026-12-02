@@ -8,6 +8,7 @@ import yaml from 'js-yaml';
 import { withSandbox } from '../helpers/sandbox.js';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
+const packageName = 'ge-ms';
 
 test('packs and installs the GEMS CLI with its assets and runs the migration contracts', async () => {
   const npmCli = process.env.npm_execpath;
@@ -26,10 +27,10 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
       return result.stdout;
     };
     const packed = JSON.parse(npm(repository, ['pack', '--pack-destination', path, '--json']));
-    const pack = Array.isArray(packed) ? packed[0] : packed.gems;
+    const pack = Array.isArray(packed) ? packed[0] : packed[packageName];
     assert.ok(pack, 'npm did not report the GEMS archive.');
     const packageFiles = new Set(pack.files.map(file => file.path));
-    assert.equal(pack.name, 'gems');
+    assert.equal(pack.name, packageName);
     for (const file of ['bin/gems.js', 'README.md', 'docs/NPM-PUBLISH-GUIDE.md', 'docs/prometheus-implementation-deviations.md', 'src/gems/installer.js',
       'src/gems/engine-profiles/gamemaker-2026/engine-profile.yaml',
       'src/gems/engine-profiles/gamemaker-2026/agents/gamemaker-gml-lead.agent.yaml',
@@ -56,7 +57,8 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     });
     npm(destination, ['install', '--no-save', '--no-package-lock', '--no-audit', '--no-fund', join(path, pack.filename)]);
 
-    const localMetadata = JSON.parse(await readFile(join(destination, 'node_modules/gems/package.json')));
+    const localMetadata = JSON.parse(await readFile(join(destination, 'node_modules', packageName, 'package.json')));
+    assert.equal(localMetadata.name, packageName);
     assert.deepEqual(localMetadata.bin, { gems: './bin/gems.js' });
     assert.equal(localMetadata.scripts.prepare, undefined);
     function gems(args, exitCode = 0, input) {

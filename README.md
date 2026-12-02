@@ -10,10 +10,12 @@ You need Node.js 20 or newer, npm, a project created in the destination engine, 
 2. Open a terminal at the **destination project root** and run the installer with the absolute path to that archive.
 
    ~~~shell
-   npm exec --package="<absolute path to gems-0.4.1-beta.2.tgz>" -- gems install
+   npm exec --package="<absolute path to the GEMS .tgz archive>" -- gems install
    ~~~
 
 3. Open the destination directory in the selected assistant and type `*init` to confirm the migration setup.
+
+Once the beta is published to npm, you can run `npx ge-ms install` from the destination project root.
 
 Use `--engine gamemaker-2026`, `--engine godot-4`, `--engine unity-6`, or `--engine unreal-5` to select an engine explicitly. The installer detects GameMaker from a `.yyp` file at the destination root. Confirm the actual GameMaker IDE and runtime versions during setup and diagnosis. [GameMaker project format](https://manual.gamemaker.io/lts/en/Additional_Information/Project_Format.htm)
 
