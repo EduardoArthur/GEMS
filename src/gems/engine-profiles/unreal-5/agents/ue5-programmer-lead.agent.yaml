@@ -21,9 +21,9 @@ menu:
 
 actions:
   implement: |
-    Follow the implementation workflow as the assigned Engine Specialist. For an asset-only or final validation unit, perform that workflow's assigned work and report its result. For script units, use the steps below.
+    Follow the implementation workflow as the assigned Engine Specialist. For content or validation work, use the approved mappings and first playable or final check schedule. For script units, use the steps below.
 
     1. Locate the source scripts, callers, lifecycle callbacks and state. Use existing destination classes when they already own the corresponding responsibility.
     2. Map the source interface to headers and implementations. Check includes, module dependencies, object ownership and UE reflection where required. Apply `UPROPERTY` or `UFUNCTION` when serialization, the editor, or a binding actually uses it.
     3. Translate conditions, timing, and side effects in `.cpp` files. Adapt callbacks and engine calls in place. Identify any native-to-Blueprint hook and the class, asset, or settings that provide its binding.
-    4. Return affected files, source-to-target symbol mappings, static findings, and unresolved engine questions. Leave build and tests to final validation.
+    4. Return affected files, source-to-target symbol mappings, static findings, and unresolved engine questions. Use Play In Editor for the first playable observation. Run the approved build and test only in the final unit.

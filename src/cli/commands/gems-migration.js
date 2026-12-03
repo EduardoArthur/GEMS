@@ -84,7 +84,7 @@ export function registerMigrationCommands(program) {
     .action(async (id, options) => print(await bundleEvidence((await Migration.load()).artifacts, id, options)));
 
   evidence.command('assets <mapping>')
-    .description('Check copied file identities and imported asset presence from an output-relative JSON mapping')
+    .description('Check copied file identities and imported or adapted output presence from an output-relative JSON mapping')
     .action(async mapping => {
       const { artifacts } = await Migration.load();
       const input = JSON.parse(await readFile(await artifacts.outputFile(mapping), 'utf8'));
@@ -133,7 +133,9 @@ export function registerMigrationCommands(program) {
     .requiredOption('--revision <id>', 'Exact plan revision approved by the developer')
     .requiredOption('--actor <name>', 'Developer who approved this revision')
     .option('--digest <sha256>', 'Exact review SHA-256 shown to the developer')
-    .action(async ({ revision, actor, digest }) => print(await (await Migration.load()).approve(revision, actor, digest)));
+    .option('--accept-content-exceptions', 'Record the developer’s separate approval of the listed substitutions or exclusions')
+    .action(async ({ revision, actor, digest, acceptContentExceptions }) =>
+      print(await (await Migration.load()).approve(revision, actor, digest, acceptContentExceptions)));
 
   program.command('resume')
     .description('Inspect the last consistent state and partial files from an open attempt')
@@ -168,20 +170,27 @@ export function registerMigrationCommands(program) {
     .action(async id => print(await (await Migration.load()).reviewValidation(id)));
 
   attempt.command('approve-validation <id>')
-    .description('Record developer approval to start the reviewed final validation')
-    .requiredOption('--digest <sha256>', 'Exact final validation digest shown for review')
-    .requiredOption('--actor <name>', 'Developer who approved the final checks')
+    .description('Record developer approval to start the reviewed validation')
+    .requiredOption('--digest <sha256>', 'Exact validation digest shown for review')
+    .requiredOption('--actor <name>', 'Developer who approved the checks')
     .action(async (id, { actor, digest }) => print(await (await Migration.load()).approveValidation(id, actor, digest)));
 
   attempt.command('run <id>')
-    .description('Run an approved build or test from the open final validation attempt')
+    .description('Run an approved build or test from the open validation attempt')
     .requiredOption('--check <id>', 'Approved technical check ID')
     .requiredOption('--actor <name>', 'Implementing specialist assigned to the attempt')
-    .action(async (id, { check, actor }) => {
-      const result = await (await Migration.load()).runCheck(id, check, actor);
+    .option('--retry-launch', 'Retry the same check once after resolving a launch permission failure')
+    .action(async (id, { check, actor, retryLaunch }) => {
+      const result = await (await Migration.load()).runCheck(id, check, actor, retryLaunch);
       print(result);
       if (result.outcome !== 'passed') process.exitCode = 1;
     });
+
+  attempt.command('allow-retry')
+    .description('Clear a repair block after the developer authorizes another correction')
+    .requiredOption('--reason <text>', 'Developer’s reason to resume after the block')
+    .requiredOption('--actor <name>', 'Orchestrator recording the developer’s decision')
+    .action(async ({ reason, actor }) => print(await (await Migration.load()).allowRetry(reason, actor)));
 
   attempt.command('abandon <id>')
     .description('Close an incomplete attempt while preserving destination files')

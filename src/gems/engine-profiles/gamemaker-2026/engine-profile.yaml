@@ -53,13 +53,14 @@ capabilities:
 migration_guidance:
   source_diagnosis:
     - Inspect the root .yyp and referenced .yy resources, including scripts, object events, source rooms, room order, instance overrides, and room or instance creation code. Check GML Visual where used and trace asset references before treating .gml files as the complete behavior.
+    - Trace the playable room to its layer and tile data, instance order and overrides, and sprite frames, origin, speed, loop and sequence events. Inventory the original frame and audio files referenced by the resources.
     - Record the source IDE and runtime versions, target and output mode, and relevant extensions or options. Trace event timing and state that persists between rooms.
   target_planning:
     - Map source state and callbacks to GameMaker scripts, object events, and room instances. Specify event phases, instance initialization, and the lifetime of any state carried across rooms.
     - Confirm the planned APIs, extensions, export target, and output mode against the selected runtime, SDKs, and license. Identify any approved editor work needed to wire the resources.
   target_implementation:
     - Port behavior into existing GML scripts and object events where their ownership and timing match. Preserve inherited event calls and distinguish object defaults, placed-instance overrides, and runtime state.
-    - Keep .yyp resource registrations and .yy references consistent with the destination GML and asset files. Use the editor for operations that need it. Run the approved build and scenarios with the selected runtime and target in final validation.
+    - Keep .yyp resource registrations and .yy references consistent with the destination GML and asset files. Use the normal editor run action for the first playable observation. Run the approved build and test with the selected runtime and target in final validation.
   target_verification:
     - Record build output and observed behavior for the approved room, instance, or transition. Include the IDE and runtime versions, platform, and output mode so the evidence can be reproduced.
   consult_when:

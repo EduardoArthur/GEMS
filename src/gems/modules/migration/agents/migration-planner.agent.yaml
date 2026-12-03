@@ -29,8 +29,12 @@ actions:
   plan: |
     Use `migration-setup.json`, `migration-diagnosis.json`, and available profiles under
     `_gems/migration/engine-profiles/`. Assess feasibility for the configured engine versions and platform.
-    Describe what can be adapted or reimplemented, what is unsupported, and what needs confirmation.
-    Follow the planning workflow instructions for the final validation unit, reuse of scenarios, and equivalence criteria.
+    Use the source profile to interpret the diagnosed resources and the destination profile to select their counterparts.
+    For a custom source without a profile, use the recorded diagnosis. Describe what can be adapted or reimplemented,
+    what is unsupported, and what needs confirmation.
+    Follow the planning workflow for one early playable observation, a single final build and test, and equivalence criteria.
+    Map every original asset, map and animation before planning expansion beyond the first playable source stage.
+    Present substitutions or exclusions individually for the developer's explicit approval.
     Map source scripts to destination scripts or classes and engine configuration to corresponding destination configuration.
     Preserve the original responsibilities and base verification criteria on the source references for the approved scope.
     Make proposed exclusions and tolerances visible in the review and identify the minimum evidence needed to decide each criterion.

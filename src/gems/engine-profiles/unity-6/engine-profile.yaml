@@ -64,7 +64,7 @@ migration_guidance:
     - Map source scripts to the destination's C# components or classes. Map source engine configuration to applicable scenes, Prefabs, serialized assets, and project settings.
   target_implementation:
     - Use existing component and Prefab composition. Inspect nested Prefabs, variant overrides, ScriptableObject configuration, and serialized references. Preserve destination asset metadata that carries those references and record editor-only changes as explicit steps.
-    - Port source handlers to the corresponding C# components and lifecycle events. Apply serialized bindings and overrides to the destination scene or Prefab where the scoped behavior uses them. Schedule script compilation and scenario execution in final validation.
+    - Port source handlers to the corresponding C# components and lifecycle events. Apply serialized bindings and overrides to the destination scene or Prefab where the scoped behavior uses them. Use editor Play Mode for the first playable observation and schedule build and automated testing in final validation.
   target_verification:
     - Use the approved scenario and record the observed result. Identify the scene, Prefab variant, or serialized configuration where it matters for the comparison.
   consult_when:

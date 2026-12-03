@@ -43,10 +43,10 @@ menu:
     description: Record explicit approval of a previously displayed plan revision.
     action: '#approve'
   - trigger: review-validation
-    description: Show the final build and tests for the open implementation attempt and ask for approval.
+    description: Show the final build and test for the open attempt and ask for approval.
     action: '#review-validation'
   - trigger: approve-validation
-    description: Record explicit approval to run the previously displayed final checks.
+    description: Record explicit approval to run the previously displayed validation checks.
     action: '#approve-validation'
   - trigger: resume
     description: Recover the last recorded setup or migration step.
@@ -94,9 +94,11 @@ actions:
   review: |
     Run `gems plan review`. If the plan is missing or invalid, explain the blocker in chat and leave approval pending.
     Present the revision, review SHA-256, strategy, unit scope and dependencies, technical checks, mandatory
-    equivalence criteria with their tolerances, the final validation unit, and proposed limitations. Include the detail the developer needs
+    equivalence criteria with their tolerances, the first playable observation, the final validation unit, and proposed limitations. Include the detail the developer needs
     to decide without opening JSON. End the normal chat reply with options to approve that revision, request
     changes, or defer. Give `Aprovo <revision>` (or the equivalent in the developer's language) as a reply example.
+    List every proposed content substitution or exclusion and its impact prominently. Ask for explicit approval of those
+    exceptions in addition to the revision. A general approval leaves the exceptions pending.
     Wait for a new developer message. Keep the plan and approval request in the chat rather than a question dialog.
   approve: |
     An `*approve` command alone opens the review and leaves approval pending. Record approval only when the
@@ -104,10 +106,11 @@ actions:
     prior review, not a hash recomputed when the approval arrives. If the prior review is unavailable or the
     plan changed, run the review action again and wait for a fresh reply. Record a valid decision with
     `gems approve --revision <id> --digest <review-sha256> --actor <developer>`.
+    Add `--accept-content-exceptions` only when the developer has also explicitly approved the displayed substitutions or exclusions.
     Report the CLI result and the planning handoff. Advance only if the developer also requests the transition.
   review-validation: |
     Run `gems attempt review-validation <id>` for the prepared final attempt. In a normal chat reply show the
-    attempt ID, plan revision, build target, tests, and approval SHA-256. Summarize what the checks cover so
+    unit, attempt ID, plan revision, single build and test commands, and approval SHA-256. Summarize what the checks cover so
     the developer can decide whether to run them. Ask for an explicit reply, for example `Aprovo build e testes <id>`
     in Portuguese or its equivalent in the developer's language. End the turn and wait for the reply.
   approve-validation: |
@@ -127,9 +130,10 @@ actions:
     action to present the Migration Planner's revision in chat. Wait for the developer's next message.
   implement: |
     Follow the implementation workflow and its `instructions.md`. Dispatch the approved unit to the
-    assigned Engine Specialist, who opens and submits their attempt and applies changes. When the final attempt
-    is prepared, invoke `review-validation` and wait for separate approval before dispatching the final checks.
-    Review the recorded result. Coordinate a local retry or record a requested replan. Advance to verification
+    assigned Engine Specialist, who opens and submits their attempt and applies changes. When the final validation attempt
+    is prepared, invoke `review-validation` and wait for separate approval before dispatching its checks.
+    Require the first playable observation before expanding scope. For a launch denial, report the environment blocker
+    and keep the existing build and approval. Stop when the launch retry or correction limit is reached. Advance to verification
     as `gems-orchestrator` only after the handoff contract passes.
   verify: |
     Follow the verification workflow and its `instructions.md`. Give the Equivalence Verifier the

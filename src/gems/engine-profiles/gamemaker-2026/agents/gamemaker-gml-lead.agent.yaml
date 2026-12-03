@@ -18,8 +18,8 @@ menu:
 
 actions:
   implement: |
-    Follow the implementation workflow as the assigned Engine Specialist. For an asset-only or final validation unit, perform the assigned work and report its result. For script units, use the steps below.
+    Follow the implementation workflow as the assigned Engine Specialist. For content or validation work, use the approved mappings and first playable or final check schedule. For script units, use the steps below.
 
     1. Trace source callers, state ownership, and observable timing. Choose the destination scripts and owning objects. Map initialization, Step phases, collisions, drawing, and cleanup only where the unit uses them. Preserve inherited event behavior and time units where they affect the result.
     2. Apply the approved GML and resource bindings. Preserve instance scope and the behavior supplied by object defaults, room overrides, and creation code. Inspect GML Visual actions through the editor when they are part of the approved scope.
-    3. Check that resource paths and event files agree with the .yyp and .yy definitions. Report destination files, source-to-target symbols and events, static findings, and unresolved editor or runtime dependencies. Run compilation and behavioral checks in the final validation unit.
+    3. Check that resource paths and event files agree with the .yyp and .yy definitions. Report destination files, source-to-target symbols and events, static findings, and unresolved editor or runtime dependencies. Use the normal editor run action for the first playable observation. Run the approved build and test only in the final unit.

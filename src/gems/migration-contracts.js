@@ -53,7 +53,19 @@ function indexBy(items, field, label) {
   return index;
 }
 
-function validateUnits({ units, final_validation_unit: finalId }, artifacts, separateRoles) {
+export function unitScope(units, unitId) {
+  const byId = new Map(units.map(unit => [unit.id, unit]));
+  const scope = new Set();
+  function collect(id) {
+    if (scope.has(id)) return;
+    scope.add(id);
+    for (const dependency of byId.get(id).depends_on) collect(dependency);
+  }
+  collect(unitId);
+  return scope;
+}
+
+function validateUnits({ units, final_validation_unit: finalId, playable_validation_unit: playableId }, artifacts, separateRoles, newPlan) {
   const indexed = indexBy(units, 'id', 'unit');
   const active = new Set();
   const visited = new Set();
@@ -73,36 +85,83 @@ function validateUnits({ units, final_validation_unit: finalId }, artifacts, sep
     const paths = unit.paths.map(path => artifacts.destinationPath(path));
     if (new Set(paths).size !== paths.length) throw new Error(`Duplicate destination paths in unit ${unit.id}.`);
   }
+  if (newPlan && !playableId) throw new Error('Declare an early playable validation unit before approving this plan.');
   if (!finalId) {
+    if (playableId) throw new Error('A playable validation unit requires a separate final validation unit.');
     if (separateRoles) throw new Error('Declare a final validation unit before approving this plan.');
     return;
   }
 
   const final = indexed.get(finalId);
   if (!final) throw new Error(`Unknown final validation unit: ${finalId}.`);
-  const prerequisites = new Set();
-  function collect(id) {
-    if (prerequisites.has(id)) return;
-    prerequisites.add(id);
-    for (const dependency of indexed.get(id).depends_on) collect(dependency);
+  if (unitScope(units, finalId).size !== units.length) {
+    throw new Error(`Final validation unit ${finalId} must depend on every other unit, directly or indirectly.`);
   }
-  collect(finalId);
-  if (prerequisites.size !== units.length) throw new Error(`Final validation unit ${finalId} must depend on every other unit, directly or indirectly.`);
+  if (playableId) {
+    if (playableId === finalId || !indexed.has(playableId)) {
+      throw new Error('The playable validation unit must exist and be distinct from final validation.');
+    }
+    const setup = unitScope(units, playableId);
+    for (const unit of units) {
+      if (!setup.has(unit.id) && !unitScope(units, unit.id).has(playableId)) {
+        throw new Error(`Unit ${unit.id} must depend on playable validation unit ${playableId} before expanding the migration.`);
+      }
+    }
+  }
 
   for (const unit of units) {
     for (const check of unit.technical_checks) {
       if (!check.kind) throw new Error(`Declare a kind for check ${check.id} in unit ${unit.id}.`);
       const technical = technicalKinds.includes(check.kind);
-      if (unit !== final && technical) {
-        throw new Error(`Schedule ${check.kind} check ${check.id} in final validation unit ${finalId}.`);
+      if (technical && unit.id !== finalId) {
+        throw new Error(`Schedule ${check.kind} check ${check.id} only in final validation.`);
       }
-      if (separateRoles && technical && !check.command) throw new Error(`Give final check ${check.id} an executable command.`);
-      if (separateRoles && !technical && check.command) throw new Error(`Only final build and test checks may declare commands: ${check.id}.`);
+      if (check.kind === 'playable-observation' && (unit.id !== playableId || check.command)) {
+        throw new Error('The playable observation belongs to the first playable unit and uses no executable check command.');
+      }
+      if (separateRoles && technical && !check.command) throw new Error(`Give validation check ${check.id} an executable command.`);
+      if (separateRoles && !technical && check.command) throw new Error(`Only build and test checks may declare commands: ${check.id}.`);
+    }
+    if (unit.id === playableId && unit.technical_checks.filter(check => check.kind === 'playable-observation').length !== 1) {
+      throw new Error(`Playable unit ${unit.id} must include exactly one playable observation.`);
     }
   }
-  const finalKinds = new Set(final.technical_checks.map(check => check.kind));
-  if (!finalKinds.has('build') || !finalKinds.has('test')) {
-    throw new Error(`Final validation unit ${finalId} must include a build and a test check.`);
+  for (const kind of technicalKinds) {
+    const count = final.technical_checks.filter(check => check.kind === kind).length;
+    if ((playableId && count !== 1) || count === 0) {
+      throw new Error(`Final validation unit ${finalId} must include ${playableId ? 'exactly' : 'at least'} one ${kind} check.`);
+    }
+  }
+}
+
+function validateContent(plan, inventory, criteria, artifacts) {
+  if (!inventory || !plan.content_mappings) {
+    throw new Error('Record authored_content in diagnosis and content_mappings in the plan. Use empty arrays only when no authored content is in scope.');
+  }
+  const originals = indexBy(inventory, 'id', 'authored content');
+  const mappings = indexBy(plan.content_mappings, 'source_id', 'content mapping');
+  const units = new Map(plan.units.map(unit => [unit.id, new Set(unit.paths.map(path => artifacts.destinationPath(path)))]));
+  for (const { source_id: id, unit_id: unit, mode, target, criterion_id: criterion } of mappings.values()) {
+    if (!originals.has(id)) throw new Error(`Unknown authored content in plan: ${id}.`);
+    if (!units.has(unit)) throw new Error(`Unknown unit for authored content ${id}: ${unit}.`);
+    if (target && !units.get(unit).has(artifacts.destinationPath(target))) {
+      throw new Error(`Declare the target for authored content ${id} in the paths of unit ${unit}.`);
+    }
+    if (mode !== 'exception' && !criteria.get(criterion)?.required) {
+      throw new Error(`Authored content ${id} must reference a required equivalence criterion.`);
+    }
+  }
+  const missing = [...originals.keys()].filter(id => !mappings.has(id));
+  if (missing.length) throw new Error(`Missing mappings for authored content: ${missing.join(', ')}.`);
+  if (plan.playable_validation_unit) {
+    const early = unitScope(plan.units, plan.playable_validation_unit);
+    for (const kind of new Set(inventory.map(item => item.kind))) {
+      const preserved = inventory.filter(item => item.kind === kind)
+        .map(item => mappings.get(item.id)).filter(mapping => mapping.mode !== 'exception');
+      if (preserved.length && !preserved.some(item => early.has(item.unit_id))) {
+        throw new Error(`The playable validation unit must include preserved original content of kind ${kind} or depend on its migration.`);
+      }
+    }
   }
 }
 
@@ -118,6 +177,9 @@ export class MigrationContracts {
     if (diagnosis.data.blockers.length) throw new Error(diagnosis.data.blockers.join('\n'));
     if (!state.diagnosis && !diagnosis.data.reference_scenarios?.length) {
       throw new Error('Record at least one reproducible reference scenario before handing off the diagnosis.');
+    }
+    if (!state.diagnosis && this.artifacts.config.execution_policy === separatedExecution && !diagnosis.data.authored_content) {
+      throw new Error('Record authored_content in diagnosis. Use an empty array only when no authored content is in scope.');
     }
     const input = { setup: setup.digest, diagnosis: diagnosis.digest, source_revision: diagnosis.data.source_revision };
     if (setup.data.validation_profile) input.validation_profile = setup.data.validation_profile;
@@ -135,8 +197,18 @@ export class MigrationContracts {
       throw new Error(`Use the ${diagnosis.validation_profile} validation profile confirmed in migration setup.`);
     }
     const policy = approved ? state.approval?.execution_policy : this.artifacts.config.execution_policy;
-    validateUnits(plan.data, this.artifacts, policy === separatedExecution);
-    indexBy(plan.data.criteria, 'id', 'criterion');
+    const strict = policy === separatedExecution;
+    const newPlan = !approved && strict && (state.phase === 'planning' || state.approval?.digest !== plan.digest);
+    validateUnits(plan.data, this.artifacts, strict, newPlan);
+    const criteria = indexBy(plan.data.criteria, 'id', 'criterion');
+    if (newPlan || plan.data.playable_validation_unit || plan.data.content_mappings) {
+      const { data } = await this.artifacts.read('diagnosis');
+      validateContent(plan.data, data.authored_content, criteria, this.artifacts);
+      if (approved && plan.data.content_mappings.some(item => item.mode === 'exception') &&
+          !state.approval?.content_exceptions_accepted) {
+        throw new Error('The developer must explicitly approve the authored content exceptions.');
+      }
+    }
     if (!plan.data.criteria.some(criterion => criterion.required)) {
       throw new Error('The plan must include at least one mandatory equivalence criterion.');
     }
@@ -148,6 +220,7 @@ export class MigrationContracts {
 
   async implementation(state) {
     const plan = await this.plan(state);
+    if (state.repair_block) throw new Error(state.repair_block.reason);
     if (state.replan_request) throw new Error(`Replanning requested by ${state.replan_request.actor}: ${state.replan_request.reason}`);
     if (state.attempts.some(attempt => attempt.status === 'started')) throw new Error('An implementation attempt is still open.');
     const passed = passedAttempts(plan.data.units, state.attempts);

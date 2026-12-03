@@ -12,7 +12,7 @@ steps:
     name: Record a ready unit before modifying destination files
     type: validation
   - id: implement-unit
-    name: Implement and inspect the approved unit or run final validation
+    name: Implement the approved unit and record the planned observation or final validation
     type: multi-agent
   - id: record-result
     name: Record the candidate, outcome, and technical checks

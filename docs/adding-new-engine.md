@@ -8,7 +8,7 @@ An engine profile describes the features and migration guidance available for an
 2. Define the profile's `migration_specialists`. Give each entry an `id`, an `action`, and a `use_when` description. Include one `implement` lead and add `consult` roles for engine-specific questions that merit a separate consultation.
 3. Put each agent definition under `src/gems/engine-profiles/<engine-id>/agents/<id>.agent.yaml`. Set its module to `migration` and its installed ID to `_gems/migration/agents/<id>.md`. The YAML menu must route the catalog's action to an implementation. Describe the agent's inputs, responsibilities, and expected output in migration terms.
 
-An engine lead ports source scripts, applies approved destination changes, and runs the approved build and tests in the final validation unit. Consultation roles answer bounded questions about an engine boundary. Workflow transitions stay with the Orchestrator and equivalence stays with the Verifier.
+An engine lead ports source scripts, preserves authored content, records the first playable observation, and runs the approved build and test in the final unit. Consultation roles answer bounded questions about an engine boundary. Workflow transitions stay with the Orchestrator and equivalence stays with the Verifier.
 
 ## Register installation support
 

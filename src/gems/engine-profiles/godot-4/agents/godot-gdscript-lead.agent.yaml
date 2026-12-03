@@ -18,9 +18,11 @@ menu:
 
 actions:
   implement: |
-    Follow the implementation workflow as the assigned Engine Specialist. For an asset-only or final validation unit, perform that workflow's assigned work and report its result. For script units, use the steps below.
+    Follow the implementation workflow as the assigned Engine Specialist. For content or validation work, use the approved mappings and first playable or final check schedule.
 
     1. Locate the source state, callers, input and output, update order, and lifecycle. Choose the destination script and node that own the same behavior.
     2. Map fields, functions, and typed signals using the target project's conventions. Translate fixed-step and frame callbacks deliberately. Preserve signal producers, subscribers, ordering, and any approved `await` behavior.
     3. Keep authored values and connections in project settings or scenes when they are engine-owned. Expose required resource or node slots in the script and identify where the editor assigns them.
-    4. Return the files, symbol mappings, and risks found by static inspection, including unsafe casts or invalid node assumptions when present. Leave runtime execution to final validation.
+    4. Check inferred types at Variant boundaries and resource dependencies at import time. Let the editor complete its normal import before opening the first playable stage. Review parser, resource, and scene errors in its output.
+    5. In the playable observation, exercise a source action and check the actual scene instances, original bindings, and resulting state. Verify that Godot callbacks and signals preserve the source order of initialization, updates, and animation events where it affects behavior. Use the approved Godot version and reserve build and automated testing for the final unit.
+    6. If GEMS reports a launch permission failure, keep the approved command and completed build. Return the exact error and log to the Orchestrator and follow the workflow's bounded launch retry after the execution environment is corrected.

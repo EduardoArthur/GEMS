@@ -82,13 +82,17 @@ The CLI reads structured JSON for setup, diagnosis, plan approval, attempts, ver
 
 Choose the starting profile in the installer or with `gems install --yes --profile standard` or `--profile audit`. Confirm it in `*init` and carry it into the approved plan. Standard uses focused tests and representative evidence. Audit retains the raw evidence and adds the measurements specified in the plan. The profile governs the work requested from the agents. Both profiles use the same contract rules for approval and required criteria. Existing records without a profile remain valid.
 
-Plans approved after installation with the `separated-roles` policy designate `final_validation_unit`, which depends on every other implementation unit. Earlier units record inspection and asset-integrity checks. The specialist runs each approved final `command` through `gems attempt run`. GEMS registers the exit result and log and requires successful runs before accepting the final attempt. A local fix stays under the approved plan. A failure requiring replanning blocks further attempts until the Orchestrator records the request and a new revision is approved. Approved historical plans retain their recorded contract until replanned.
+New plans with the `separated-roles` policy designate a `playable_validation_unit` and a `final_validation_unit`. A short editor or development playthrough of one original stage unlocks later units once its evidence is recorded. The final unit depends on all units and runs one build followed by one executable test through `gems attempt run`. The test can cover multiple approved scenarios on that candidate. When a saved diagnosis lacks an authored content inventory, replanning returns to diagnosis to record it.
 
-Before starting the final build and tests, the Orchestrator presents the prepared attempt for separate approval in chat. The approval binds the attempt ID, approved plan content, and declared candidate file hashes. A fresh attempt or a change to those inputs requires a new review. Standard validation reuses a short packaged scenario, uses integrity checks for unchanged media, and captures scoped manual observations where the approved criteria need them.
+Before the final build and test, the Orchestrator presents the commands for separate approval in chat. The approval binds the attempt ID, approved plan content, and candidate file hashes. A new attempt or changed inputs require a new review. Collect any display or audio observations planned for delivery during this validation.
 
-The Verifier reuses the package and existing results where they cover the criteria. The CLI requires a matching report submission before it accepts delivery. These checks govern the GEMS command and record paths. The assistant host controls filesystem and terminal access. For research reporting, see the [Prometheus implementation deviations](docs/prometheus-implementation-deviations.md).
+After three unsuccessful attempts at the same unit, GEMS records a repair block. Review the evidence and use `gems attempt allow-retry` after the developer authorizes another correction. A launch permission error such as `spawn EPERM` means the check never started. Keep the current approval and successful build. After resolving the execution environment, use `gems attempt run … --retry-launch` once on the same check.
+
+The Verifier reviews the recorded results for the candidate and flags gaps as inconclusive. The CLI requires a matching report submission before it accepts delivery. These checks govern the GEMS command and record paths. The assistant host controls filesystem and terminal access. For research reporting, see the [Prometheus implementation deviations](docs/prometheus-implementation-deviations.md).
 
 Map source scripts to destination scripts or classes with equivalent responsibilities. Map engine-owned bindings and settings to the corresponding destination configuration. Derive acceptance criteria from reproducible behaviors in the approved source scope. A confirmed divergence outside the approved tolerance fails the criterion. Missing or unreliable evidence makes it inconclusive. The [Godot 4 → Unreal 5 recipe](src/gems/modules/migration/templates/godot-to-unreal.md) is installed with the migration templates.
+
+Original assets, maps and animations are preserved by default. Record their paths and hashes in diagnosis under `authored_content` and map each ID in the plan under `content_mappings`. Use `copy` for byte identity, `import` for native assets, or `adapt` for a format conversion that preserves authored data. Confirm that the game actually uses the mapped assets, map layout and animation frames. Substitutions and exclusions are listed in the review and require `--accept-content-exceptions` with the reviewed digest after the developer explicitly accepts them.
 
 Use `gems evidence assets asset-map.json` with a mapping saved inside the migration output folder. For example:
 
@@ -99,7 +103,7 @@ Use `gems evidence assets asset-map.json` with a mapping saved inside the migrat
 ]
 ~~~
 
-Copy portable assets directly through the filesystem. `copy` confirms the expected paths and byte identity. Use `import` where the engine requires a native asset. It records both hashes and checks presence at the intended native path. Cover any relevant binding or playback in the shared final scenarios. Save one inventory result for the batch when citing it as evidence.
+Copy portable assets directly through the filesystem. `copy` confirms the expected paths and byte identity. `import` and `adapt` record both hashes and check presence at the destination path. Use the playable and final scenarios to compare the authored data, resource bindings and playback. Save one inventory result for the batch when citing it as evidence.
 
 `gems evidence bundle packaged-smoke --scenario "Play, pause, retry and restart" --revision r1 --candidate CANDIDATE --file results/smoke.json` writes `evidence-runs/packaged-smoke.json`. Reference that manifest from each criterion it supports. GEMS verifies its plan, candidate and file hashes in the final verification. For Standard, keep the summarized results and the raw evidence the approved criteria cite. Store intermediate captures in a scratch directory and retain raw captures as planned in Audit. Bundling preserves the referenced files.
 
@@ -133,9 +137,10 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 | `gems plan review [--format json]` | Show the plan and its review hash without changing migration state. Default output is Markdown. |
 | `gems approve --revision <id> --digest <sha256> --actor <developer>` | Record approval for the reviewed plan content. An edit to the plan requires a new review and approval. |
 | `gems attempt start --unit <id> --actor <name>` | Open an attempt and record the planned files before editing. |
-| `gems attempt review-validation <id>` | Show the final build and test commands and approval hash for the prepared attempt. |
+| `gems attempt review-validation <id>` | Show the final build and test commands and approval hash. |
 | `gems attempt approve-validation <id> --digest <sha256> --actor <name>` | Record the developer's approval of that attempt's final checks. |
-| `gems attempt run <id> --check <id> --actor <name>` | Execute a build or test declared in the approved final validation unit and record its result. |
+| `gems attempt run <id> --check <id> --actor <name>` | Execute an approved build or test and record its result. Use `--retry-launch` after resolving a denied launch. |
+| `gems attempt allow-retry --reason <text> --actor <name>` | Record the developer's decision to continue after a repair block. |
 | `gems attempt finish <id> --actor <name>` | Register the outcome from `attempts/<id>.json` in the output folder. |
 | `gems verification submit --actor gems-equivalence-verifier` | Register the Verifier's report for the exact candidate. |
 | `gems resume` | Find any open attempt and inspect changes to its planned files. |

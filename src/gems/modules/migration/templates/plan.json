@@ -3,18 +3,28 @@
   "validation_profile": "standard",
   "revision": "r1",
   "strategy": "State the engine mapping and destination scope",
+  "playable_validation_unit": "first-playable",
   "final_validation_unit": "delivery",
+  "content_mappings": [{
+    "source_id": "first-map",
+    "unit_id": "first-playable",
+    "mode": "copy",
+    "target": "Content/first.json",
+    "criterion_id": "first-map-layout"
+  }],
   "units": [
     {
-      "id": "example-script",
-      "description": "Name the source script and symbols and map their responsibilities to the destination class",
+      "id": "first-playable",
+      "description": "Port the smallest original playable stage, including the content it uses",
       "depends_on": [],
-      "paths": ["Source/Example.cpp"],
-      "technical_checks": [{ "id": "review-script", "kind": "inspection", "procedure": "Compare the ported conditions, state updates, and outputs with those in the source script" }]
+      "paths": ["Source/Example.cpp", "Content/first.json"],
+      "technical_checks": [
+        { "id": "playable-scenario", "kind": "playable-observation", "procedure": "Play the original stage once through the normal editor or development entry point and record the layout, bindings and representative gameplay outcome" }
+      ]
     },
     {
       "id": "delivery",
-      "depends_on": ["example-script"],
+      "depends_on": ["first-playable"],
       "paths": [],
       "technical_checks": [
         { "id": "build", "kind": "build", "procedure": "Build and package the approved platform configuration and record the candidate identity", "command": ["replace-with-build-executable", "replace-with-build-argument"] },
@@ -23,11 +33,11 @@
     }
   ],
   "criteria": [{
-    "id": "example-behavior",
+    "id": "first-map-layout",
     "phase": "verification",
-    "scenario": "Cite the source script or configuration and describe a reproducible scenario found there",
-    "method": "Use the same initial state and actions in both engines and compare the observable result",
-    "expected": "Describe the specific source result the candidate should produce",
+    "scenario": "Play the original stage defined in levels/first.json with its authored initial layout",
+    "method": "Compare loaded tiles and placements from the same source stage, then exercise the same input in both games",
+    "expected": "Tile types and placed instances match at every authored position, and the same input produces the source outcome",
     "required": true,
     "tolerance": null
   }],

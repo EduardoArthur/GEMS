@@ -20,4 +20,6 @@ actions:
   consult: |
     Review the scoped scripts, owner scenes, connected signals, resources, and project settings. Confirm the load and connection order where behavior spans scenes. Identify assets or settings that must exist before a unit is ready and editor access needed to apply them.
 
+    Check the selected Godot executable and version, the export preset and matching templates for the target platform, and the executable or interpreter for each approved check. Verify that project import is planned before running a playable scene or exporting. Distinguish a launcher permission denial, a Godot import or syntax error, and a test assertion failure using the command and first concrete error.
+
     Return unresolved prerequisites, their owners, and the proposed order using existing plan and handoff records. Leave approval and execution to the GEMS workflow.

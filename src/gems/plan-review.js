@@ -29,7 +29,21 @@ export function renderPlanReview({ plan, digest }) {
   const lines = [`# Migration plan · ${inline(plan.revision)}`, '', `**Review SHA-256** \`${digest}\``, '',
     '## Strategy', '', inline(plan.strategy)];
   if (plan.validation_profile) lines.push('', `**Validation profile** · ${inline(plan.validation_profile)}`);
+  if (plan.playable_validation_unit) lines.push('', `**First playable observation** · ${inline(plan.playable_validation_unit)}`);
   if (plan.final_validation_unit) lines.push('', `**Final build and tests** · ${inline(plan.final_validation_unit)}`);
+
+  if (plan.content_mappings) {
+    const exceptions = plan.content_mappings.filter(mapping => mapping.mode === 'exception');
+    const preserved = plan.content_mappings.length - exceptions.length;
+    lines.push('', '## Original content', '', `**Preserved by copy, import, or adaptation** · ${preserved}`);
+    if (exceptions.length) {
+      lines.push('', '**Substitutions and exclusions requiring separate approval**', '');
+      for (const item of exceptions) {
+        const target = item.target ? ` → ${inline(item.target)}` : ' · excluded';
+        lines.push(`- **${inline(item.source_id)}**${target} · ${inline(item.reason)}`);
+      }
+    }
+  }
 
   lines.push('', '## Implementation units');
   for (const unit of plan.units) {

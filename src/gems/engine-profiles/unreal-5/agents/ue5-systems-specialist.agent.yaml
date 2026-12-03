@@ -25,4 +25,4 @@ actions:
     - Abilities. Where the projects use an ability system, trace action activation, attributes, effects, and cues. Document required plugin or asset changes separately from the ported logic.
     - AI. Trace state, condition, action and timing between the source implementation and the applicable Unreal controller, behavior tree, or blackboard.
 
-    Return the recommended mapping, exact files or properties, and remaining uncertainty. Leave execution to shared final validation.
+    Return the recommended mapping, exact files or properties, and remaining uncertainty for playable or final validation.

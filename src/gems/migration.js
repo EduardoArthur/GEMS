@@ -1,15 +1,47 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { MigrationArtifacts } from './migration-artifacts.js';
-import { MigrationContracts, changedPaths, handoffs, passedAttempts } from './migration-contracts.js';
+import { MigrationContracts, changedPaths, handoffs, passedAttempts, unitScope } from './migration-contracts.js';
 import { MigrationState } from './migration-state.js';
-import { executeTechnicalCheck, separatedExecution, technicalKinds } from './technical-checks.js';
+import { executeTechnicalCheck, launchPermissionFailure, separatedExecution, technicalKinds } from './technical-checks.js';
 
 const coordinator = 'gems-orchestrator';
 const verifier = 'gems-equivalence-verifier';
 const separatesRoles = state => state.approval?.execution_policy === separatedExecution;
+const maxFailedAttempts = 3;
 
 function requireActor(actor, expected) {
   if (actor !== expected) throw new Error(`This action belongs to ${expected}.`);
+}
+
+function currentRuns(attempt) {
+  return new Map(attempt.check_runs?.map(run => [run.check_id, run]));
+}
+
+function launchWasDenied(run) {
+  return run?.failure_kind === launchPermissionFailure ||
+    (run?.outcome === 'failed' && /^spawn\b.*\b(?:EPERM|EACCES)\b/i.test(run.error ?? ''));
+}
+
+function repairStateAfter(state, attempt) {
+  const counts = state.repair_counts ?? {};
+  const id = attempt.unit_id;
+  if (attempt.status === 'passed') {
+    return Object.hasOwn(counts, id) ? { repair_counts: { ...counts, [id]: 0 } } : {};
+  }
+  const previous = state.attempts.filter(item => item.unit_id === id && item.status !== 'started');
+  const recent = previous.slice(previous.findLastIndex(item => item.status === 'passed') + 1);
+  const count = (Object.hasOwn(counts, id) ? counts[id] : recent.length) + 1;
+  const denied = [...currentRuns(attempt).values()].find(launchWasDenied);
+  let reason;
+  if (denied) {
+    reason = `Launch of ${denied.check_id} was denied (${denied.error_code ?? denied.error}). Resolve the execution environment before continuing.`;
+  } else if (count >= maxFailedAttempts) {
+    reason = `Stopped after ${count} unsuccessful attempts for ${id}. Review the cause before another correction.`;
+  }
+  return {
+    repair_counts: { ...counts, [id]: count },
+    ...(reason && { repair_block: { unit_id: id, attempt_id: attempt.id, reason } })
+  };
 }
 
 export class Migration {
@@ -18,19 +50,22 @@ export class Migration {
     return new Migration(artifacts);
   }
 
-  constructor(artifacts) {
+  constructor(artifacts, executeCheck = executeTechnicalCheck) {
     this.artifacts = artifacts;
     this.state = new MigrationState(artifacts.projectRoot);
     this.contracts = new MigrationContracts(artifacts);
+    this.executeCheck = executeCheck;
   }
 
   async status(summary = false) {
     const { state, sequence } = await this.state.current();
     const contract = await this.contracts.check(state);
     if (!summary) return { ...state, sequence, contract };
-    const { phase, approval, candidate, attempts, replan_request } = state;
+    const { phase, approval, candidate, attempts, replan_request, repair_block } = state;
+    const open = attempts.find(attempt => attempt.status === 'started');
+    const launch_block = open && [...currentRuns(open).values()].find(launchWasDenied);
     return {
-      phase, sequence, plan_revision: approval?.revision ?? null, candidate, replan_request,
+      phase, sequence, plan_revision: approval?.revision ?? null, candidate, replan_request, repair_block, launch_block,
       attempts: attempts.map(({ id, unit_id, status }) => ({ id, unit_id, status })),
       contract: { passed: contract.passed, next: contract.next, blockers: contract.blockers }
     };
@@ -86,7 +121,7 @@ export class Migration {
     return { plan: data, digest };
   }
 
-  async approve(revision, actor, reviewedDigest) {
+  async approve(revision, actor, reviewedDigest, acceptContentExceptions = false) {
     const current = await this.state.current();
     if (current.state.phase !== 'planning') throw new Error('Plan approval is only available in the planning phase.');
     const plan = await this.contracts.plan(current.state, false);
@@ -96,7 +131,12 @@ export class Migration {
       throw new Error('The plan changed after it was displayed. Run gems plan review and obtain a fresh approval.');
     }
     if (revision === current.state.replace_plan_revision) throw new Error('Use a new revision to address the specialist’s replan request.');
+    const exceptions = plan.data.content_mappings?.some(item => item.mode === 'exception');
+    if (exceptions && (!acceptContentExceptions || reviewedDigest !== plan.digest)) {
+      throw new Error('Review the authored content exceptions and explicitly approve them with --accept-content-exceptions and the review digest.');
+    }
     const approval = { revision, digest: plan.digest, actor };
+    if (exceptions) approval.content_exceptions_accepted = true;
     if (policy === separatedExecution) approval.execution_policy = policy;
     await this.state.commit(current, { ...current.state, approval, replace_plan_revision: undefined }, { type: 'plan-approved', actor, approval });
     return approval;
@@ -107,18 +147,25 @@ export class Migration {
     const { state } = current;
     if (state.phase === 'diagnosis') throw new Error('Diagnosis is already the current phase.');
     if (separatesRoles(state)) requireActor(actor, coordinator);
+    if (state.repair_block) throw new Error(state.repair_block.reason);
     if (state.attempts.some(attempt => attempt.status === 'started')) {
       throw new Error('Resolve the open attempt before replanning. Run gems resume.');
     }
     let diagnosis;
     try {
       diagnosis = await this.contracts.diagnosis(state);
+      if (this.artifacts.config.execution_policy === separatedExecution) {
+        const { data } = await this.artifacts.read('diagnosis');
+        if (!data.authored_content) diagnosis = undefined;
+      }
     } catch {
       // Changed or missing inputs require a new diagnosis before a new plan can be approved.
     }
     const next = diagnosis ? 'planning' : 'diagnosis';
     const replace_plan_revision = state.replan_request ? state.approval.revision : state.replace_plan_revision;
-    await this.state.commit(current, { phase: next, attempts: [], approval: null, diagnosis, replace_plan_revision }, {
+    await this.state.commit(current, {
+      phase: next, attempts: [], approval: null, diagnosis, replace_plan_revision, repair_counts: state.repair_counts
+    }, {
       type: 'replanned', actor, reason, next, request: state.replan_request
     });
     return { phase: next };
@@ -133,6 +180,7 @@ export class Migration {
         .filter(entry => entry.action === 'implement').map(entry => `gems-${entry.id}`);
       if (!['gems-engine-specialist', ...leads].includes(actor)) throw new Error('Only the destination Engine Specialist can start an implementation attempt.');
     }
+    if (state.repair_block) throw new Error(state.repair_block.reason);
     if (state.replan_request) throw new Error('The Engine Specialist requested replanning. The Orchestrator must record it before more implementation.');
     if (state.attempts.some(attempt => attempt.status === 'started')) throw new Error('An attempt is open. Run gems resume.');
     const plan = await this.contracts.plan(state);
@@ -159,7 +207,7 @@ export class Migration {
     return attempt;
   }
 
-  async finalValidation(state, id, actor) {
+  async validationAttempt(state, id, actor) {
     if (state.phase !== 'implementation' || !separatesRoles(state)) {
       throw new Error('Managed build and test execution requires an implementation phase with an approved separated-roles plan.');
     }
@@ -174,7 +222,8 @@ export class Migration {
   }
 
   async validationSnapshot(attempt, plan) {
-    const paths = [...new Set(plan.data.units.flatMap(item => item.paths))].sort();
+    const scope = unitScope(plan.data.units, attempt.unit_id);
+    const paths = [...new Set(plan.data.units.filter(item => scope.has(item.id)).flatMap(item => item.paths))].sort();
     const inputs = await this.artifacts.fingerprints(paths);
     const digest = createHash('sha256').update(JSON.stringify([attempt.id, plan.digest, inputs])).digest('hex');
     return { inputs, digest };
@@ -182,10 +231,11 @@ export class Migration {
 
   async reviewValidation(id) {
     const { state } = await this.state.current();
-    const { attempt, plan, unit } = await this.finalValidation(state, id);
+    const { attempt, plan, unit } = await this.validationAttempt(state, id);
+    await this.artifacts.verifyContent(plan.data, unitScope(plan.data.units, unit.id));
     const { digest } = await this.validationSnapshot(attempt, plan);
     return {
-      attempt_id: id, implementer: attempt.actor, plan_revision: plan.data.revision, digest,
+      attempt_id: id, unit_id: unit.id, implementer: attempt.actor, plan_revision: plan.data.revision, digest,
       approved: attempt.validation_approval?.digest === digest,
       checks: unit.technical_checks.filter(check => technicalKinds.includes(check.kind))
     };
@@ -193,7 +243,7 @@ export class Migration {
 
   async approveValidation(id, actor, reviewedDigest) {
     const current = await this.state.current();
-    const { attempt, plan } = await this.finalValidation(current.state, id);
+    const { attempt, plan } = await this.validationAttempt(current.state, id);
     const { digest } = await this.validationSnapshot(attempt, plan);
     if (digest !== reviewedDigest) throw new Error('The validation inputs changed after review. Show the current attempt and request a fresh approval.');
     if (attempt.validation_approval?.digest === digest) return attempt.validation_approval;
@@ -206,33 +256,46 @@ export class Migration {
     return approval;
   }
 
-  async runCheck(id, checkId, actor) {
+  async runCheck(id, checkId, actor, retryLaunch = false) {
     const current = await this.state.current();
     const { state } = current;
-    const { attempt, plan, unit } = await this.finalValidation(state, id, actor);
+    const { attempt, plan, unit } = await this.validationAttempt(state, id, actor);
     const check = unit.technical_checks.find(item => item.id === checkId);
-    if (!technicalKinds.includes(check?.kind)) throw new Error(`Unknown final build or test check: ${checkId}.`);
+    if (!technicalKinds.includes(check?.kind)) throw new Error(`Unknown build or test check: ${checkId}.`);
     const runs = attempt.check_runs ?? [];
-    if (runs.some(run => run.outcome !== 'passed' || run.check_id === checkId)) {
+    const latest = currentRuns(attempt);
+    const prior = latest.get(checkId);
+    if (retryLaunch && (!launchWasDenied(prior) || runs.filter(run => run.check_id === checkId).length !== 1)) {
+      throw new Error('Only one launch retry is available for a check denied before starting.');
+    }
+    if (!retryLaunch && launchWasDenied(prior)) {
+      const usedRetry = runs.filter(run => run.check_id === checkId).length > 1;
+      throw new Error(usedRetry
+        ? 'The process still could not start after the launch retry. Stop and report the environment blocker.'
+        : 'The process did not start. Resolve the execution permission and retry the same check with --retry-launch.');
+    }
+    if ([...latest.values()].some(run => run !== (retryLaunch ? prior : undefined) &&
+        (run.outcome !== 'passed' || run.check_id === checkId))) {
       throw new Error('A check is running, failed, or already recorded. Review the attempt before retrying.');
     }
     if (check.kind === 'test' && unit.technical_checks.some(item => item.kind === 'build' &&
-        !runs.some(run => run.check_id === item.id && run.outcome === 'passed'))) {
+        latest.get(item.id)?.outcome !== 'passed')) {
       throw new Error('Finish the approved build checks before running a test.');
     }
     const { inputs, digest } = await this.validationSnapshot(attempt, plan);
     if (attempt.validation_inputs && changedPaths(attempt.validation_inputs, inputs).length) {
-      throw new Error('Candidate files changed during final validation. Close this attempt and validate the changed candidate.');
+      throw new Error('Candidate files changed during validation. Close this attempt and validate the changed candidate.');
     }
-    if ((!runs.length || attempt.validation_approval) && attempt.validation_approval?.digest !== digest) {
-      throw new Error('Final build and tests require explicit approval of this attempt and candidate. Run gems attempt review-validation.');
+    if (attempt.validation_approval?.digest !== digest) {
+      throw new Error('Build and tests require explicit approval of this attempt and candidate. Run gems attempt review-validation.');
     }
+    if (!runs.length) await this.artifacts.verifyContent(plan.data, unitScope(plan.data.units, unit.id));
     const run = { id: randomUUID(), check_id: checkId, actor, outcome: 'running' };
     const started = { ...attempt, check_runs: [...runs, run], validation_inputs: inputs };
     await this.state.commit(current, { ...state, attempts: state.attempts.map(item => item.id === id ? started : item) }, {
       type: 'technical-check-started', actor, attempt_id: id, check: run
     });
-    const result = await executeTechnicalCheck(this.artifacts, run, check.command)
+    const result = await this.executeCheck(this.artifacts, run, check.command)
       .catch(error => ({ ...run, outcome: 'failed', exit_code: null, error: error.message }));
     // A blocked advance can append an event while the process is running.
     for (let retries = 0; ; retries++) {
@@ -266,6 +329,7 @@ export class Migration {
     }
     const unit = plan.data.units.find(item => item.id === attempt.unit_id);
     const final = unit.id === plan.data.final_validation_unit;
+    const playable = unit.id === plan.data.playable_validation_unit;
     const plannedChecks = new Set(unit.technical_checks.map(check => check.id));
     const results = new Map(data.technical_checks.map(check => [check.id, check]));
     if (results.size !== data.technical_checks.length || [...results.keys()].some(id => !plannedChecks.has(id))) {
@@ -278,19 +342,21 @@ export class Migration {
       if (final && strict) {
         const missing = unit.technical_checks.filter(check => technicalKinds.includes(check.kind) &&
           !attempt.check_runs?.some(run => run.check_id === check.id && run.outcome === 'passed' && run.evidence));
-        if (missing.length) throw new Error(`Run these final checks through GEMS before passing the attempt: ${missing.map(check => check.id).join(', ')}.`);
+        if (missing.length) throw new Error(`Run these validation checks through GEMS before passing the attempt: ${missing.map(check => check.id).join(', ')}.`);
         const inputs = await this.artifacts.fingerprints(Object.keys(attempt.validation_inputs));
         if (changedPaths(attempt.validation_inputs, inputs).length) {
-          throw new Error('Candidate files changed after final validation. Close this attempt and validate the changed candidate.');
+          throw new Error('Candidate files changed after validation. Close this attempt and validate the changed candidate.');
         }
-      } else if (final) {
+      } else if (final || playable) {
         const missing = unit.technical_checks.filter(check =>
-          ['build', 'test'].includes(check.kind) && !results.get(check.id).evidence?.length);
-        if (missing.length) throw new Error(`Final validation checks need evidence: ${missing.map(check => check.id).join(', ')}.`);
+          (technicalKinds.includes(check.kind) || check.kind === 'playable-observation') && !results.get(check.id).evidence?.length);
+        if (missing.length) throw new Error(`Validation checks need evidence: ${missing.map(check => check.id).join(', ')}.`);
       }
+      await this.artifacts.verifyContent(plan.data, final || playable ? unitScope(plan.data.units, unit.id) : new Set([unit.id]));
     }
-    if (strict && final && data.outcome === 'failed' && !data.failure) {
-      throw new Error('Record whether the final failure needs an autofix or replanning, and why.');
+    const permissionDenied = [...currentRuns(attempt).values()].some(launchWasDenied);
+    if (strict && (final || playable) && data.outcome === 'failed' && !data.failure && !permissionDenied) {
+      throw new Error('Record whether the validation failure needs an autofix or replanning, and why.');
     }
     const runEvidence = (attempt.check_runs ?? []).flatMap(run => run.evidence ? [run.evidence] : []);
     const evidence = await this.artifacts.evidence([...new Set([
@@ -307,11 +373,15 @@ export class Migration {
       result: { path: report.name, digest: report.digest }, evidence,
       ...(strict && data.outcome === 'failed' && data.failure ? { failure: data.failure } : {})
     };
-    const request = finished.failure?.action === 'replan' ? { attempt_id: id, actor, reason: finished.failure.reason } : undefined;
-    await this.state.commit(current, { ...state, replan_request: request, attempts: state.attempts.map(item => item.id === id ? finished : item) }, {
-      type: 'attempt-finished', actor, attempt: finished, replan_request: request
+    const repair = repairStateAfter(state, finished);
+    const request = !permissionDenied && finished.failure?.action === 'replan'
+      ? { attempt_id: id, actor, reason: finished.failure.reason } : undefined;
+    await this.state.commit(current, {
+      ...state, ...repair, replan_request: request, attempts: state.attempts.map(item => item.id === id ? finished : item)
+    }, {
+      type: 'attempt-finished', actor, attempt: finished, replan_request: request, repair_block: repair.repair_block
     });
-    return finished;
+    return repair.repair_block ? { ...finished, repair_block: repair.repair_block } : finished;
   }
 
   async submitVerification(actor) {
@@ -344,6 +414,7 @@ export class Migration {
       phase: state.phase,
       approval: state.approval,
       attempt: attempt ?? null,
+      repair_block: state.repair_block,
       changed_paths: changed,
       file_review_error: fileReviewError,
       contract: await this.contracts.check(state)
@@ -364,9 +435,27 @@ export class Migration {
       throw new Error(`Review partial files before abandoning: ${changed.join(', ')}. Confirm with --reconciled.`);
     }
     const abandoned = { ...attempt, status: 'abandoned', files, reason };
-    await this.state.commit(current, { ...state, attempts: state.attempts.map(item => item.id === id ? abandoned : item) }, {
-      type: 'attempt-abandoned', actor, attempt: abandoned, changed_paths: changed
+    const repair = repairStateAfter(state, abandoned);
+    await this.state.commit(current, {
+      ...state, ...repair, attempts: state.attempts.map(item => item.id === id ? abandoned : item)
+    }, {
+      type: 'attempt-abandoned', actor, attempt: abandoned, changed_paths: changed, repair_block: repair.repair_block
     });
-    return abandoned;
+    return repair.repair_block ? { ...abandoned, repair_block: repair.repair_block } : abandoned;
+  }
+
+  async allowRetry(reason, actor) {
+    const current = await this.state.current();
+    const { state } = current;
+    if (separatesRoles(state)) requireActor(actor, coordinator);
+    if (!state.repair_block) throw new Error('No repair block is active. Run gems resume.');
+    if (!reason.trim()) throw new Error('Record the reason for resuming after the repair block.');
+    const { unit_id } = state.repair_block;
+    await this.state.commit(current, {
+      ...state, repair_block: undefined, repair_counts: { ...state.repair_counts, [unit_id]: 0 }
+    }, {
+      type: 'repair-retry-authorized', actor, reason, unit_id
+    });
+    return { unit_id, reason };
   }
 }

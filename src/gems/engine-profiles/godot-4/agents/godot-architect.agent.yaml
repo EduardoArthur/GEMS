@@ -20,4 +20,6 @@ actions:
   consult: |
     Inspect the scope's source owners and the relevant Godot scene tree. Identify instance creation and disposal, state that survives scene transitions, and each signal's producer and consumers. Compare scene-local ownership, reusable PackedScenes, and existing autoloads according to the source lifetime. Use a cross-scene signal or service only where it solves an actual lifetime requirement.
 
+    Trace the source initialization order, state retained across transitions, and callbacks that fire at animation boundaries. Map these to the Godot scene tree, node lifecycle, and signals. Keep the design small enough to validate one original stage through its normal entry point before expanding.
+
     Return the destination owners, scene and script paths, connection points, and any missing observation. Leave edits and approvals to the owning role.

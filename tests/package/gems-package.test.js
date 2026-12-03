@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { access, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -114,7 +115,14 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     await output('migration-setup.json', await fromTemplate('setup', {
       source_path: source, source_version: '4.5.1', target_version: '5.8.4'
     }));
-    await output('migration-diagnosis.json', await fromTemplate('diagnosis', { source_revision: 'fixture-1' }));
+    const sourceMap = 'levels/first.json';
+    const map = '{"tiles":[1,2,3]}';
+    await mkdir(join(source, 'levels'));
+    await writeFile(join(source, sourceMap), map);
+    await output('migration-diagnosis.json', await fromTemplate('diagnosis', {
+      source_revision: 'fixture-1',
+      authored_content: [{ id: 'first-map', kind: 'map', path: sourceMap, sha256: createHash('sha256').update(map).digest('hex') }]
+    }));
     const readyHandoff = json(['handoff', '--format', 'json']);
     assert.equal(readyHandoff.passed, true);
     assert.equal(readyHandoff.recipient, 'Migration Planner');
@@ -125,6 +133,7 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.equal(diagnosisAdvance.usage.migration_total.observed_tokens.total_tokens, 30);
     await access(join(destination, '_gems-output', diagnosisAdvance.usage.path));
     const plan = await fromTemplate('plan', {});
+    const playableUnit = plan.units.find(unit => unit.id === plan.playable_validation_unit);
     const finalUnit = plan.units.find(unit => unit.id === plan.final_validation_unit);
     for (const check of finalUnit.technical_checks) {
       check.command = [process.execPath, '-e', 'console.log("Simulated packaged command")'];
@@ -133,6 +142,7 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.equal(advance('planning', 1).passed, false);
     const review = gems(['plan', 'review']);
     assert.match(review, /Migration plan.*r1/);
+    assert.match(review, /First playable observation.*first.playable/);
     assert.match(review, /Final build and tests.*delivery/);
     assert.match(review, /## Implementation units/);
     assert.match(review, /## Equivalence criteria/);
@@ -141,16 +151,22 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     json(['approve', '--revision', plan.revision, '--digest', digest, '--actor', 'developer']);
     assert.equal(advance('planning').next, 'implementation');
 
-    const unit = plan.units[0];
+    const unit = playableUnit;
     const implementer = 'gems-ue5-programmer-lead';
     const attempt = json(['attempt', 'start', '--unit', unit.id, '--actor', implementer]);
     const destinationFile = join(destination, unit.paths[0]);
     await mkdir(dirname(destinationFile), { recursive: true });
     await writeFile(destinationFile, 'Candidate fixture\n');
+    const destinationMap = join(destination, plan.content_mappings[0].target);
+    await mkdir(dirname(destinationMap), { recursive: true });
+    await writeFile(destinationMap, map);
     assert.deepEqual(json(['resume']).changed_paths, unit.paths);
+    const observation = 'observations/first-playable.json';
+    await output(observation, { scene: 'original stage', action: 'move', result: 'movement observed in the editor' });
     await output(`attempts/${attempt.id}.json`, await fromTemplate('implementation', {
       attempt_id: attempt.id, unit_id: unit.id, plan_revision: plan.revision, candidate_revision: 'candidate-1',
-      outcome: 'passed', technical_checks: unit.technical_checks.map(check => ({ ...check, outcome: 'passed' }))
+      outcome: 'passed',
+      technical_checks: unit.technical_checks.map(check => ({ ...check, outcome: 'passed', evidence: [observation] }))
     }));
     json(['attempt', 'finish', attempt.id, '--actor', implementer]);
     const final = json(['attempt', 'start', '--unit', finalUnit.id, '--actor', implementer]);

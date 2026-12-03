@@ -88,8 +88,8 @@ export class MigrationArtifacts {
   async assetInventory(mapping) {
     if (!Array.isArray(mapping) || !mapping.length || mapping.some(entry =>
       typeof entry?.source !== 'string' || !entry.source || typeof entry.target !== 'string' || !entry.target ||
-      !['copy', 'import'].includes(entry.mode))) {
-      throw new Error('Use a nonempty asset mapping with source, target, and mode (copy or import).');
+      !['copy', 'import', 'adapt'].includes(entry.mode))) {
+      throw new Error('Use a nonempty asset mapping with source, target, and mode (copy, import, or adapt).');
     }
     const setup = await this.read('setup');
     const sourceRoot = await this.verifySource(setup.data);
@@ -102,10 +102,32 @@ export class MigrationArtifacts {
       if (!inside(sourceRoot, actual) || !(await stat(actual)).isFile()) throw new Error(`Expected a file inside the source project: ${source}.`);
       const sourceDigest = await fileDigest(actual);
       const targetDigest = targets[target];
-      const result = !targetDigest ? 'missing' : mode === 'import' ? 'present' : sourceDigest === targetDigest ? 'identical' : 'different';
+      let result = 'missing';
+      if (targetDigest) {
+        result = mode !== 'copy' ? 'present' : sourceDigest === targetDigest ? 'identical' : 'different';
+      }
       assets.push({ source, target, mode, source_digest: sourceDigest, target_digest: targetDigest, result });
     }
     return { passed: assets.every(asset => ['present', 'identical'].includes(asset.result)), assets };
+  }
+
+  async verifyContent(plan, units) {
+    const mappings = plan.content_mappings?.filter(mapping => mapping.target && units.has(mapping.unit_id));
+    if (!mappings?.length) return;
+    const { data } = await this.read('diagnosis');
+    const originals = new Map(data.authored_content.map(item => [item.id, item]));
+    const entries = mappings.map(({ source_id, target, mode }) => ({
+      source: originals.get(source_id).path, target, mode: mode === 'exception' ? 'adapt' : mode
+    }));
+    const { assets } = await this.assetInventory(entries);
+    const errors = [];
+    for (const [index, asset] of assets.entries()) {
+      const original = originals.get(mappings[index].source_id);
+      if (asset.source_digest !== original.sha256) errors.push(`Source content changed since diagnosis: ${original.path}.`);
+      if (asset.result === 'missing') errors.push(`Missing destination for authored content ${original.id}: ${asset.target}.`);
+      if (asset.result === 'different') errors.push(`Destination must preserve the original bytes of ${original.id}: ${asset.target}.`);
+    }
+    if (errors.length) throw new Error(errors.join('\n'));
   }
 
   destinationPath(name) {
