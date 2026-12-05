@@ -1,0 +1,610 @@
+# GEMS — conformidade com a modelagem, fluxo do código, causas-raiz e roadmap
+
+> **Base analisada:** commit `0809196` (branch `token-usage`), 04/12/2026. **Linha de base do gdks:** commit `aacb139` (último antes do fork `ba7111f`).
+> **Natureza:** análise estática do código, mineração do histórico git e métricas de composição dos prompts. Os logs das execuções (v1, v2 e a migração para Godot) não estavam disponíveis. Por isso cada afirmação traz um nível de evidência.
+
+**Níveis de evidência**
+
+- **[C]** confirmado no código, com referência a arquivo e linha;
+- **[M]** medido no repositório (scripts no Apêndice A);
+- **[H]** hipótese plausível, a confirmar com os logs das execuções.
+
+## Sumário executivo
+
+1. **Conformidade com o modelo.** A espinha dorsal confere: 4 fases, 5 papéis mais o desenvolvedor, artefatos de dados e transições controladas por contrato. Os desvios estão no projeto detalhado: as capacidades viraram 1 ou 2 ações em prosa por agente, não existe camada de protocolos e percepts, e não há invalidação seletiva. A conferência elemento a elemento ficou pendente porque a imagem (2000×1128 px) não permite ler os rótulos (§2).
+2. **O GEMS nunca usou os agentes de engine do gdks.** De `ba7111f` até `c958b68`, o instalador copiava apenas os módulos `core` e `migration`, com 5 agentes genéricos [C]. Em `c958b68`, os 13 especialistas de engine foram recriados com ~180 palavras cada, contra ~540 no gdks [M]. As execuções v1 e v2, descritas no documento de desvios criado nesse mesmo commit, rodaram portanto sem nenhum especialista de engine [C/H].
+3. **O loop de replanejamento é estrutural.** Os comandos de build e teste fazem parte do plano aprovado e assinado por SHA-256. Corrigir um problema de ambiente (caminho do executável, templates de exportação, interpretador de `.bat`) muda o hash do plano, e a única saída é `gems replan`, que **descarta todas as tentativas aprovadas** e obriga a reimplementar todas as unidades [C].
+4. **A proibição de builds removeu o sinal de feedback, não o custo.** O custo da v1 vinha da frequência das execuções e da leitura de logs extensos. A correção eliminou toda validação até a unidade final, uma integração "big bang". Os erros de ambiente passaram a surgir só no fim, onde o protocolo os trata como falha de plano [C/H].
+5. **A política de assets verifica presença, não uso.** O CLI confere o hash ou a presença dos arquivos mapeados, mas não verifica se as cenas os referenciam nem detecta assets novos ou desenho procedural [C]. Não existe ferramenta determinística de transferência, e o agente precisa "portar" binários sem poder abrir a engine [C].
+6. **Os prompts cresceram em governança, não em conhecimento técnico.** Palavras de prompt: 1.713 → 11.024. Termos de restrição: 22 → 129. Pontos de erro (`throw`) no núcleo do workflow: 55 → 126 [M]. Nos 9 arquivos centrais (Orquestrador, 4 papéis e 4 workflows), 59 % das frases tratam de processo e CLI, e 5 % tratam de técnica de migração [M].
+7. **O suporte a GameMaker está no nível "declarado".** Há perfil e 4 agentes curtos, mas não há receita de rota, conhecimento do formato `.yyp`/`.yy`, adaptador de build (Igor) nem execução de referência [C].
+8. **Meta-causa: correção por restrição.** Cada falha observada gerou uma regra em prosa e um bloqueio no CLI, sem acrescentar a capacidade (ferramenta ou conhecimento) que tornaria fácil a ação correta. Um agente bloqueado gasta tokens em tentativa e erro contra mensagens de erro.
+
+**Proposta:** manter o modelo Prometheus como contrato de papéis e mover para **adaptadores de engine executáveis** tudo o que é determinístico: sondagem de ambiente, inventário da origem, transferência de assets, checagens rápidas e classificação de falhas. Os agentes passam a ser **procedimentos operacionais (SOPs) com capacidades rastreáveis ao diagrama**, e o conhecimento de engine é carregado sob demanda (§6). O roadmap começa por uma linha de base experimental e pela quebra do laço de replanejamento (§7).
+
+## 1. Fontes e método
+
+| Fonte | Uso |
+| --- | --- |
+| Código em `0809196` | Fluxo, contratos e bloqueios (análise estática). |
+| Histórico git, 25 commits | Evolução gdks `aacb139` → fork `ba7111f` → `f9334ed`. |
+| [Desvios da modelagem](prometheus-implementation-deviations.md) | Desvios já reconhecidos pelo autor. |
+| Imagem do quadro Whimsical | Somente leitura estrutural (§2.1). |
+| Logs das execuções v1, v2 e Godot | **Indisponíveis.** Necessários para confirmar as hipóteses [H]. |
+
+As métricas de composição usam um classificador por palavras-chave. Cada frase dos prompts é marcada como *governança* (CLI, aprovação, hash, tentativa, handoff etc.) ou *domínio* (cena, script, sprite, input, física etc.). É um indicador exploratório e reproduzível. Na dissertação, recomenda-se codificação qualitativa por dois codificadores, com κ de Cohen (§8).
+
+As falhas foram mapeadas na taxonomia MAST de falhas em sistemas multiagente (Cemri et al., 2025), que tem três categorias: FC1, especificação e projeto do sistema; FC2, desalinhamento entre agentes; FC3, verificação e término.
+
+## 2. Conformidade com a modelagem Prometheus
+
+### 2.1 O que a imagem permite ler
+
+A imagem tem 2000×1128 px para um quadro muito grande, e os textos ficam com 2 a 4 px de altura. Dá para identificar a estrutura e a notação Prometheus da legenda (percept, action, agent, protocol, data, message, message with reply), mas não os rótulos.
+
+- **Topo:** sequência vertical de 4 fases, com uma figura de referência ao lado.
+- **Faixa central:** à esquerda, diagrama de interação com 6 linhas de vida (1 ator e 5 agentes). No centro, a visão geral do sistema com anotações. À direita, um agrupamento de dados (cilindros amarelos) e uma visão geral de agente com percepts (nuvens) e decisões (losangos).
+- **Faixa inferior:** cerca de 10 cenários numerados em forma de diagrama de atividade, descritores textuais dos agentes, 5 descritores com borda laranja e dois contêineres de capacidades, um com 5 e outro com 3 subcomponentes.
+
+### 2.2 Matriz de rastreabilidade estrutural
+
+| Artefato Prometheus | Implementação no GEMS | Situação |
+| --- | --- | --- |
+| Fases e objetivos | `diagnosis → planning → implementation → verification → complete` em [`handoffs`](../src/gems/migration-contracts.js#L3) | Conforme |
+| Tipos de agente (5 mais o ator) | Orquestrador, Analista, Planejador, Especialista e Verificador. Os 17 especialistas de engine são subpapéis do Especialista de Destino | Conforme, com extensão |
+| Dados | `migration-*.json`, `attempts/<id>.json` e o histórico em `_gems/_state/history/` | Conforme |
+| Diagrama de interação e protocolos | Não há camada de mensagens. A comunicação usa a delegação da IDE e arquivos. O CLI só registra eventos | Desvio já documentado |
+| Percepts e ações | Comandos do CLI e suas saídas. Não há tipos de evento, por exemplo "falha de ambiente" | Parcial |
+| Cenários (~10) | 4 workflows com 3 ou 4 passos. Nenhum código lê `steps`: o processo real está em prosa [C] | Parcial |
+| Capacidades (projeto detalhado) | 1 ou 2 ações em prosa por agente. O Verificador, o Analista e o Planejador têm 1 ação cada | Desvio: o diagrama mostra contêineres com 5 e 3 capacidades |
+| Autocorreção e replanejamento | `failure.action` e `repair_block` | Parcial: erros de ambiente seguem a rota de falha de plano (§5.2) |
+| Checkpoint e invalidação seletiva | `gems replan` descarta todas as tentativas [C] | Desvio reconhecido |
+| Integridade da origem | Checagem de caminhos, sem snapshot | Parcial, reconhecido |
+
+### 2.3 O que falta para concluir a conferência
+
+Preciso de uma destas fontes: o quadro exportado em PDF ou SVG, PNGs por região a 3× ou 4×, ou o arquivo `modelagem-prometheus-migracao.md` citado na tabela de desvios. Com ela, a matriz ganha uma linha por elemento rotulado (cada cenário, protocolo, percept e capacidade), com o arquivo e a ação correspondentes. Essa matriz é o instrumento de conformidade adequado para a dissertação, e o roadmap a usa como critério de aceite (R0.1).
+
+## 3. Fluxo do código
+
+### 3.1 Componentes
+
+```mermaid
+flowchart LR
+  Dev([Desenvolvedor]) <--> IDE["IDE ou assistente<br/>Codex, Claude Code, Cursor..."]
+  IDE --> Orq["Orquestrador<br/>gems-orchestrator.md"]
+  Orq -->|delegação| Papeis["Analista · Planejador<br/>Especialistas · Verificador"]
+  Orq -. lê .-> Prosa["Prosa<br/>workflows/*/instructions.md<br/>templates · perfis de engine"]
+  Papeis -. lê .-> Prosa
+  Papeis -->|escrevem JSON| Out["_gems-output/<br/>setup · diagnosis · plan<br/>attempts · verification"]
+  Orq -->|comandos| CLI["gems CLI<br/>migration.js<br/>migration-contracts.js"]
+  Papeis -->|attempt start, run, finish<br/>verification submit| CLI
+  CLI -->|schema e hashes| Out
+  CLI -->|eventos imutáveis| Hist["_gems/_state/history/"]
+  CLI -->|spawn só na unidade final| Engine["Executáveis da engine"]
+```
+
+Três mecanismos de controle coexistem:
+
+1. **Controle rígido (CLI).** São 126 pontos de erro (`throw`) nos módulos do workflow (`migration*.js`, estado e evidências), de 149 em `src/gems/` [M]. Elas validam o schema dos artefatos, os hashes, a ordem das fases, as dependências entre unidades, a identidade do ator e o calendário de checagens.
+2. **Controle brando (prosa).** Agentes compilados de YAML para Markdown pelo [`AgentCompiler`](../tools/installer/lib/agent-compiler.js#L48), `instructions.md` de cada workflow, templates e o bloco gerenciado em `AGENTS.md` ou `CLAUDE.md`.
+3. **Delegação.** A IDE decide como instanciar cada papel. O CLI só confere o nome declarado em `--actor`.
+
+Os arquivos `workflow.yaml` são documentação: nenhum código lê `steps` [C]. O processo executado é o que está na prosa e nos bloqueios do CLI.
+
+### 3.2 Instalação (`gems install`)
+
+1. [`gems-install.js`](../src/cli/commands/gems-install.js#L17) detecta a engine de destino por marcador (`.uproject`, `project.godot`, `ProjectSettings/ProjectVersion.txt` ou `.yyp`) e pergunta a IDE e o perfil de validação.
+2. [`GemsInstaller.install()`](../src/gems/installer.js#L60) copia os módulos `core` e `migration`, grava todos os perfis em `_gems/migration/engine-profiles/` e copia apenas os especialistas da engine de destino.
+3. O instalador compila os agentes, grava `project-config.yaml` com `execution_policy: separated-roles` ([installer.js:119](../src/gems/installer.js#L119)), gera o `.gitignore` e cria o evento 1 do histórico na fase `diagnosis`.
+4. [`installIdeConfig`](../tools/installer/lib/ide-config.js#L22) grava as instruções da IDE e um registro por agente com o escopo do papel. O Orquestrador recebe a regra de nunca editar, compilar ou testar ([ide-config.js:68](../tools/installer/lib/ide-config.js#L68)).
+
+### 3.3 Máquina de estados
+
+```mermaid
+stateDiagram-v2
+  [*] --> diagnosis: gems install
+  diagnosis --> planning: advance com contrato do diagnóstico
+  planning --> implementation: approve com hash revisado e advance
+  implementation --> verification: advance com todas as unidades aprovadas
+  verification --> complete: verification submit e advance
+  planning --> diagnosis: replan com entradas alteradas
+  implementation --> planning: replan descarta tentativas
+  implementation --> diagnosis: replan com diagnóstico inválido
+  verification --> planning: replan
+  complete --> [*]
+```
+
+| Transição | O que o contrato exige ([migration-contracts.js](../src/gems/migration-contracts.js)) |
+| --- | --- |
+| diagnosis → planning | Setup válido, origem legível e separada do destino, sem `blockers`, ao menos 1 cenário de referência e `authored_content` declarado. |
+| planning → implementation | Diagnóstico inalterado, unidades sem ciclos, unidade jogável e unidade final declaradas, build e teste **apenas** na unidade final, cada conteúdo autoral mapeado para um critério obrigatório e aprovação do hash exato. |
+| implementation → verification | Tentativa aprovada e atual para cada unidade, arquivos do candidato inalterados e evidências íntegras. |
+| verification → complete | Relatório do Verificador submetido para o candidato exato, resultado para todo critério, obrigatórios aprovados e evidência para cada aprovado. |
+
+O estado é *event-sourced*: cada mudança grava `_gems/_state/history/NNNNNNNNNNNN.json` com o snapshot completo, e a concorrência é controlada por `link()` com `EEXIST` ([migration-state.js:52](../src/gems/migration-state.js#L52)).
+
+### 3.4 Implementação e validação final
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Dev as Desenvolvedor
+  participant O as Orquestrador
+  participant E as Especialista (lead da engine)
+  participant C as gems CLI
+  participant G as Engine
+  O->>E: unidade aprovada, revisão e caminhos
+  E->>C: attempt start --unit U
+  C-->>E: attempt_id e fingerprints dos arquivos
+  E->>E: edita arquivos, sem build nem teste
+  E->>C: attempt finish com attempts/id.json
+  Note over C: a unidade jogável exige um arquivo de evidência<br/>da observação, mas proíbe comando executável
+  O->>E: unidade final (delivery)
+  E->>C: attempt start --unit delivery
+  O->>C: attempt review-validation
+  O->>Dev: comandos de build e teste com hash
+  Dev-->>O: "Aprovo build e testes"
+  O->>C: attempt approve-validation --digest
+  E->>C: attempt run --check build
+  C->>G: spawn do comando gravado no plano aprovado
+  G-->>C: código de saída e log em arquivo
+  alt build ou teste falhou
+    E->>C: attempt finish failed com autofix ou replan
+    Note over C: EPERM ou EACCES no lançamento criam repair_block imediato<br/>3 falhas na mesma unidade criam repair_block
+  else passou
+    E->>C: attempt run --check test e attempt finish passed
+    O->>C: advance --phase implementation
+  end
+```
+
+## 4. Evolução do projeto
+
+| Commit | Arquivos de prompt | Palavras | Termos de restrição | Agentes | Palavras por agente de engine | Linhas JS do CLI | Bloqueios (`throw`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| gdks `aacb139`, só agentes de engine | 13 | 6.968 | — | 13 | **536** | — | — |
+| `2d2f52e` agentes iniciais | 5 | 1.713 | 22 | 5 | — | 0 | 0 |
+| `6c922ae` workflow inicial | 18 | 2.777 | 30 | 5 | — | 577 | 55 |
+| `95044f7` limpeza | 22 | 4.158 | 50 | 5 | — | 798 | 58 |
+| `9f7f9f0` tokens e perfis | 23 | 5.063 | 64 | 5 | — | 1.407 | 91 |
+| `c958b68` regras de build e teste | 37 | 8.455 | 84 | 18 | **177** | 1.629 | 120 |
+| `df82906` validação final | 37 | 8.894 | 99 | 18 | 177 | 1.669 | 123 |
+| `32e3b69` GameMaker | 42 | 10.007 | 104 | 22 | 178 | 1.693 | 125 |
+| `f9334ed` HEAD funcional | 42 | 11.024 | 129 | 22 | 195 | 1.903 | 149 |
+
+**Composição dos prompts no HEAD [M]**
+
+| Conjunto | Frases | Governança | Domínio | Ambos | Outras |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Núcleo: Orquestrador, 4 papéis e 4 `instructions.md` | 332 | **59 %** | **5 %** | 2 % | 34 % |
+| 17 agentes de engine do GEMS | 226 | 12 % | 55 % | 8 % | 25 % |
+| 13 agentes de engine do gdks | 121 | 2 % | 55 % | 16 % | 26 % |
+
+Os agentes do gdks têm muitos blocos de código e tabelas que o classificador não divide em frases, então a contagem subestima o conteúdo técnico deles.
+
+**Leitura dos dados**
+
+- O commit `c958b68` alterou 100 arquivos (+1.091/−5.079): mudou o calendário de validação, apagou os agentes do gdks e criou os especialistas novos, tudo junto. Para a pesquisa, isso é um **confundimento**: não é possível atribuir o efeito observado depois dele a uma mudança específica.
+- A coluna de bloqueios conta todos os `throw` de `src/gems/`. Só nos módulos do workflow, os pontos de erro passaram de 55 para 126, mais que o dobro. Cada um é mais um estado em que o agente pode ficar preso tentando satisfazer uma mensagem de erro.
+
+## 5. Causas-raiz
+
+### 5.1 P1a — custo excessivo na v1
+
+| Causa | Evidência |
+| --- | --- |
+| Build e checagens por unidade e por iteração, executados na sessão principal | A primeira versão das instruções pedia para "run the planned technical checks" em cada unidade e aplicar as mudanças na sessão principal (`6c922ae`). A tabela de desvios registra edições de C++ e builds no chat principal nas execuções v1 e v2 [C]. |
+| Logs extensos lidos pelo agente | O build do Unreal produz logs longos, e as instruções mandam inspecionar o log bruto em volta da falha [H]. |
+| Contexto da sessão principal crescendo a cada turno | Sem isolamento por subagente, cada turno reenvia o histórico acumulado [H]. |
+
+A correção (`c958b68` e seguintes) eliminou a validação intermediária. O custo vinha da **frequência e da verbosidade** do feedback, não da existência dele. A literatura aponta o caminho oposto: a interface agente-computador do SWE-agent roda um linter a cada edição e devolve um resumo curto, e isso melhora o desempenho (Yang et al., 2024). Autocorreção sem feedback externo também não melhora o resultado (Huang et al., 2024).
+
+### 5.2 P1b — erros de ambiente que viram laço de replanejamento
+
+| ID | Causa-raiz | Evidência |
+| --- | --- | --- |
+| RC-1 | **O ambiente faz parte do plano.** O comando exato de build e teste é escrito na fase de planejamento e entra no hash aprovado. O CLI executa `check.command` a partir do plano aprovado. | [migration.js:298](../src/gems/migration.js#L298), [migration-contracts.js:215](../src/gems/migration-contracts.js#L215) [C] |
+| RC-2 | **O Planejador precisa acertar caminhos sem sondar o ambiente.** A instrução manda verificar interpretador, executável, caminhos e pré-requisitos de exportação, mas nenhuma ferramenta faz isso, e a execução fica reservada à validação final. | [planning/instructions.md:4](../src/gems/modules/migration/workflows/planning/instructions.md#L4) [C] |
+| RC-3 | **Validação só no fim.** Build e teste são permitidos apenas na unidade final, e a observação jogável não pode ter comando. Erros de importação, de toolchain e de sintaxe aparecem todos juntos no fim. | [migration-contracts.js:116-121](../src/gems/migration-contracts.js#L116) [C] |
+| RC-4 | **Classificação errada da falha de lançamento.** Só `EPERM` e `EACCES` têm tratamento de ambiente. `ENOENT` (executável não encontrado) e `EINVAL` caem como falha comum. Desde o Node 20.12.2 (CVE-2024-27980), `spawn` de `.bat` ou `.cmd` sem `shell` falha com `EINVAL`, caso do `RunUAT.bat` do Unreal. Como a correção muda o comando, ela exige replanejamento. | [technical-checks.js:10-31](../src/gems/technical-checks.js#L10) [C] |
+| RC-5 | **O replanejamento descarta todo o progresso.** `replan` grava `attempts: []`, exige nova revisão com ID diferente e nova aprovação humana, e todas as unidades precisam ser refeitas. O modelo prevê invalidação seletiva. | [migration.js:133](../src/gems/migration.js#L133), [migration.js:166-168](../src/gems/migration.js#L166) [C] |
+| RC-6 | **A autocorreção na unidade final é cara.** A unidade final não tem caminhos próprios (template com `paths: []`), então corrigir código reabre as unidades donas dos arquivos, invalida a cadeia de dependências e pede nova aprovação humana de build. Depois de uma falha, a mesma checagem não pode rodar de novo na mesma tentativa. | [migration-contracts.js:84](../src/gems/migration-contracts.js#L84), [migration.js:277-280](../src/gems/migration.js#L277), [plan.json](../src/gems/modules/migration/templates/plan.json) [C] |
+| RC-7 | **Bloqueios que se encadeiam.** Uma falha de lançamento cria `repair_block` imediato, e `replan` recusa executar enquanto houver `repair_block`. O agente precisa primeiro de `allow-retry` do desenvolvedor. | [migration.js:36](../src/gems/migration.js#L36), [migration.js:150](../src/gems/migration.js#L150) [C] |
+| RC-8 | **Sem detector de laço.** Nada compara a assinatura do erro entre ciclos, e não há orçamento de replanejamentos. | Ausência no código [C] |
+
+```mermaid
+flowchart TD
+  A["Planejador escreve comandos exatos<br/>sem poder sondar o ambiente"] --> B["Comandos entram no plano<br/>e no hash aprovado"]
+  B --> C["Unidades intermediárias passam<br/>sem nenhuma execução"]
+  C --> D["Build da unidade final falha por ambiente:<br/>executável, templates, importação, .bat"]
+  D --> E{"A correção muda o comando?"}
+  E -->|sim| F["Mudar o plano muda o hash:<br/>só resta gems replan"]
+  E -->|não| G["Nova tentativa e nova aprovação humana<br/>até 3; depois repair_block"]
+  F --> H["replan descarta todas as tentativas<br/>nova revisão e nova aprovação"]
+  H --> I["Refazer todas as unidades<br/>relendo o contexto inteiro"]
+  I --> D
+  G --> D
+```
+
+Exemplos plausíveis no destino Godot [H]: export templates ausentes para a versão do editor, exportação antes da primeira importação do projeto (Godot 4.2+ tem `--import`), caminho do executável diferente de `godot` no PATH. Todos são corrigidos com um comando ou uma instalação, mas o protocolo atual os transforma em uma nova revisão do plano.
+
+**Reprodução controlada.** O cenário `env-failure` do [harness](../research/harness/README.md) executa o GEMS `0809196` com um agente roteirizado, sem modelo, e um plano cujo comando de build aponta um executável inexistente. Uma única falha `ENOENT` gerou 1 replanejamento, refez a unidade jogável já aprovada, exigiu 2 aprovações de plano e 2 aprovações de validação, e elevou os turnos de 11 para 16 em relação ao cenário sem falha. O mecanismo de RC-1, RC-4 e RC-5 fica demonstrado no código real; a magnitude com agentes LLM depende da linha de base (R0.4).
+
+### 5.3 P1c — jogo diferente do original e assets recriados
+
+| ID | Causa-raiz | Evidência |
+| --- | --- | --- |
+| RC-9 | **Falta uma ferramenta de transferência.** Copiar e registrar assets é uma tarefa determinística, mas está a cargo do LLM. No destino, um asset precisa de metadados próprios (`.import` no Godot, `.meta` com GUID no Unity, `.uasset` importado no Unreal, `.yy` e registro no `.yyp` no GameMaker). Sem poder abrir a engine, o caminho de menor resistência é desenhar formas por código. | Ausência de ferramenta [C]; comportamento [H] |
+| RC-10 | **A verificação de conteúdo confere presença, não uso.** `verifyContent` checa o hash em `copy` e só a existência do arquivo em `import` e `adapt`. Não verifica se cenas e scripts referenciam o asset, nem detecta assets novos fora do mapa. | [migration-artifacts.js:107](../src/gems/migration-artifacts.js#L107), [migration-artifacts.js:114-131](../src/gems/migration-artifacts.js#L114) [C] |
+| RC-11 | **Reescrita "de memória".** Snake é um jogo canônico. O modelo tende a produzir uma implementação típica do gênero em vez de traduzir a lógica da origem. Não há rastreabilidade símbolo a símbolo entre origem e destino. | [H], ver Pan et al. (2024) sobre erros de tradução de código por LLMs |
+| RC-12 | **A observação jogável é inverificável.** A regra exige um arquivo de evidência e proíbe comando executável. Um agente LLM não joga no editor, então a evidência pode ser produzida sem execução real. | [migration-contracts.js:119](../src/gems/migration-contracts.js#L119), [migration.js:350-353](../src/gems/migration.js#L350) [C]; fabricação [H] |
+| RC-13 | **O Verificador depende da evidência do implementador.** O teste final é escrito e executado pelo Especialista, e o Verificador avalia esse resultado. Isso reduz a independência prevista no modelo. | [verification/instructions.md](../src/gems/modules/migration/workflows/verification/instructions.md) [C] |
+
+### 5.4 P2 — agentes rasos e estrutura do gdks não aproveitada
+
+| ID | Causa-raiz | Evidência |
+| --- | --- | --- |
+| RC-14 | **Os agentes de engine do gdks nunca foram instalados pelo GEMS**, e depois foram apagados e recriados com cerca de um terço do tamanho. | Instalação com `modules: ['migration']` em `6c922ae`; tabela do §4 [C/M] |
+| RC-15 | **Faltam SOPs.** Cada papel central tem uma ação em um parágrafo de prosa abstrata, por exemplo "Map source scripts to destination scripts with equivalent responsibilities". O gdks tinha várias ações por agente, templates, checklists, critérios de rejeição e formato de saída. | [Agentes de migração](../src/gems/modules/migration/agents/) [C] |
+| RC-16 | **A altitude da prosa está errada.** O texto é detalhista no protocolo (hash, `--retry-launch`, ordem de aprovações) e vago na engenharia (formatos de projeto, mapeamento de APIs, erros comuns). É o par de falhas que o guia de engenharia de contexto da Anthropic descreve: lógica frágil codificada no prompt e orientação de alto nível demais. | Composição: 59 % governança e 5 % domínio no núcleo [M] |
+| RC-17 | **Não há conhecimento carregado sob demanda.** Existe uma única receita de rota ([godot-to-unreal.md](../src/gems/modules/migration/templates/godot-to-unreal.md), 21 linhas) e nenhum catálogo de erros ou referência de formato de projeto por engine. | [templates/](../src/gems/modules/migration/templates/) [C] |
+| RC-18 | **Ferramentas com saída verbosa.** As instruções de diagnóstico e planejamento chamam `gems status` sem `--summary`, que imprime o estado completo com fingerprints e evidências de todas as tentativas. | [diagnosis/instructions.md:3](../src/gems/modules/migration/workflows/diagnosis/instructions.md#L3), [planning/instructions.md:3](../src/gems/modules/migration/workflows/planning/instructions.md#L3) [C] |
+
+Restaurar os agentes do gdks como estavam **não resolveria** o problema. Eles geravam documentação e especificações para jogos novos ("Gabi", templates de classe e de prompt). O que vale reaproveitar é a **estrutura**: várias capacidades por agente, templates de saída, checklists, critérios de rejeição e uma pasta de conhecimento por engine (prevista em `engines/_shared/engine-interface.yaml`). O conteúdo precisa ser de migração.
+
+### 5.5 P3 — suporte a GameMaker
+
+| ID | Causa-raiz | Evidência |
+| --- | --- | --- |
+| RC-19 | O suporte foi criado em um commit, com perfil e 4 agentes curtos, sem receita de rota nem execução de referência. O próprio guia de engines pede uma migração real antes de declarar cobertura. | `32e3b69`; [adding-new-engine.md](adding-new-engine.md) [C] |
+| RC-20 | Sem conhecimento do formato do projeto. Arquivos `.yy` não são JSON estrito (há vírgulas finais), o esquema muda entre versões do IDE, cada recurso precisa estar registrado no `.yyp` e eventos ficam em arquivos com nomes convencionados por objeto. Um LLM sem validação produz projetos que o IDE pode recusar. | [H], depende da versão fixada |
+| RC-21 | O build depende do Igor e do caminho do runtime, que o Planejador precisa adivinhar (RC-1 e RC-2 agravados). | [Perfil GameMaker](../src/gems/engine-profiles/gamemaker-2026/engine-profile.yaml) [C] |
+| RC-22 | A versão "2026 LTS" não está fixada em versões concretas do IDE e do runtime. | [Perfil GameMaker](../src/gems/engine-profiles/gamemaker-2026/engine-profile.yaml) [C] |
+
+### 5.6 Mapeamento na taxonomia MAST
+
+| Categoria MAST | Modo de falha | Causas no GEMS |
+| --- | --- | --- |
+| FC1 Especificação e projeto | Desobedecer a especificação da tarefa | RC-9, RC-11 (assets e mecânicas recriados) |
+| FC1 | Repetição de passos | RC-5, RC-6 (reimplementar unidades após replan) |
+| FC1 | Desconhecer as condições de término | RC-8 (sem detector de laço nem orçamento) |
+| FC1 | Especificação de papel insuficiente | RC-14 a RC-17 |
+| FC2 Desalinhamento entre agentes | Raciocínio e ação divergentes | RC-1, RC-4 (ambiente tratado como plano) |
+| FC3 Verificação e término | Verificação ausente ou incompleta | RC-3, RC-10 |
+| FC3 | Verificação incorreta | RC-12, RC-13 |
+
+### 5.7 Meta-causa: correção por restrição
+
+O padrão se repete em todo o histórico. Uma falha observada levou a (a) uma regra a mais em prosa e (b) uma condição de bloqueio a mais no CLI. Nenhuma das duas dá ao agente uma capacidade nova. O agente bloqueado tenta satisfazer a mensagem de erro por tentativa e erro, e o custo se desloca em vez de diminuir: na v1 ia para os builds, agora vai para o replanejamento.
+
+Os guias de construção de agentes recomendam o contrário. Passos previsíveis devem ser workflows determinísticos, e o agente deve ficar onde há julgamento (Anthropic, 2024). As ferramentas devem tornar difícil errar e devolver pouca informação de alto sinal (Anthropic, 2025b). Procedimentos padronizados com saídas estruturadas reduzem a propagação de erros entre agentes (Hong et al., 2024). Sistemas multiagente consomem cerca de 15 vezes mais tokens que um chat, então cada delegação precisa se pagar (Anthropic, 2025c).
+
+## 6. Arquitetura proposta
+
+### 6.1 Princípios
+
+1. **Determinístico onde possível, agente onde necessário.** Sondagem de ambiente, inventário, cópia de assets, checagem de sintaxe e classificação de falhas são código. Tradução de lógica, mapeamento de responsabilidades e julgamento de equivalência são do agente.
+2. **Feedback barato, frequente e resumido.** Em vez de proibir validação, cada nível tem custo e orçamento conhecidos, e a ferramenta devolve no máximo ~20 linhas.
+3. **Papéis do modelo como contrato.** Cada capacidade do diagrama vira uma capacidade nomeada do agente, com entradas, saídas e critério de conclusão. A matriz do §2.2 passa a ser verificável.
+4. **O ambiente não faz parte do plano.** O plano descreve o que migrar. O ambiente descreve como executar. Mudar o ambiente não exige replanejar.
+5. **Conhecimento sob demanda.** O agente carrega o pacote da engine e a receita da rota só quando a capacidade exige (divulgação progressiva).
+
+### 6.2 Camadas
+
+```mermaid
+flowchart TB
+  subgraph L3["Agentes LLM: papéis do modelo Prometheus"]
+    O[Orquestrador] --- A[Analista de Origem]
+    O --- P[Planejador]
+    O --- S["Especialista de Destino<br/>e subespecialistas"]
+    O --- V[Verificador de Equivalência]
+  end
+  subgraph K["Conhecimento sob demanda"]
+    KP["Pacote por engine<br/>formato, importação, API, catálogo de erros"]
+    RR["Receita por rota<br/>tabelas de mapeamento, armadilhas"]
+  end
+  subgraph L2["Coordenação: gems CLI"]
+    SM["Máquina de estados e contratos"]
+    NX["gems next: próxima ação, papel e entradas"]
+    RT["Roteamento de falhas e detector de laço"]
+    INV["Invalidação seletiva por unidade"]
+  end
+  subgraph L1["Adaptadores de engine determinísticos"]
+    PR["probe: ambiente"]
+    SC["scan: inventário e grafo de referências"]
+    TR["assets: transferência e metadados"]
+    QC["check quick: parse e importação"]
+    SR["smoke, build e teste com log resumido"]
+    CL["classify: classe e assinatura da falha"]
+  end
+  L3 -->|comandos com saída compacta| L2
+  L2 --> L1
+  L3 -. carrega quando precisa .-> K
+```
+
+### 6.3 Adaptador de engine
+
+Cada engine implementa a mesma interface. É a versão executável do perfil de engine atual.
+
+| Operação | Entrada | Saída para o agente | Exemplo Godot 4 |
+| --- | --- | --- | --- |
+| `probe` | config da máquina | `environment.json`: executáveis, versões, templates, SDKs | `godot --version`; templates em `%APPDATA%/Godot/export_templates/<versão>` |
+| `scan` | projeto | inventário de scripts, cenas e assets com hash, e grafo de referências | parse de `project.godot`, `.tscn`, `.tres` |
+| `assets transfer` | mapa de assets | relatório de cópia e metadados gerados | cópia para `res://`, seguida de `--headless --import` |
+| `check quick` | caminhos alterados | até 20 linhas: classe, primeiro erro, contagem | `--headless --check-only --script`, carga do projeto |
+| `smoke` | cena e roteiro | estado capturado e resumo | execução headless com timeout e script de captura |
+| `build` e `test` | perfil do ambiente | resumo; log completo em arquivo | `--export-release` com o preset aprovado |
+| `classify` | log | `{classe, assinatura}` | regex por engine |
+
+### 6.4 Pirâmide de validação
+
+| Nível | Quando | Custo | Quem decide | Orçamento |
+| --- | --- | --- | --- | --- |
+| −1 Ambiente | Uma vez, no diagnóstico | Segundos | CLI | Bloqueia o avanço até passar |
+| 0 Sintaxe e formato | A cada arquivo editado | Segundos | Especialista | Sem limite; saída resumida e cache por fingerprint |
+| 1 Carga e importação | Ao fim de cada unidade | Dezenas de segundos | CLI | 1 por unidade, mais as correções |
+| 2 Fatia jogável | Unidade jogável | Minutos | CLI e Verificador | 1, mais até 2 correções |
+| 3 Build e cenários | Unidade final | Minutos a horas | Desenvolvedor aprova | 1, mais até 2 correções |
+
+A aprovação humana fica no nível 3 e na mudança de escopo, não a cada repetição de checagem.
+
+### 6.5 Roteamento de falhas e controle de laços
+
+| Classe | Exemplos de assinatura | Responsável | Ação | Gasta replanejamento? |
+| --- | --- | --- | --- | --- |
+| `environment` | `ENOENT`, `EINVAL`, `EPERM` ou `EACCES` no spawn; template de exportação ausente; SDK ausente | Desenvolvedor, orientado pelo Orquestrador | Corrigir com `gems env`, refazer o `probe` e continuar a mesma tentativa | Não |
+| `import` | recurso não encontrado, `.import` ausente, GUID quebrado | Especialista | Autocorreção local com `check quick` | Não |
+| `compile` | erro de parse em GDScript, erro de compilação C# ou C++ | Especialista | Autocorreção, até 3 vezes | Não |
+| `behavior` | cenário divergente da origem | Especialista e Verificador | Autocorreção ou escalonamento | Só se mudar critério ou escopo |
+| `scope` | API inexistente na engine, unidade inviável | Planejador | Replanejamento incremental | Sim |
+
+O detector de laço guarda `assinatura = hash(classe + primeira linha de erro normalizada)`. Se a mesma assinatura voltar depois de uma correção, o caso escala para o desenvolvedor com o histórico. Uma migração tem no máximo 2 replanejamentos sem decisão humana explícita.
+
+### 6.6 Agentes como SOPs com capacidades rastreáveis
+
+Cada agente declara o papel e as capacidades do modelo que implementa, o que pode e o que não deve ler, passos numerados, critério de conclusão, critérios de rejeição e regras de escalonamento. A governança que o CLI já garante sai da prosa. O agente pergunta `gems next` em vez de deduzir o processo pela leitura de quatro arquivos.
+
+```yaml
+metadata:
+  id: _gems/migration/agents/godot-gdscript-lead.md
+  role_in_model: Especialista de Destino
+  capabilities_in_model: [portar-scripts, portar-cenas, vincular-assets, autocorrigir]
+inputs:
+  required: [unidade do plano, behavior-specs do sistema, asset-map.json]
+  knowledge: [knowledge/godot-4/scene-format.md, recipes/ROTA/mapping.md]
+  never_read: [logs completos, arquivos fora de unit.paths, binários de assets]
+capabilities:
+  portar-scripts:
+    steps:
+      - Ler a especificação de comportamento do sistema e a tabela de mapeamento da rota.
+      - Para cada símbolo de origem da unidade, criar a contraparte e anotar a referência src arquivo:símbolo.
+      - Traduzir o ciclo de vida pela tabela, por exemplo Step para _physics_process e Alarm para Timer.
+      - Rodar gems check quick nos arquivos alterados e corrigir até zerar erros, no máximo 3 ciclos.
+    done_when:
+      - Todo símbolo de origem da unidade tem contraparte anotada.
+      - O check quick não aponta erros.
+    reject_if:
+      - Criou textura, som, mapa ou desenho procedural no lugar de conteúdo do asset-map.
+      - Reescreveu uma mecânica sem referência à origem.
+  vincular-assets:
+    steps:
+      - Usar apenas caminhos e IDs do asset-map gerado por gems assets transfer.
+      - Referenciar os recursos nas cenas e rodar gems check bindings.
+escalate:
+  environment: devolver ao Orquestrador a saída de gems check com classe environment
+  scope: pedir replanejamento com motivo e unidades afetadas
+output: attempts/ID.json
+```
+
+Os 5 papéis centrais seguem o mesmo esquema. As capacidades exatas saem dos contêineres de capacidades do diagrama, conferidos na R0.1. Uma proposta inicial:
+
+| Papel | Capacidades |
+| --- | --- |
+| Orquestrador | Configurar migração; despachar pela resposta de `gems next`; obter aprovações; reportar progresso e custo |
+| Analista de Origem | Validar o inventário do `scan`; extrair especificações de comportamento por sistema; definir cenários de referência e roteiro de entrada; escolher a fatia jogável |
+| Planejador | Avaliar viabilidade da rota com a receita; montar a tabela de mapeamento de símbolos; decompor em unidades com a fatia jogável primeiro; derivar critérios; aprovar o mapa de assets |
+| Especialista de Destino | Portar scripts; portar cenas, rooms e níveis; vincular assets; mapear input; autocorrigir com `check quick` |
+| Verificador | Executar cenários com roteiro próprio; comparar traços de estado, estrutura de cena e vínculos de assets; emitir parecer |
+
+### 6.7 Pacotes de conhecimento e receitas de rota
+
+```text
+src/gems/knowledge/<engine>/
+  project-format.md     gramática dos arquivos (.tscn, .unity e .meta, .yy e .yyp)
+  import-pipeline.md    como um asset passa a existir no projeto
+  api-cheatsheet.md     ciclo de vida, input, física, timers, áudio
+  error-catalog.md      assinatura → causa → correção
+src/gems/recipes/<origem>-to-<destino>/
+  mapping.md            tabelas símbolo a símbolo e evento a evento
+  pitfalls.md           diferenças de ordem de atualização, coordenadas, unidades
+```
+
+O conteúdo é escrito para as rotas do corpus experimental primeiro. O catálogo de erros cresce com os logs das execuções: cada falha nova vira uma entrada, o que transforma a experiência acumulada em capacidade em vez de regra.
+
+### 6.8 Política de conteúdo original
+
+1. `gems source scan` gera `authored_content` com hashes e o grafo de referências da origem.
+2. `gems assets transfer` copia e gera os metadados do destino; o agente nunca cria assets.
+3. `gems check provenance` lista arquivos de mídia no destino que não estão no mapa nem são gerados pela engine. Cada um é uma violação, salvo exceção aprovada.
+4. `gems check bindings` confirma que cenas e recursos do destino referenciam os assets mapeados.
+5. O relatório de verificação traz **ARR**, a taxa de reaproveitamento (originais mapeados e referenciados sobre originais no escopo), e **NAC**, a contagem de assets novos.
+
+### 6.9 Níveis de maturidade por engine e rota
+
+| Nível | Requisito | Situação atual |
+| --- | --- | --- |
+| L0 Declarado | ID e perfil | — |
+| L1 Agentes | Especialistas e guia no perfil | Godot, Unity, Unreal e GameMaker |
+| L2 Ambiente e inventário | `probe` e `scan` | Nenhuma |
+| L3 Conteúdo e validação | `assets transfer`, `check quick`, `classify` | Nenhuma |
+| L4 Validado | Corpus migrado com métricas publicadas | Nenhuma |
+
+A documentação deveria anunciar o nível de cada rota. Hoje o README anuncia as quatro engines sem distinção.
+
+## 7. Roadmap
+
+Tamanho relativo: P (até 3 dias), M (1 a 2 semanas), G (3 semanas ou mais).
+
+### Fase 0 — Base experimental (antes de mudar o código)
+
+| ID | Entrega | Tam. | Critério de aceite |
+| --- | --- | :---: | --- |
+| R0.1 | Exportação do modelo e matriz de rastreabilidade completa | P | Todo elemento rotulado mapeado ou marcado como desvio justificado |
+| R0.2 | Corpus: 3 jogos (canônico, não canônico, conteúdo autoral rico) × 2 ou 3 rotas, com roteiro de entrada e oráculo de estado | M | Cada jogo roda o roteiro e grava um traço determinístico |
+| R0.3 | Harness: instala uma versão marcada, roda com papel humano roteirizado e coleta tokens, tempo e eventos. **Implementado** em [`research/harness`](../research/harness/README.md); validado com o agente roteirizado | M | Uma execução completa sem intervenção manual não roteirizada |
+| R0.4 | Linha de base com a versão `0809196`, N ≥ 3 por célula | M | Dados brutos e métricas publicados no repositório de experimentos |
+| R0.5 | Protocolo de codificação de falhas (MAST e classes de domínio) | P | Concordância κ ≥ 0,7 em uma amostra |
+
+### Fase 1 — Romper o laço de replanejamento
+
+| ID | Entrega | Tam. | Hipótese e métrica |
+| --- | --- | :---: | --- |
+| R1.1 | `environment.json` e `gems env probe\|set`. Checagens do plano referenciam perfis do ambiente por ID; o hash do plano não inclui caminhos | M | H1: replanejamentos por causa de ambiente caem a 0 |
+| R1.2 | Pré-verificação no diagnóstico: `probe`, carga headless do destino e uma exportação vazia | M | Falhas de ambiente detectadas antes do planejamento |
+| R1.3 | Classificador de falhas e tabela de roteamento, com `ENOENT` e `EINVAL` como ambiente | P | Proporção de falhas roteadas corretamente |
+| R1.4 | Invalidação seletiva: hash por unidade; o replan mantém tentativas de unidades inalteradas | M | Unidades refeitas por replan; conformidade com o modelo |
+| R1.5 | Detector de laço e orçamento de replanejamentos | P | Laços com a mesma assinatura ≤ 1 |
+| R1.6 | Saídas compactas por padrão, com `--full` sob demanda | P | Tokens por chamada de CLI |
+
+### Fase 2 — Validação incremental barata
+
+| ID | Entrega | Tam. | Hipótese e métrica |
+| --- | --- | :---: | --- |
+| R2.1 | `gems check quick` por engine, com resumo e cache | M | H2: tokens por migração concluída caem em relação à linha de base sem aumentar falhas na unidade final |
+| R2.2 | Observação jogável executável (smoke headless) ou tarefa explícita ao desenvolvedor | M | Evidências jogáveis com execução registrada: 100 % |
+| R2.3 | Orçamentos por nível da pirâmide | P | Execuções por nível |
+
+### Fase 3 — Conteúdo original
+
+| ID | Entrega | Tam. | Hipótese e métrica |
+| --- | --- | :---: | --- |
+| R3.1 | `gems source scan` | M | `authored_content` gerado sem LLM |
+| R3.2 | `gems assets transfer` por engine | G | H3: ARR ≥ 95 % e NAC = 0 sem exceção aprovada |
+| R3.3 | `check provenance` e `check bindings` | M | Detecção de substituições plantadas: 100 % |
+| R3.4 | ARR e NAC no relatório de verificação | P | — |
+
+### Fase 4 — Reestruturação dos agentes
+
+| ID | Entrega | Tam. | Hipótese e métrica |
+| --- | --- | :---: | --- |
+| R4.1 | Esquema de agente SOP com validação | M | Todo agente passa no schema e cobre suas capacidades da matriz |
+| R4.2 | Reescrita dos 5 papéis com capacidades do modelo e `gems next` | G | H4: critérios aprovados sobem e tentativas por unidade caem |
+| R4.3 | Pacotes de conhecimento, começando por Godot e pela engine de origem do corpus | G | Falhas `import` e `compile` por unidade |
+| R4.4 | Receitas para as rotas do corpus | G | Cobertura de símbolos |
+| R4.5 | Anotações `src:` e checagem de cobertura de símbolos | M | H5: cobertura ≥ 95 % e menos reescrita no jogo não canônico |
+
+### Fase 5 — GameMaker
+
+| ID | Entrega | Tam. | Critério |
+| --- | --- | :---: | --- |
+| R5.1 | Fixar versões do IDE e do runtime | P | Versões no perfil e no README |
+| R5.2 | Adaptador: parser tolerante de `.yy`/`.yyp`, registro de recursos, wrapper do Igor, `check quick` de consistência | G | Projeto gerado abre no IDE fixado |
+| R5.3 | Pacote de conhecimento GameMaker | M | — |
+| R5.4 | Corpus nas rotas com GameMaker | M | Marcar como experimental até atingir L4 |
+
+### Fase 6 — Avaliação final
+
+Ablação incremental das configurações A (linha de base) a F (arquitetura completa), análise estatística e redação. A ordem das fases é deliberada: a Fase 0 vem primeiro porque sem linha de base não há como demonstrar melhoria; a Fase 1 ataca o custo que aparece agora.
+
+## 8. Metodologia de avaliação
+
+### 8.1 Enquadramento
+
+**Design Science Research** (Hevner et al., 2004; Peffers et al., 2007). O GEMS é o artefato, e cada versão marcada é uma iteração com problema, objetivo, projeto, demonstração e avaliação. As iterações existentes viram dados históricos: I0 v1 (build por unidade), I1 sem builds intermediários, I2 política de assets. A partir da Fase 1, cada iteração testa hipóteses registradas antes da execução.
+
+### 8.2 Variáveis
+
+| Tipo | Variáveis |
+| --- | --- |
+| Independente | Configuração do GEMS (versão marcada ou fator da ablação) |
+| Dependentes: custo | Tokens de entrada, saída, cache e raciocínio por fase; custo em US$; tempo de relógio; chamadas de ferramenta |
+| Dependentes: eficácia | Migração concluída (sim ou não); taxa de critérios aprovados; ARR; NAC; cobertura de símbolos; concordância de traço de estado com o oráculo |
+| Dependentes: processo | Tentativas por unidade; replanejamentos; falhas por classe; intervenções humanas; laços com assinatura repetida |
+| Controladas | Modelo e versão, esforço de raciocínio, IDE e versão, versões das engines, máquina, política humana roteirizada |
+
+### 8.3 Desenho
+
+- **Corpus.** Inclua um jogo **não canônico**, com mecânica própria. Em um jogo canônico como Snake, um bom resultado pode vir de reescrita a partir do conhecimento prévio do modelo, e não de migração (RC-11).
+- **Repetições.** N = 5 por célula (configuração × jogo × rota) quando o orçamento permitir, e no mínimo N = 3, com o estudo então reportado como exploratório.
+- **Pareamento.** Compare configurações no mesmo jogo e rota.
+- **Estatística.** Mediana e IQR; teste de Wilcoxon pareado; tamanho de efeito delta de Cliff; IC por bootstrap. Para taxas de sucesso, IC de Wilson.
+- **Papel humano roteirizado.** Uma política fixa de aprovação, por exemplo aprovar se o plano passa no contrato e pedir a correção X no caso Y, elimina a variação do experimentador.
+- **Higiene do repositório.** Uma hipótese por commit ou tag (`exp/I3-env-separado`). Mudanças amplas como `c958b68` impedem atribuir efeitos.
+
+### 8.4 Ameaças à validade (Wohlin et al., 2012)
+
+| Tipo | Ameaça | Mitigação |
+| --- | --- | --- |
+| Interna | Várias mudanças por iteração; atualização silenciosa do modelo pelo provedor | Ablação incremental; registrar a versão do modelo e a data de cada execução |
+| Interna | Variação do comportamento humano | Papel humano roteirizado |
+| Construto | Tokens como proxy de custo; critérios escritos pelo próprio sistema como proxy de equivalência | Reportar US$ e tempo; usar oráculo de traço independente do GEMS |
+| Construto | Evidência produzida pelo agente sem execução (RC-12) | Toda evidência deve ter um log de execução vinculado |
+| Externa | Poucos jogos, jogos pequenos, poucas rotas | Declarar o escopo; incluir um jogo não canônico e um com conteúdo rico |
+| Conclusão | N pequeno e estocasticidade | Repetições, IC e tamanho de efeito; evitar conclusões a partir de uma execução |
+
+## 9. Dados necessários para a próxima etapa
+
+1. O modelo exportado em resolução legível, ou `modelagem-prometheus-migracao.md` (R0.1).
+2. Da migração para Godot: o log da sessão Codex (JSONL), `_gems/_state/history/` e `_gems-output/` do projeto de destino. Com eles, as hipóteses [H] do §5 viram contagens: replanejamentos por classe, assinaturas repetidas e assets substituídos.
+3. As rotas e os jogos já testados, com as versões das engines.
+4. O orçamento disponível para execuções, para dimensionar N.
+
+## Referências
+
+- Anthropic (2024). *Building effective agents*.
+- Anthropic (2025a). *Effective context engineering for AI agents*.
+- Anthropic (2025b). *Writing effective tools for agents — with agents*.
+- Anthropic (2025c). *How we built our multi-agent research system*.
+- Cemri, M. et al. (2025). *Why Do Multi-Agent LLM Systems Fail?* arXiv:2503.13657.
+- Hevner, A. R.; March, S. T.; Park, J.; Ram, S. (2004). Design Science in Information Systems Research. *MIS Quarterly*, 28(1).
+- Hong, S. et al. (2024). MetaGPT: Meta Programming for a Multi-Agent Collaborative Framework. *ICLR*.
+- Huang, J. et al. (2024). Large Language Models Cannot Self-Correct Reasoning Yet. *ICLR*.
+- Padgham, L.; Winikoff, M. (2004). *Developing Intelligent Agent Systems: A Practical Guide*. Wiley.
+- Pan, R. et al. (2024). Lost in Translation: A Study of Bugs Introduced by Large Language Models while Translating Code. *ICSE*.
+- Peffers, K. et al. (2007). A Design Science Research Methodology for Information Systems Research. *Journal of Management Information Systems*, 24(3).
+- Wohlin, C. et al. (2012). *Experimentation in Software Engineering*. Springer.
+- Yang, J. et al. (2024). SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering. *NeurIPS*.
+
+## Apêndice A — Reprodução das métricas
+
+Execute na raiz do repositório com Node 20 ou mais recente.
+
+**Evolução por commit** (`evolution.mjs`):
+
+```js
+import { execSync } from 'node:child_process';
+const sh = c => execSync(c, { encoding: 'utf8', maxBuffer: 1e8 });
+const prompt = /^src\/gems\/.*(\.agent\.yaml|instructions\.md|workflow\.yaml|engine-profile\.yaml|templates\/.*\.(md|json))$/;
+const rule = /\b(must|only|never|before|exactly|requires?|do not|stop|reserve|separate(ly)?|explicit(ly)?)\b/gi;
+for (const c of process.argv.slice(2)) {
+  const files = sh(`git ls-tree -r --name-only ${c}`).split('\n');
+  let words = 0, rules = 0;
+  for (const f of files.filter(f => prompt.test(f))) {
+    const t = sh(`git show ${c}:${f}`);
+    words += t.split(/\s+/).filter(Boolean).length;
+    rules += (t.match(rule) || []).length;
+  }
+  let throws = 0;
+  for (const f of files.filter(f => /^src\/gems\/.*\.js$/.test(f))) {
+    throws += (sh(`git show ${c}:${f}`).match(/throw new Error/g) || []).length;
+  }
+  console.log(c, { words, rules, throws });
+}
+```
+
+```shell
+node evolution.mjs 2d2f52e 6c922ae 95044f7 499c78d 9f7f9f0 c958b68 df82906 c98125f 32e3b69 f9334ed
+```
+
+**Composição dos prompts** (`classify.mjs`): divide os arquivos em frases com mais de 3 palavras e classifica cada uma pelas expressões abaixo.
+
+```js
+const gov = /\b(gems|attempts?|approv\w*|digest|sha-?256|revision|handoff|advance|actor|replan\w*|retry|cli|contract|orchestrator|verifier|record(ed|s)?|evidence|blocker|phase|workflow|dispatch|delegat\w*|session|developer)\b/i;
+const dom = /\b(script|scene|node|assets?|sprite|tile\w*|signal|physics|input|animation|room|object|prefab|blueprint|gdscript|gml|c#|c\+\+|class|lifecycle|_ready|_process|import\w*|texture|audio|layer|collision|export|resource|editor|uasset|tscn|yyp?|instance|timer|camera|ui|umg|component|godot|unity|unreal|gamemaker)\b/i;
+```
+
+```shell
+node classify.mjs HEAD '^src/gems/(core|modules)/.*(agent\.yaml|instructions\.md)$'
+node classify.mjs HEAD '^src/gems/engine-profiles/.*agent\.yaml$'
+node classify.mjs aacb139 '^src/modules/engines/.*agent\.yaml$'
+```

@@ -75,3 +75,6 @@ _gems-output/
 .rts2_cache_cjs/
 .rts2_cache_es/
 .rts2_cache_umd/
+
+# Harness runs (copies of games, agent logs and metrics)
+research/**/runs/

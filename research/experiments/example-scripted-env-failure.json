@@ -1,0 +1,16 @@
+{
+  "id": "example-scripted-env-failure",
+  "label": "harness-selftest-env-failure",
+  "description": "The first plan names a build executable that does not exist. Reproduces the environment-to-replanning loop (RC-1, RC-4, RC-5) without model calls.",
+  "game": "mini-snake",
+  "repetitions": 1,
+  "outputDir": "runs",
+  "gems": { "path": "../.." },
+  "source": { "path": "fixtures/mini-snake/source", "engine": "gamemaker-2026", "version": "2024.13" },
+  "target": { "engine": "godot-4", "version": "4.3", "platform": "Windows desktop", "template": "fixtures/mini-snake/template" },
+  "agent": { "runtime": "scripted" },
+  "scripted": { "scenario": "env-failure" },
+  "install": { "profile": "standard" },
+  "policy": { "language": "pt" },
+  "budget": { "maxTurns": 40, "maxMinutes": 10 }
+}

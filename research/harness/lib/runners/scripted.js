@@ -1,0 +1,298 @@
+import { createHash } from 'node:crypto';
+import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, join, relative, sep } from 'node:path';
+import yaml from 'js-yaml';
+import { gemsJson } from '../gems-probe.js';
+
+/**
+ * Deterministic stand-in for an LLM agent. It plays every GEMS role through the same CLI the agents use,
+ * so the harness can be exercised end to end without model calls. Scenario `env-failure` reproduces the
+ * replanning loop: the first plan names a build executable that does not exist.
+ */
+const orchestrator = 'gems-orchestrator';
+const verifier = 'gems-equivalence-verifier';
+const mediaKinds = new Set(['.png', '.jpg', '.wav', '.ogg', '.mp3']);
+
+const digestOf = async path => createHash('sha256').update(await readFile(path)).digest('hex');
+const readJson = async path => JSON.parse(await readFile(path, 'utf8'));
+const slug = path => path.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+
+async function listFiles(root, directory = root) {
+  const files = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...await listFiles(root, path));
+    else if (entry.isFile()) files.push(relative(root, path).split(sep).join('/'));
+  }
+  return files.sort();
+}
+
+function syntheticUsage(prompt, text) {
+  return { input_total: 2000 + prompt.length * 2, input_cached: 1000, input_cache_write: null, output: 150 + text.length, reasoning: 50 };
+}
+
+export function createScriptedRunner(spec, { entry, sourceDir, outputFolder }) {
+  const scenario = spec.scripted.scenario;
+  return {
+    name: 'scripted',
+    async version() {
+      return `scripted:${scenario}`;
+    },
+    async turn({ cwd, prompt, session }) {
+      const started = Date.now();
+      let text;
+      let error = null;
+      try {
+        text = await act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec });
+      } catch (failure) {
+        text = `Scripted agent stopped: ${failure.message}`;
+        error = failure.message;
+      }
+      return {
+        session: session ?? 'scripted-session', text, usage: syntheticUsage(prompt, text), cost_usd: 0,
+        exitCode: error ? 1 : 0, timedOut: false, durationMs: Date.now() - started, error
+      };
+    }
+  };
+}
+
+async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec }) {
+  const output = name => join(cwd, outputFolder, name);
+  const put = async (name, value) => {
+    await mkdir(dirname(output(name)), { recursive: true });
+    await writeFile(output(name), typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);
+  };
+  const cli = args => gemsJson(entry, cwd, args);
+  const required = async args => {
+    const result = await cli(args);
+    if (result.exitCode !== 0 || result.value === undefined) {
+      throw new Error(`gems ${args.join(' ')}: ${result.error ?? JSON.stringify(result.value?.blockers ?? result.value)}`);
+    }
+    return result.value;
+  };
+  const config = yaml.load(await readFile(join(cwd, '_gems', '_config', 'project-config.yaml'), 'utf8'));
+  const lead = `gems-${config.engine_specialists.find(item => item.action === 'implement').id}`;
+  const state = await required(['status']);
+  const asks = {
+    advance: /avan[cç]ar|advance/i.test(prompt),
+    plan: /Aprovo (r\d+)\s*$|I approve (r\d+)\s*$/m.exec(prompt),
+    validation: /build e testes (\S+)|build and tests for (\S+)/.exec(prompt),
+    replan: /replanejamento|replanning/i.test(prompt)
+  };
+  const advance = async phase => {
+    const report = await cli(['advance', '--phase', phase, '--actor', orchestrator]);
+    return report.value?.passed ? `Advanced from ${phase} to ${report.value.next}.` : `Advance blocked: ${report.value?.blockers?.join('; ') ?? report.error}`;
+  };
+
+  if (state.phase === 'complete') return 'The migration is complete.';
+  let setup;
+  try {
+    setup = await readJson(output('migration-setup.json'));
+  } catch {
+    await put('migration-setup.json', {
+      kind: 'setup', source_path: relative(cwd, sourceDir).split(sep).join('/'),
+      source_engine: spec.source.engine, source_version: spec.source.version,
+      target_engine: spec.target.engine, target_version: spec.target.version,
+      platform: spec.target.platform, validation_profile: spec.install.profile
+    });
+    return 'Setup recorded. Next step: *diagnose.';
+  }
+
+  if (state.phase === 'diagnosis') {
+    try {
+      await readJson(output('migration-diagnosis.json'));
+    } catch {
+      await put('migration-diagnosis.json', await diagnose(sourceDir));
+      return 'Diagnosis recorded with the authored content inventory. Ready to advance when you agree.';
+    }
+    return asks.advance ? advance('diagnosis') : 'Diagnosis recorded. Waiting for your decision to advance.';
+  }
+
+  const planPath = output('migration-plan.json');
+  const writePlan = async () => {
+    let previous = null;
+    try {
+      previous = await readJson(planPath);
+    } catch {
+      previous = null;
+    }
+    const revision = previous ? `r${Number(previous.revision.slice(1)) + 1}` : 'r1';
+    const diagnosis = await readJson(output('migration-diagnosis.json'));
+    await put('migration-plan.json', buildPlan({ revision, diagnosis, setup, scenario }));
+    const review = await required(['plan', 'review', '--format', 'json']);
+    return `Plan ${revision} is ready for review (SHA-256 ${review.digest}). Reply "Aprovo ${revision}" to approve it.`;
+  };
+
+  if (state.phase === 'planning') {
+    if (state.approval && asks.advance) return advance('planning');
+    let current = null;
+    try {
+      current = await readJson(planPath);
+    } catch {
+      current = null;
+    }
+    if (!current || current.revision === state.replace_plan_revision) return writePlan();
+    const approved = asks.plan?.[1] ?? asks.plan?.[2];
+    if (!state.approval && approved === current.revision) {
+      const review = await required(['plan', 'review', '--format', 'json']);
+      await required(['approve', '--revision', approved, '--digest', review.digest, '--actor', 'developer']);
+      return `Approval of ${approved} recorded. Ready to advance to implementation.`;
+    }
+    return state.approval ? 'The plan is approved. Waiting for your decision to advance.' : 'Waiting for plan approval.';
+  }
+
+  if (state.phase === 'implementation') {
+    if (state.replan_request) {
+      if (!asks.replan) return `Replanning requested: ${state.replan_request.reason}`;
+      await required(['replan', '--reason', state.replan_request.reason, '--actor', orchestrator]);
+      return writePlan();
+    }
+    if (state.contract?.passed) return asks.advance ? advance('implementation') : 'All units passed. Ready to advance.';
+    return implement({ cwd, plan: await readJson(planPath), state, asks, cli, required, put, lead, sourceDir, output });
+  }
+
+  if (state.phase === 'verification') {
+    if (state.contract?.passed) return asks.advance ? advance('verification') : 'Verification submitted. Ready to advance.';
+    const plan = await readJson(planPath);
+    const candidate = state.candidate;
+    const attempt = state.attempts.find(item => item.id === candidate.attempt_id);
+    const evidence = (attempt.check_runs ?? []).filter(run => run.evidence).map(run => run.evidence.path);
+    await put('migration-verification.json', {
+      kind: 'verification', plan_revision: plan.revision, attempt_id: candidate.attempt_id,
+      candidate_revision: candidate.revision,
+      results: plan.criteria.map(criterion => ({
+        criterion_id: criterion.id, outcome: 'passed', evidence,
+        notes: 'The approved test compared the destination files with the source hashes.'
+      }))
+    });
+    await required(['verification', 'submit', '--actor', verifier]);
+    return 'Verification report submitted for the current candidate.';
+  }
+  return `No scripted action for phase ${state.phase}.`;
+}
+
+async function diagnose(sourceDir) {
+  const files = await listFiles(sourceDir);
+  const authored = [];
+  for (const path of files) {
+    const extension = extname(path).toLowerCase();
+    const kind = mediaKinds.has(extension) ? 'asset' : path.startsWith('rooms/') ? 'map' : null;
+    if (kind) authored.push({ id: slug(path), kind, path, sha256: await digestOf(join(sourceDir, path)) });
+  }
+  return {
+    kind: 'diagnosis', source_revision: `snapshot-${createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12)}`,
+    inventory: files, authored_content: authored,
+    reference_scenarios: ['Start the first room and move the snake one cell to the right'],
+    coverage: [{ item: 'Snake movement', status: 'supported', notes: 'Portable to the destination script API.' }],
+    blockers: []
+  };
+}
+
+function targetFor(item) {
+  return item.kind === 'map' ? `levels/${basename(item.path, extname(item.path))}.tres` : `assets/${basename(item.path)}`;
+}
+
+function buildPlan({ revision, diagnosis, setup, scenario }) {
+  const content = diagnosis.authored_content;
+  const assets = content.filter(item => item.kind === 'asset');
+  const brokenEnvironment = scenario === 'env-failure' && revision === 'r1';
+  const check = assets.map(item => `h(${JSON.stringify(targetFor(item))})===${JSON.stringify(item.sha256)}`).join('&&') || 'true';
+  const test = [
+    'const fs=require("node:fs");const c=require("node:crypto");',
+    'const h=p=>c.createHash("sha256").update(fs.readFileSync(p)).digest("hex");',
+    `process.exit(${check}?0:1);`
+  ].join('');
+  return {
+    kind: 'plan', revision, validation_profile: setup.validation_profile,
+    strategy: 'Port the first room with its original assets, then deliver one build and one scenario test.',
+    playable_validation_unit: 'first-playable', final_validation_unit: 'delivery',
+    content_mappings: content.map(item => ({
+      source_id: item.id, unit_id: 'first-playable', mode: item.kind === 'map' ? 'adapt' : 'copy',
+      target: targetFor(item), criterion_id: 'original-content'
+    })),
+    units: [
+      {
+        id: 'first-playable', depends_on: [], description: 'Port the first room, its script and its original assets.',
+        paths: [...content.map(targetFor), 'scripts/snake.gd'],
+        technical_checks: [{ id: 'playable', kind: 'playable-observation', procedure: 'Play the first room once in the editor.' }]
+      },
+      {
+        id: 'delivery', depends_on: ['first-playable'], paths: [],
+        technical_checks: [
+          {
+            id: 'build', kind: 'build', procedure: 'Export the release candidate.',
+            command: brokenEnvironment ? ['gems-harness-missing-engine', '--export-release'] : [process.execPath, '-e', 'require("node:fs").accessSync("scripts/snake.gd")']
+          },
+          { id: 'scenario', kind: 'test', procedure: 'Compare the delivered assets with the source hashes.', command: [process.execPath, '-e', test] }
+        ]
+      }
+    ],
+    criteria: [{
+      id: 'original-content', phase: 'verification', scenario: diagnosis.reference_scenarios[0],
+      method: 'Compare destination assets with the source hashes', expected: 'Every original asset is preserved byte for byte',
+      required: true, tolerance: null
+    }],
+    limitations: []
+  };
+}
+
+async function implement({ cwd, plan, state, asks, cli, required, put, lead, sourceDir, output }) {
+  const latest = new Map(state.attempts.map(attempt => [attempt.unit_id, attempt]));
+  const open = state.attempts.find(attempt => attempt.status === 'started');
+  const report = (attempt, outcome, checks, failure) => put(`attempts/${attempt.id}.json`, {
+    kind: 'implementation', attempt_id: attempt.id, plan_revision: plan.revision, unit_id: attempt.unit_id,
+    outcome, candidate_revision: `scripted-${attempt.id.slice(0, 8)}`, technical_checks: checks, ...(failure && { failure })
+  });
+  const diagnosis = JSON.parse(await readFile(output('migration-diagnosis.json'), 'utf8'));
+
+  if (!open) {
+    const pending = plan.units.filter(unit => latest.get(unit.id)?.status !== 'passed');
+    for (const unit of pending) {
+      const attempt = await required(['attempt', 'start', '--unit', unit.id, '--actor', lead]);
+      if (unit.id === plan.final_validation_unit) {
+        const review = await required(['attempt', 'review-validation', attempt.id]);
+        const commands = review.checks.map(check => check.command.join(' ')).join(' ; ');
+        return `Final validation for attempt ${attempt.id} is ready: ${commands}. SHA-256 ${review.digest}. Reply "Aprovo build e testes ${attempt.id}".`;
+      }
+      for (const mapping of plan.content_mappings.filter(item => item.unit_id === unit.id)) {
+        const original = diagnosis.authored_content.find(item => item.id === mapping.source_id);
+        await mkdir(dirname(join(cwd, mapping.target)), { recursive: true });
+        if (mapping.mode === 'copy') await copyFile(join(sourceDir, original.path), join(cwd, mapping.target));
+        else await writeFile(join(cwd, mapping.target), `[gd_resource type="Resource"]\n; adapted from ${original.path}\n`);
+      }
+      await mkdir(join(cwd, 'scripts'), { recursive: true });
+      await writeFile(join(cwd, 'scripts', 'snake.gd'), 'extends Node2D\n\nfunc _physics_process(_delta: float) -> void:\n\tpass\n');
+      const evidence = `observations/${attempt.id}.txt`;
+      await put(evidence, 'Scripted observation: the first room loaded with the original assets.');
+      await report(attempt, 'passed', unit.technical_checks.map(check => ({
+        id: check.id, procedure: check.procedure, outcome: 'passed', evidence: [evidence]
+      })));
+      await required(['attempt', 'finish', attempt.id, '--actor', lead]);
+    }
+    return 'All units passed. Ready to advance.';
+  }
+
+  const unit = plan.units.find(item => item.id === open.unit_id);
+  if (!open.validation_approval) {
+    const approved = asks.validation?.[1] ?? asks.validation?.[2];
+    const review = await required(['attempt', 'review-validation', open.id]);
+    if (approved !== open.id) return `Final validation for attempt ${open.id} awaits approval (SHA-256 ${review.digest}).`;
+    await required(['attempt', 'approve-validation', open.id, '--digest', review.digest, '--actor', 'developer']);
+  }
+  const results = [];
+  for (const check of unit.technical_checks) {
+    const run = await cli(['attempt', 'run', open.id, '--check', check.id, '--actor', lead]);
+    const outcome = run.value?.outcome === 'passed' ? 'passed' : 'failed';
+    results.push({ id: check.id, procedure: check.procedure, outcome });
+    if (outcome === 'failed') {
+      const cause = run.value?.error ?? `exit ${run.value?.exit_code}`;
+      const action = run.value?.failure_kind === 'launch' ? 'replan' : 'autofix';
+      await report(open, 'failed', results, { action, reason: `${check.id} failed: ${cause}` });
+      await required(['attempt', 'finish', open.id, '--actor', lead]);
+      return `The ${check.id} check failed (${cause}). Recorded ${action}.`;
+    }
+  }
+  await report(open, 'passed', results);
+  await required(['attempt', 'finish', open.id, '--actor', lead]);
+  return 'Final validation passed. Ready to advance.';
+}

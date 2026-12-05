@@ -14,6 +14,8 @@
     "test:integration": "node --test tests/integration/*.test.js",
     "test:all": "node --test tests/unit/*.test.js tests/integration/*.test.js",
     "test:package": "node --test tests/package/gems-package.test.js",
+    "test:harness": "node --test tests/harness/harness-scripted.test.js",
+    "harness": "node research/harness/bin/gems-harness.js",
     "test:coverage": "c8 --reporter=text --reporter=lcov --reporter=html --reports-dir=coverage node --test tests/unit/*.test.js tests/integration/*.test.js",
     "test:watch": "node --test --watch tests/unit/*.test.js",
     "validate:schemas": "node scripts/validate-all.js",

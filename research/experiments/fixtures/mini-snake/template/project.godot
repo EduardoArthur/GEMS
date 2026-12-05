@@ -1,0 +1,8 @@
+; Engine configuration file.
+; Empty Godot 4 destination used by the harness examples.
+
+config_version=5
+
+[application]
+
+config/name="MiniSnake"
