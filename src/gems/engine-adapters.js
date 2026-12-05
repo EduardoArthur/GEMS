@@ -18,6 +18,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  *   nativeImport                    { file, task(mapping, staged), script(tasks) } for imports into a native format
  *   register(projectRoot)           registers new resources where the engine keeps a project registry
  *   eventScript(file)               true when a script file is an event handler, counted as one symbol
+ *   prepareEnvironment({ projectRoot, environment, setup })
+ *                                   writes the project files the recorded commands need and a new project
+ *                                   lacks, never changing existing ones; returns { files, summary }, throws
+ *                                   when it cannot tell what to write
  *
  * `read(file)` returns the text of a project-relative file ('' when unreadable).
  */

@@ -77,7 +77,9 @@ migration_guidance:
   environment:
     - "Tool: the Godot editor executable for the exact version in setup. On Windows prefer the console build (`*_console.exe`) so its output reaches the log. Probe it with `--version`."
     - "Preflight: `--headless --path . --import` imports the destination once (Godot 4.2 and later; on 4.0 and 4.1 use `--headless --path . --editor --quit`)."
-    - "Build: `--headless --path . --export-release \"<preset>\" <output>`. It needs the preset in `export_presets.cfg` and export templates installed for the same editor version; add a preflight export of the empty project to catch missing templates before planning."
+    - "Build: `--headless --path . --export-release \"<preset>\" <output>`. It needs the preset in `export_presets.cfg` and the export templates of the same editor version."
+    - "Export preset: name it after the export platform (`Windows Desktop`, `Linux`, `macOS`, `Web`, `Android`, `iOS`) and use the same name in every export command. A new project has no `export_presets.cfg`; `gems env check` adds each preset the export commands name and the file lacks, for the setup platform and Godot version, and never changes existing presets. Nothing needs to be done in the editor."
+    - "Export preflight: add a preflight export of the empty project with that preset, so `gems env check` confirms the preset and the export templates before planning. Export templates are installed once per machine and Godot version; when they are missing, the developer installs them (Editor → Manage Export Templates)."
     - "Test: a headless run of a test scene or script that ends with `get_tree().quit(<status>)`, so the exit code reports the result."
     - "Quick: `--headless --path . --check-only --script {file}` parses one changed script (kind `quick`, `extensions: [\".gd\"]`, `per_file: true`). GEMS also checks every `res://` reference in scenes, resources, scripts and project settings without the engine."
     - "Smoke: run the first playable scene headless with a script that checks its state and calls `get_tree().quit(<status>)`; `--quit-after <frames>` bounds the run."

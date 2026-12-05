@@ -5,7 +5,8 @@ Find the first line of the failure summary in the left column. The class is the 
 | Message starts with | Class | Cause | Fix |
 | --- | --- | --- | --- |
 | `No export template found at the expected path` | environment | Export templates for this exact editor version are not installed. | Install them (Editor → Manage Export Templates, or the matching `.tpz`), then run `gems env check`. |
-| `Invalid export preset name` or no preset found | environment | `export_presets.cfg` lacks the preset named in the build command. | Create the preset once in the editor, or fix the name in `migration-environment.json`. |
+| ``This project doesn't have an `export_presets.cfg` file at its root`` | environment | The export ran before `gems env check` added the preset; Godot was found and ran. | Run `gems env check`: it adds every preset the export commands name. If it cannot tell the platform, name the preset after it. |
+| `Invalid export preset name` or no preset found | environment | The command names a preset that `export_presets.cfg` lacks, for example a name used only in a plan command. | Use the same preset name in every export command of `migration-environment.json` and run `gems env check`, which adds a missing preset. |
 | `Failed loading resource: res://...` | import | Wrong path or case, file not copied, or project not imported yet. | Run `gems check quick`; copy with `gems assets transfer`; run the `--import` preflight. |
 | `Cannot open file 'res://...'` | import | Same as above, for scripts and scenes. | Same as above. |
 | `Could not find type "X" in the current scope` | import | The `class_name` registry is stale, or the script declaring `X` is missing. | Run the `--import` preflight; check the `class_name` line. |

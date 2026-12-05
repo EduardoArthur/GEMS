@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
+import { engineAdapter } from './engine-adapters.js';
 import { executeTechnicalCheck } from './technical-checks.js';
 import { outputLines } from './failure-classes.js';
 
@@ -58,12 +59,31 @@ async function runEntry(artifacts, execute, id, command, timeoutMinutes) {
 }
 
 /**
- * Verify the environment record: every executable exists, tool versions match, and preflight commands
- * (for example a headless project import) pass. Build and test commands are only located, not run.
+ * Project files the recorded commands need and a new destination lacks, written by the destination engine's
+ * adapter before the preflight commands run, so an empty project passes the check without editor work.
+ */
+async function prepareProject(artifacts, environment) {
+  const adapter = engineAdapter(artifacts.config?.target_engine);
+  if (!adapter.prepareEnvironment) return null;
+  const setup = await artifacts.read('setup').then(item => item.data).catch(() => null);
+  try {
+    const { files, summary } = await adapter.prepareEnvironment({ projectRoot: artifacts.projectRoot, environment, setup });
+    return files.length ? { id: 'project-files', kind: 'project', outcome: 'passed', files, summary } : null;
+  } catch (error) {
+    return { id: 'project-files', kind: 'project', outcome: 'failed', failure_class: 'environment', summary: [error.message] };
+  }
+}
+
+/**
+ * Verify the environment record: the destination has the project files its commands need, every
+ * executable exists, tool versions match, and preflight commands (for example a headless project import)
+ * pass. Build and test commands are only located, not run.
  */
 export async function checkEnvironment(artifacts, execute = executeTechnicalCheck) {
   const { data, digest } = await readEnvironment(artifacts);
   const results = [];
+  const prepared = await prepareProject(artifacts, data);
+  if (prepared) results.push(prepared);
   const missing = (kind, id, executable) => ({
     id, kind, outcome: 'failed', failure_class: 'environment',
     summary: [`Executable not found: ${executable}. Use an absolute path or put it on PATH.`]

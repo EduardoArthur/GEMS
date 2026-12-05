@@ -23,6 +23,9 @@ test('classifies launch errors as environment failures with a stable signature',
 test('classifies engine output by the first known signature', () => {
   const cases = [
     ['ERROR: No export template found at the expected path: C:/Users/x/AppData/Roaming/Godot/export_templates/4.3.stable/windows_release_x86_64.exe', 'environment'],
+    // An empty destination: Godot ran, but the project has no export preset yet.
+    ['ERROR: This project doesn\'t have an `export_presets.cfg` file at its root.', 'environment'],
+    ['ERROR: Invalid export preset name: Windows Desktop.', 'environment'],
     ['Android SDK not found. Configure it in the preferences.', 'environment'],
     ['ERROR: Failed loading resource: res://assets/hero.png.', 'import'],
     ['SCRIPT ERROR: Parse Error: Identifier "speed" not declared in the current scope.', 'compile'],

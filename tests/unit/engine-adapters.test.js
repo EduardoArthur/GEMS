@@ -7,7 +7,7 @@ import { detectEngines, engineAdapter, engineAdapters, genericAdapter, projectSk
 import { supportedEngines } from '../../src/gems/engine-profiles.js';
 import { GitignoreGenerator } from '../../tools/installer/lib/gitignore-generator.js';
 
-const hooks = ['detect', 'contentKind', 'references', 'staticChecks', 'afterCopy', 'register', 'eventScript'];
+const hooks = ['detect', 'contentKind', 'references', 'staticChecks', 'afterCopy', 'register', 'eventScript', 'prepareEnvironment'];
 
 test('gives every supported engine an adapter in its own folder and a generic one to anything else', () => {
   assert.deepEqual(engineAdapters.map(adapter => adapter.id).sort(), supportedEngines.map(engine => engine.id).sort());

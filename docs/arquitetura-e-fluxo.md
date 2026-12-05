@@ -244,7 +244,7 @@ O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica 
 
 1. Confirma com o desenvolvedor caminho da origem, engines e versões, plataforma e perfil de validação → `_gems-output/migration-setup.json`.
 2. Escreve `migration-environment.json` a partir do template e da orientação `environment` do perfil: ferramentas (executável, argumentos de versão) e checagens com `kind` `preflight`, `quick`, `smoke`, `build` e `test`.
-3. `gems env check` localiza cada executável, confere versões, roda os preflights (por exemplo uma importação headless) e grava `environment-checked`, com logs em `environment-checks/`. Falhas aparecem aqui, com classe e resumo, antes de existir plano.
+3. `gems env check` primeiro grava os arquivos de projeto que os comandos registrados exigem e que um projeto novo não tem, pelo adaptador da engine de destino, sem alterar os existentes (no Godot, os presets de `export_presets.cfg` que os comandos de exportação nomeiam). Depois localiza cada executável, confere versões, roda os preflights (por exemplo uma importação headless) e grava `environment-checked`, com logs em `environment-checks/`. Falhas aparecem aqui, com classe e resumo, antes de existir plano.
 
 ### 7.2 Diagnóstico (`*diagnose`, Analista de Origem)
 

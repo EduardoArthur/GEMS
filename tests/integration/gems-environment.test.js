@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import yaml from 'js-yaml';
@@ -153,6 +153,37 @@ test('requires a passing environment check before planning and reports each fail
     assert.equal((await migration.validate()).passed, true);
     assert.deepEqual((await migration.handoff()).artifacts, ['migration-setup.json', 'migration-environment.json', 'migration-diagnosis.json']);
   }, 'gems-env-gate');
+});
+
+test('adds the export preset a new destination lacks before the preflight export runs', async () => {
+  await withSandbox(async ({ path }) => {
+    const { put, migration } = await migrationInDiagnosis(path);
+    const presets = join(path, 'destination', 'export_presets.cfg');
+    // Stands in for `godot --export-release`: it fails like Godot when the project has no preset file.
+    const exporter = [node, '-e', 'if (!require("node:fs").existsSync("export_presets.cfg")) { console.error("ERROR: This project doesn\'t have an `export_presets.cfg` file at its root."); process.exit(1) }'];
+    const record = environment();
+    record.checks[0] = { id: 'export', kind: 'preflight', command: [...exporter, '--', '--headless', '--export-release', 'Windows Desktop', 'build/game.exe'] };
+    await put('migration-environment.json', record);
+
+    const result = await migration.checkEnvironment(orchestrator);
+    assert.equal(result.passed, true);
+    assert.deepEqual(result.results[0], {
+      id: 'project-files', kind: 'project', outcome: 'passed', files: ['export_presets.cfg'],
+      summary: ['Added the export preset "Windows Desktop" for Windows Desktop to export_presets.cfg.']
+    });
+    assert.match(await readFile(presets, 'utf8'), /^name="Windows Desktop"\nplatform="Windows Desktop"$/m);
+
+    // A command that names no preset gets none: the export fails as an environment failure with Godot's message.
+    await rm(presets);
+    const unnamed = environment();
+    unnamed.checks[0] = { id: 'export', kind: 'preflight', command: exporter };
+    await put('migration-environment.json', unnamed);
+    const failed = await migration.checkEnvironment(orchestrator);
+    assert.deepEqual(failed.failures, ['export']);
+    const exported = failed.results.find(item => item.id === 'export');
+    assert.deepEqual([exported.failure_class, exported.summary[0]],
+      ['environment', 'ERROR: This project doesn\'t have an `export_presets.cfg` file at its root.']);
+  }, 'gems-env-presets');
 });
 
 test('keeps executable paths out of the plan', async () => {

@@ -1,5 +1,6 @@
 import { basename, join } from 'node:path';
 import { addReference, missingReferences, readText } from '../../project-files.js';
+import { prepareExportPresets } from './export-presets.js';
 
 /** Godot resolves `res://` paths from the project root; `::` names a sub-resource inside a file. */
 const resPath = value => (value.startsWith('res://') ? value.slice('res://'.length).split('::')[0] : null);
@@ -36,9 +37,14 @@ export default {
   /** Messages of the Godot editor, importer and exporter. */
   failureSignatures: [
     ['environment', /no export template|export templates? (?:are |is )?(?:missing|not (?:found|installed))|export template .*not found/i],
+    // A new project has no export preset until one is added in Project > Export.
+    ['environment', /(?:doesn'?t|does not) have an? [`'"]?export_presets\.cfg|invalid export preset name/i],
     ['environment', /(?:could ?n[o']t|unable to|failed to) (?:find|locate) (?:the )?godot/i],
     ['import', /failed loading resource|resource file not found|cannot open file .*\.(?:tscn|tres|res|import)\b/i]
   ],
+
+  /** A new project has no `export_presets.cfg`: add the presets the recorded export commands name. */
+  prepareEnvironment: prepareExportPresets,
 
   /** Tile maps and sprite-frame or animation resources are authored content. */
   async contentKind(file, read) {
