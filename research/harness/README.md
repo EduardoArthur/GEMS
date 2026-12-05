@@ -108,6 +108,7 @@ runs/.gems-cache/<sha>/   GEMS extraído por commit
 | Mídia nova | Mídias do destino ausentes do template e sem correspondência byte a byte na origem | Hashes |
 | Integridade da origem | Arquivos da origem alterados, criados ou removidos durante a execução | Manifestos |
 | Mudanças no destino | Arquivos e linhas alterados desde o baseline, fora de `_gems` e da pasta de saída | git |
+| ARR e cobertura reportados pelo GEMS | `content_report.arr` e `coverage_report.ratio` gravados no handoff para verificação (versões com as Fases 3 e 4) | Histórico do GEMS |
 
 ## Limitações conhecidas
 

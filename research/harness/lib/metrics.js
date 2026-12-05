@@ -79,6 +79,9 @@ export function summarizeHistory(entries) {
     retry_authorizations: of('repair-retry-authorized').length,
     validation_approvals: of('final-validation-approved').length,
     verification_submissions: of('verification-submitted').length,
+    // Reported by GEMS at the handoff to verification (Phase 3 and 4 builds); null for older builds.
+    gems_content_arr: of('phase-advanced').findLast(entry => entry.content_report)?.content_report.arr ?? null,
+    gems_symbol_coverage: of('phase-advanced').findLast(entry => entry.coverage_report)?.coverage_report.ratio ?? null,
     phase_time_ms: phaseTime
   };
 }

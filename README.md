@@ -57,7 +57,7 @@ Reinstallation refreshes the distributed agents, workflows, and managed instruct
 | `*handoff` | Orchestrator | Preview what the next role receives and identify blockers. |
 | `*status` and `*resume` | Orchestrator | Read the recorded phase, blockers, and any open attempt. |
 
-The agents read the workflow instructions from `_gems/migration/workflows/` and use templates from `_gems/migration/templates/`. The source project is a read-only reference. Operations that would write to the source use a separate working copy. An upgrade from an older Markdown setup starts with `*init` to confirm its details for the structured record.
+The Orchestrator starts each turn with `gems next`, which names the role, command, capability and CLI commands of the next action from the recorded state. Each agent is a set of procedures (capabilities) traced to the migration model, with inputs, numbered steps, a definition of done and rejection criteria. Engine knowledge (project formats, asset import, error catalogs) lives in `_gems/migration/knowledge/<engine>/` and route recipes in `_gems/migration/recipes/`, loaded only when a capability needs them. The agents read the workflow instructions from `_gems/migration/workflows/` and use templates from `_gems/migration/templates/`. The source project is a read-only reference. Operations that would write to the source use a separate working copy. An upgrade from an older Markdown setup starts with `*init` to confirm its details for the structured record.
 
 After `*plan` or `*review`, the Orchestrator presents the strategy, units, checks, and criteria in a normal chat message. Reply with an explicit decision such as `Aprovo r1` after reading it. GEMS checks that the content still matches the SHA-256 shown during review before recording the approval. The transition to implementation is a separate action.
 
@@ -153,12 +153,14 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 
 | Command | Purpose |
 | --- | --- |
+| `gems next` | Show the next action, the role and agent that own it, and the commands to run. |
 | `gems status [--full]` | Show the phase, candidate, attempt IDs, environment and repair blocks, and contract blockers. `--full` prints the complete state with file fingerprints and evidence. |
 | `gems env check` | Verify `migration-environment.json`: executables, tool versions and preflight commands. Exit status 1 means a failure. |
 | `gems env show` | Show the environment record and whether its last check is current. |
 | `gems source scan` | Inventory the source into `source-inventory.json`: file hashes, authored content and references. |
 | `gems assets transfer --actor <name>` | Copy the open attempt's mapped originals, write Unity `.meta` files and stage Unreal imports. |
 | `gems check content` | Report new media and unused originals, and write `content-report.json`. Exit status 1 means a blocker. |
+| `gems check coverage` | Report the source functions and events with a `src:` counterpart in the destination, and write `coverage-report.json`. |
 | `gems check quick [files...]` | Run the static project checks and the quick commands for the open attempt's paths or the given files. Exit status 1 means an error. |
 | `gems history [--phase <phase>]` | Read recorded events, optionally by phase. |
 | `gems validate` | Check the current contract. Exit status 1 means the transition has blockers. |

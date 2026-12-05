@@ -559,6 +559,26 @@ A linha do ARR por bytes mostra por que a verificação antiga não percebia o p
 | R4.4 | Receitas para as rotas do corpus | G | Cobertura de símbolos |
 | R4.5 | Anotações `src:` e checagem de cobertura de símbolos | M | H5: cobertura ≥ 95 % e menos reescrita no jogo não canônico |
 
+**Situação: R4.1 a R4.5 implementados** a partir do commit `c8b3e0f`, ainda sem commit. As capacidades seguem a proposta do §6.6 e precisam ser conferidas com o diagrama (R0.1); cada agente registra isso em `model.status`.
+
+| Item | Como ficou |
+| --- | --- |
+| R4.1 | O schema de agente ganhou `model` (tipo de agente e capacidades do modelo), `reads`/`never_read` e `capabilities`: cada uma com objetivo, entradas, conhecimento a carregar, passos numerados, critério de conclusão, critérios de rejeição, escalonamento e saída. O compilador gera essas seções no Markdown, e um teste confere que toda capacidade declarada no modelo e todo comando do menu têm procedimento. |
+| R4.2 | Os cinco papéis e os quatro líderes de implementação foram reescritos como procedimentos. O Orquestrador abre cada turno com `gems next`, que devolve fase, papel, agente, comando, capacidade e comandos de CLI a partir do estado registrado; ele não precisa mais reler os quatro workflows para decidir o próximo passo. |
+| R4.3 | Pacotes de conhecimento para Godot 4 (formato de projeto e de cena, importação de assets, catálogo de erros com assinatura → classe → correção) e GameMaker (registros `.yyp`/`.yy`, eventos e seus arquivos, sprites, rooms, velocidade do jogo), instalados em `_gems/migration/knowledge/`. |
+| R4.4 | Receita GameMaker → Godot 4 com tabelas de estrutura, eventos, tempo, variáveis embutidas (incluindo a inversão do sentido dos ângulos e `z_index = -depth`) e modos de mapeamento de conteúdo. |
+| R4.5 | `gems check coverage` lista funções e eventos da origem (GML, GDScript, C#, C++, Lua, Python) e verifica quais têm uma anotação `src:` no destino. A cobertura é registrada no handoff para verificação, sem bloquear. |
+
+**Composição dos prompts (classificador do Apêndice A)**
+
+| Conjunto | `0809196` | `c8b3e0f` | Fase 4 |
+| --- | --- | --- | --- |
+| Núcleo: palavras / governança / domínio | 4.405 / 59 % / 5 % | 4.994 / 59 % / 4 % | 6.535 / 60 % / 4 % |
+| Líderes de engine: palavras / governança / domínio | 1.051 / 19 % / 48 % | 1.050 / 18 % / 48 % | 2.380 / 37 % / 31 % |
+| Conhecimento e receitas, carregados sob demanda | — | — | 2.356 / 5 % / 58 % |
+
+O classificador por palavras-chave não separa uma regra de governança de um passo que usa uma ferramenta: os passos novos citam comandos `gems` e por isso contam como governança. O conhecimento técnico saiu da prosa dos papéis e foi para os pacotes, que só entram no contexto quando a capacidade pede. O prompt compilado do Orquestrador cresceu de 1.472 para 1.947 palavras, e em troca ele deixa de ler as instruções de workflow da fase (cerca de 630 palavras por fase) antes de cada roteamento. Por estimativa, o custo por turno fica próximo de neutro, mas isso não foi medido. Nenhuma dessas mudanças pode ser medida pelo agente roteirizado, que não lê prompts: o efeito sobre qualidade e tokens (H4, H5) depende de execuções com LLM (R0.4).
+
 ### Fase 5 — GameMaker
 
 | ID | Entrega | Tam. | Critério |

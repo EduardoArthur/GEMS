@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { relative, sep } from 'node:path';
 import { contentReport, contentSummary, inventoryFile } from './content.js';
+import { coverageReport, coverageSummary, destinationAnnotations, sourceSymbols } from './coverage.js';
 import { separateEnvironment, separatedExecution, technicalKinds } from './technical-checks.js';
 
 export const verifiedContent = 'verified';
@@ -223,6 +225,15 @@ export class MigrationContracts {
     });
   }
 
+  /** Source functions and events with a `src:` counterpart in the destination. Reported, not enforced. */
+  async coverageReport(state) {
+    const { data: inventory } = await this.inventory(state);
+    const setup = await this.artifacts.read('setup');
+    const sourceRoot = await this.artifacts.verifySource(setup.data);
+    const outputFolder = relative(this.artifacts.projectRoot, this.artifacts.outputRoot).split(sep).join('/');
+    return coverageReport(await sourceSymbols(sourceRoot, inventory.scripts ?? []), await destinationAnnotations(this.artifacts.projectRoot, outputFolder));
+  }
+
   async inventory(state) {
     if (!state.source_inventory) throw new Error('Run gems source scan to inventory the original content before handing off the diagnosis.');
     let raw;
@@ -362,7 +373,8 @@ export class MigrationContracts {
     if (content.missing) blockers.push(`Mapped original content is missing: ${content.missing_targets.join(', ')}.`);
     if (content.unbound) blockers.push(`Original content is copied but nothing uses it: ${content.unbound_targets.join(', ')}.`);
     if (blockers.length) throw new Error(blockers.join('\n'));
-    return { plan, candidate, content: contentSummary(content) };
+    const coverage = coverageSummary(await this.coverageReport(state));
+    return { plan, candidate, content: contentSummary(content), coverage };
   }
 
   async verificationReport(state) {
@@ -431,8 +443,8 @@ export class MigrationContracts {
       if (phase === 'diagnosis') details = { diagnosis: await this.diagnosis(state) };
       if (phase === 'planning') await this.plan(state);
       if (phase === 'implementation') {
-        const { candidate, content } = await this.implementation(state);
-        details = { candidate, ...(content && { content_report: content }) };
+        const { candidate, content, coverage } = await this.implementation(state);
+        details = { candidate, ...(content && { content_report: content }), ...(coverage && { coverage_report: coverage }) };
       }
       if (phase === 'verification') details = await this.verification(state);
       if (!nextPhase[phase]) throw new Error(`Unknown migration phase: ${phase}.`);

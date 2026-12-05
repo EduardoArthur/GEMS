@@ -2,12 +2,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { contentReportFile, contentSummary, inventoryFile, scanSource, transferContent } from './content.js';
+import { coverageReportFile, coverageSummary } from './coverage.js';
 import { checkEnvironment, readEnvironment, resolveCheck } from './environment.js';
 import { reasonSignature } from './failure-classes.js';
 import { runQuickChecks } from './quick-checks.js';
 import { MigrationArtifacts } from './migration-artifacts.js';
 import { MigrationContracts, changedPaths, handoffs, passedAttempts, unitDigests, unitScope } from './migration-contracts.js';
 import { MigrationState } from './migration-state.js';
+import { nextAction } from './next-action.js';
 import {
   executeTechnicalCheck, launchPermissionFailure, separateEnvironment, separatedExecution, technicalKinds
 } from './technical-checks.js';
@@ -245,6 +247,16 @@ export class Migration {
   }
 
   /** Provenance and binding report, written to the output folder as evidence. */
+  /** Symbol coverage report, written to the output folder as evidence. */
+  async coverageCheck(actor) {
+    const { state } = await this.state.current();
+    const report = await this.contracts.coverageReport(state);
+    await writeFile(join(this.artifacts.outputRoot, coverageReportFile), `${JSON.stringify(report, null, 2)}\n`);
+    const latest = await this.state.current();
+    await this.state.commit(latest, latest.state, { type: 'coverage-checked', actor, ...coverageSummary(report) });
+    return { ...report, report: coverageReportFile };
+  }
+
   async contentCheck(actor) {
     const { state } = await this.state.current();
     const plan = await this.contracts.plan(state, state.phase !== 'planning');
@@ -253,6 +265,35 @@ export class Migration {
     const latest = await this.state.current();
     await this.state.commit(latest, latest.state, { type: 'content-checked', actor, trigger: 'command', ...contentSummary(report) });
     return { ...report, report: contentReportFile, passed: !(report.baseline_known && report.new_media) && !report.unbound && !report.missing };
+  }
+
+  /** The next action, role and commands, derived from the recorded state. */
+  async next() {
+    const { state } = await this.state.current();
+    const contract = await this.contracts.check(state);
+    const config = this.artifacts.config;
+    const exists = name => this.artifacts.outputFile(name).then(() => true, () => false);
+    const facts = {
+      state, contract,
+      setupExists: await exists('migration-setup.json'),
+      diagnosisExists: await exists('migration-diagnosis.json'),
+      lead: `gems-${config.engine_specialists?.find(entry => entry.action === 'implement')?.id ?? 'engine-specialist'}`,
+      environment: { required: false },
+      inventory: { required: state.phase === 'diagnosis' && this.contracts.usesInventory(state), recorded: Boolean(state.source_inventory) },
+      plan: null
+    };
+    if (state.phase === 'diagnosis' && config.environment_policy === separateEnvironment) {
+      const record = await readEnvironment(this.artifacts).catch(() => null);
+      facts.environment = { required: true, current: Boolean(record) && state.environment_check?.digest === record.digest, passed: Boolean(state.environment_check?.passed) };
+    }
+    if (state.phase === 'planning' || state.phase === 'implementation') {
+      try {
+        facts.plan = { data: (await this.contracts.plan(state, state.phase === 'implementation')).data };
+      } catch (error) {
+        facts.plan = { error: error.message.split('\n')[0] };
+      }
+    }
+    return nextAction(facts);
   }
 
   async optionalEnvironment() {

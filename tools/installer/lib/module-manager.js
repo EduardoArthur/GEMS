@@ -21,7 +21,7 @@ export class ModuleManager {
     const sourceDir = this.getModulePath(moduleName);
     await this.files.copy(join(sourceDir, 'module.yaml'), join(targetDir, 'module.yaml'));
 
-    for (const directory of ['agents', 'workflows', 'templates']) {
+    for (const directory of ['agents', 'workflows', 'templates', 'knowledge', 'recipes']) {
       const source = join(sourceDir, directory);
       if (await this.files.exists(source)) {
         await this.files.copyDir(source, join(targetDir, directory));

@@ -370,7 +370,7 @@ async function implement({ cwd, plan, state, asks, cli, required, put, lead, sou
         else await writeFile(join(cwd, mapping.target), `[gd_resource type="Resource"]\n; adapted from ${original.path}\n`);
       }
       await mkdir(join(cwd, 'scripts'), { recursive: true });
-      await writeFile(join(cwd, 'scripts', 'snake.gd'), 'extends Node2D\n\nfunc _physics_process(_delta: float) -> void:\n\tpass\n');
+      await writeFile(join(cwd, 'scripts', 'snake.gd'), 'extends Node2D\n\n## src: objects/obj_snake/Step_0.gml\nfunc _physics_process(_delta: float) -> void:\n\tpass\n');
       const sceneFile = join(cwd, 'scenes', 'level1.tscn');
       const firstWrite = !(await readFile(sceneFile).then(() => true, () => false));
       const substitute = scenario === 'substituted-asset' && firstWrite;

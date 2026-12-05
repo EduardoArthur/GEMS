@@ -62,6 +62,11 @@ export function registerMigrationCommands(program) {
       if (!result.passed) process.exitCode = 1;
     });
 
+  check.command('coverage')
+    .description('Report which source functions and events have a src: annotation in the destination, and write coverage-report.json')
+    .option('--actor <name>', 'Person or agent running the check', 'gems-orchestrator')
+    .action(async ({ actor }) => print(await (await Migration.load()).coverageCheck(actor)));
+
   check.command('quick [files...]')
     .description('Static project checks and quick commands for the open attempt\'s paths or the given files')
     .option('--actor <name>', 'Person or agent running the check', 'gems-engine-specialist')
@@ -91,6 +96,10 @@ export function registerMigrationCommands(program) {
       const { state } = await migration.state.current();
       print({ environment: data, digest, last_check: state.environment_check ?? null, current: state.environment_check?.digest === digest });
     });
+
+  program.command('next')
+    .description('Show the next action, the role that owns it and the commands to run, from the recorded state')
+    .action(async () => print(await (await Migration.load()).next()));
 
   program.command('history')
     .description('Show recorded migration events in sequence')

@@ -155,3 +155,24 @@ test('rejects new media at unit finish and unused originals before verification'
     assert.equal(report.unbound, 1);
   }, 'gems-content-flow');
 });
+
+test('names the next action from the recorded state', async () => {
+  await withSandbox(async ({ path }) => {
+    const { put, migration } = await setup(path);
+    assert.deepEqual((await migration.next()).cli, ['gems source scan']);
+    await migration.scanSource('gems-source-analyst');
+    const diagnose = await migration.next();
+    assert.deepEqual([diagnose.agent, diagnose.capability], ['gems-source-analyst', 'diagnose-behavior']);
+    await put('migration-diagnosis.json', diagnosis({ excluded_content: [{ id: 'rooms-rm-two-rm-two-yy', reason: 'Out of scope.' }] }));
+    const handoff = await migration.next();
+    assert.deepEqual([handoff.waits_for_developer, handoff.cli[1]], [true, 'gems advance --phase diagnosis --actor gems-orchestrator']);
+    await migration.advance(orchestrator);
+    assert.equal((await migration.next()).agent, 'gems-migration-planner');
+    await put('migration-plan.json', plan);
+    assert.equal((await migration.next()).command, '*review');
+    await migration.approve('r1', 'developer', (await migration.reviewPlan()).digest);
+    await migration.advance(orchestrator);
+    const start = await migration.next();
+    assert.deepEqual([start.agent, start.unit], [lead, 'first']);
+  }, 'gems-next');
+});

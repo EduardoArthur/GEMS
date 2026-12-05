@@ -53,6 +53,7 @@ export const columns = [
   ['validation_approvals', run => run.process.validation_approvals],
   ['quick_checks', run => run.process.quick_checks ?? null], ['quick_check_failures', run => run.process.quick_check_failures ?? null],
   ['smoke_runs', run => run.process.smoke_runs ?? null],
+  ['gems_content_arr', run => run.process.gems_content_arr ?? null], ['gems_symbol_coverage', run => run.process.gems_symbol_coverage ?? null],
   ['developer_continue', run => run.tokens.turns.by_rule.continue ?? 0],
   ['developer_decisions', run => run.tokens.turns.count - (run.tokens.turns.by_rule.continue ?? 0)],
   ['source_media', run => run.content.source_media], ['arr_bytes', run => run.content.arr_bytes], ['arr_bound', run => run.content.arr_bound ?? null],

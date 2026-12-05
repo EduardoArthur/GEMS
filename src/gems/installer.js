@@ -1,4 +1,4 @@
-import { realpath } from 'node:fs/promises';
+import { readdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AgentCompiler } from '../../tools/installer/lib/agent-compiler.js';
@@ -184,6 +184,13 @@ export class GemsInstaller {
       }
       const templates = join(this.moduleManager.getModulePath(name), 'templates');
       for (const file of await this.files.listFiles(templates)) files.add(`${modulePath}/templates/${file}`);
+      for (const folder of ['knowledge', 'recipes']) {
+        const root = join(this.moduleManager.getModulePath(name), folder);
+        const entries = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => []);
+        for (const entry of entries.filter(item => item.isFile())) {
+          files.add(`${modulePath}/${folder}/${relative(root, join(entry.parentPath ?? entry.path, entry.name)).split(sep).join('/')}`);
+        }
+      }
     }
     for (const { id } of supportedEngines) {
       files.add(`${installFolder}/migration/engine-profiles/${id}.yaml`);
