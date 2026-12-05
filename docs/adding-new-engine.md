@@ -1,20 +1,49 @@
 # Add an engine to GEMS
 
-An engine profile describes the features and migration guidance available for an engine. GEMS uses profiles to inspect the source and plan the destination. The installer registers native agents from the selected destination profile. A migration route may also provide a recipe for an engine pair when an existing workflow needs more specific guidance.
+Everything specific to an engine lives in its folder, `src/gems/engine-profiles/<engine-id>/`: the profile (guidance and support level), the agents, and the adapter with the code that works without the engine. The core never compares engine IDs; it asks the adapter. Route recipes and knowledge packs add guidance that agents load only when a capability needs it.
 
-## Define the profile and roles
+## Define the profile
 
-1. Add `src/gems/engine-profiles/<engine-id>/engine-profile.yaml`. Use an ID that includes the engine's supported major version. Follow `tools/validator/schema/engine-profile.schema.json` and the existing profiles for capability, diagnosis, planning, implementation, verification, and consultation guidance.
-2. Define the profile's `migration_specialists`. Give each entry an `id`, an `action`, and a `use_when` description. Include one `implement` lead and add `consult` roles for engine-specific questions that merit a separate consultation.
-3. Put each agent definition under `src/gems/engine-profiles/<engine-id>/agents/<id>.agent.yaml`. Set its module to `migration` and its installed ID to `_gems/migration/agents/<id>.md`. The YAML menu must route the catalog's action to an implementation. Describe the agent's inputs, responsibilities, and expected output in migration terms.
+Add `src/gems/engine-profiles/<engine-id>/engine-profile.yaml`. Use an ID that includes the supported major version, and follow `tools/validator/schema/engine-profile.schema.json` and the existing profiles.
 
-An engine lead ports source scripts, preserves authored content, records the first playable observation, and runs the approved build and test in the final unit. Consultation roles answer bounded questions about an engine boundary. Workflow transitions stay with the Orchestrator and equivalence stays with the Verifier.
+| Field | Content |
+| --- | --- |
+| `engine`, `paradigms`, `capabilities` | Identity, scripting and scene paradigms, and the features migrations rely on. |
+| `migration_specialists` | One `implement` lead and the `consult` roles, each with an `id`, an `action` and a `use_when` description. |
+| `migration_guidance` | `source_diagnosis`, `target_planning`, `target_implementation`, `target_verification`, `consult_when`, and `environment`: the tool, preflight, build, test, quick and smoke commands for this engine, as the `migration-environment.json` template expects. |
+| `support` | `level` (L1 to L4), `status` (`experimental`, `beta` or `validated`), `validated_versions` and `notes`. The installer prints it. Start at L1 and raise the level only with what the code below supports; L4 needs a migration corpus with published metrics. |
 
-## Register installation support
+## Define the agents
 
-1. Register the engine in `supportedEngines` in [engine-profiles.js](../src/gems/engine-profiles.js), and give automatic detection an unambiguous marker in [gems-install.js](../src/cli/commands/gems-install.js). The CLI also supports explicit selection with `gems install --engine <engine-id>`.
-2. Add appropriate generated-file patterns to the [ignore generator](../tools/installer/lib/gitignore-generator.js). Preserve existing project ignore files and allow source, settings, and migration evidence to be versioned.
-3. If the route needs engine-pair guidance, put it in `src/gems/modules/migration/templates/` and reference it from the relevant workflows. Base scenarios on the approved source behavior and the destination's supported capabilities.
+Put each agent under `src/gems/engine-profiles/<engine-id>/agents/<id>.agent.yaml`, with module `migration` and installed ID `_gems/migration/agents/<id>.md`.
+
+- **The implementation lead** follows the procedure format of the existing leads: `model` (role in the migration model and its capabilities), `reads` and `never_read`, and the capabilities `port-unit` and `deliver-candidate`, each with a goal, inputs, knowledge to load, numbered steps, `done_when`, `reject_if`, escalation and output. The steps use the GEMS commands (`gems attempt start`, `gems assets transfer`, `gems check quick`, `gems attempt finish`) and annotate ported code with `src:` comments. `tests/integration/agents-sop.test.js` checks that every model capability and menu command has a procedure.
+- **Consultation roles** answer bounded questions about an engine boundary and return a recommendation; they do not change the destination.
+
+Workflow transitions stay with the Orchestrator and equivalence stays with the Verifier.
+
+## Write the adapter
+
+Add `src/gems/engine-profiles/<engine-id>/adapter.js` and list it in `engineAdapters` in [engine-adapters.js](../src/gems/engine-adapters.js); add the engine to `supportedEngines` in [engine-profiles.js](../src/gems/engine-profiles.js). Every field but `id` is optional, and an engine without a field gets the generic behavior:
+
+| Field | What it does | Without it |
+| --- | --- | --- |
+| `detect({ rootFiles, exists })` | Recognizes a destination root for `gems install` | Only `--engine <engine-id>` selects the engine |
+| `generatedFolders`, `gitignore` | Caches skipped when walking a project; patterns for a new `.gitignore` | Nothing skipped; an engine-agnostic `.gitignore` |
+| `contentKind(file, read)` | Engine records that are authored content: maps, animations, native assets (media is detected by extension) | Only media is content |
+| `references(files, read)` | The project's reference graph, used by `gems source scan` and the binding check | Bindings report `unknown` |
+| `staticChecks(root, files, { skip })` | References the engine would fail to load, malformed records, unregistered resources | `gems check quick` runs the JSON check and the environment's quick commands |
+| `afterCopy({ target, mapping })` | An extra step after `gems assets transfer` copies an original (Unity writes a `.meta`) | — |
+| `nativeImport` | `{ file, task, script }` that stages imports into a native format (Unreal's Python import) | Such an `import` is left to the implementer as `needs-adaptation` |
+| `register(projectRoot)` | `gems project register` for engines that keep a project registry (GameMaker's `.yyp` and `eventList`) | The command reports there is nothing to register |
+| `eventScript(file)` | Marks script files that are event handlers, counted as one symbol by `gems check coverage` | Symbols come from the language rules |
+
+Two pieces are shared by language rather than engine: [coverage.js](../src/gems/coverage.js) extracts symbols from GML, GDScript, C#, C++, Lua and Python, and [failure-classes.js](../src/gems/failure-classes.js) classifies failures with patterns written for every engine. Extend them when the new engine brings another language or error vocabulary.
+
+## Add knowledge and recipes
+
+- **Knowledge pack:** `src/gems/modules/migration/knowledge/<engine-id>/`, with `project-format.md`, `import-and-assets.md` and `error-catalog.md` (signature → failure class → fix) as the Godot 4 pack does. The installer copies the folder; the leads and roles load the files their capability names.
+- **Route recipe:** `src/gems/modules/migration/recipes/<source-id>-to-<destination-id>.md`, with the structure, lifecycle and built-in mappings, the content mapping modes and the verification hints for that pair. Base it on approved source behavior and the destination's supported capabilities.
 
 ## Verify the integration
 
@@ -24,4 +53,4 @@ npm run test:all
 npm run test:package
 ```
 
-Cover profile loading, destination detection, installed agent routes, and preservation of local project files on reinstall. Test a representative migration on the real engine versions before claiming runtime coverage for a route.
+Cover profile loading, the adapter (detection, static checks and reference graph on small fixture projects), installed agent routes, and preservation of local project files on reinstall. `tests/unit/engine-adapters.test.js` checks that every supported engine has an adapter. Run a representative migration on the real engine versions before raising the support level or claiming runtime coverage for a route.

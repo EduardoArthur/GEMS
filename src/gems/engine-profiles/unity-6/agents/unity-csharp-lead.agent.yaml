@@ -44,7 +44,7 @@ capabilities:
       - "Destination profile `target_implementation` and `environment` guidance"
     steps:
       - "Run `gems attempt start --unit <id> --actor <your-registered-agent>`."
-      - "Run `gems assets transfer --actor <your-registered-agent>`; write the `adapt` targets yourself from the originals, following `_gems/migration/knowledge/unity-6/`."
+      - "Run `gems assets transfer --actor <your-registered-agent>`; write the `adapt` targets yourself from the originals, following `_gems/migration/knowledge/unity-6/` when it exists and otherwise the profile's `target_implementation` guidance."
       - "Pick the component that owns each source responsibility; map initialization to `Awake`/`Start`, per-step logic to `FixedUpdate` with `Time.fixedDeltaTime` set from the source game speed, and drawing to renderers."
       - "Keep serialized fields for values the scenes and Prefabs supply; pair event subscription and unsubscription across component lifetimes."
       - "Keep each transferred asset next to its `.meta`; reference assets through serialized fields, never by creating replacements."

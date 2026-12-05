@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
-import { dirname, extname, join, posix, relative, sep } from 'node:path';
-import { parseLenientJson } from './static-checks.js';
+import { dirname, extname, join, relative } from 'node:path';
+import { engineAdapter, projectSkip } from './engine-adapters.js';
+import { toPosix } from './project-files.js';
 
 /**
  * Original content without the model: a deterministic inventory of the source, transfer of mapped files,
  * and the provenance and binding checks that show whether the destination really uses the originals.
+ * What differs per engine (content records, reference graph, transfer extras) comes from its adapter.
  */
 export const inventoryFile = 'source-inventory.json';
 export const contentReportFile = 'content-report.json';
@@ -15,10 +17,7 @@ export const mediaExtensions = new Set([
   '.wav', '.ogg', '.mp3', '.flac', '.aif', '.aiff', '.ttf', '.otf', '.fnt',
   '.fbx', '.obj', '.gltf', '.glb', '.blend', '.mp4', '.webm', '.ogv'
 ]);
-const skip = new Set(['.git', '.godot', '.import', '.vs', 'Library', 'Temp', 'Logs', 'obj', 'Intermediate', 'Saved', 'DerivedDataCache', 'Binaries', 'node_modules', '_gems']);
-const serializedUnity = /\.(?:unity|prefab|asset|mat|controller|anim|overrideController)$/i;
 
-const toPosix = path => path.split(sep).join('/');
 export const contentId = path => path.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
 const isMedia = path => mediaExtensions.has(extname(path).toLowerCase());
 
@@ -38,7 +37,7 @@ async function walk(root, exclude = new Set()) {
       return;
     }
     for (const entry of entries) {
-      if (skip.has(entry.name) || exclude.has(entry.name)) continue;
+      if (projectSkip.has(entry.name) || exclude.has(entry.name)) continue;
       const path = join(directory, entry.name);
       if (entry.isDirectory()) await visit(path);
       else if (entry.isFile()) files.push(toPosix(relative(root, path)));
@@ -48,71 +47,12 @@ async function walk(root, exclude = new Set()) {
   return files.sort();
 }
 
-const text = async path => readFile(path, 'utf8').catch(() => '');
+const reader = root => file => readFile(join(root, file), 'utf8').catch(() => '');
 
-/** References between project files, as the engine resolves them. Returns Map(from -> Set(to)). */
-async function referenceGraph(root, files, engineId) {
-  const graph = new Map();
-  const add = (from, to) => {
-    if (!graph.has(from)) graph.set(from, new Set());
-    graph.get(from).add(to);
-  };
-  if (engineId === 'godot-4') {
-    for (const file of files.filter(item => /\.(?:tscn|tres|gd|cs|godot)$/i.test(item))) {
-      for (const match of (await text(join(root, file))).matchAll(/"res:\/\/([^"]+?)(?:::[^"]*)?"/g)) add(file, match[1]);
-    }
-  } else if (engineId === 'gamemaker-2026') {
-    for (const file of files.filter(item => /\.yyp?$/i.test(item))) {
-      for (const match of (await text(join(root, file))).matchAll(/"path"\s*:\s*"([^"]+)"/g)) add(file, match[1]);
-      const [folder, name, own] = file.split('/');
-      if (own === `${name}.yy`) {
-        for (const member of files.filter(item => item.startsWith(`${folder}/${name}/`) && item !== file)) add(file, member);
-      }
-    }
-  } else if (engineId === 'unity-6') {
-    const byGuid = new Map();
-    for (const meta of files.filter(item => item.endsWith('.meta'))) {
-      const guid = /^guid:\s*([0-9a-f]{32})/m.exec(await text(join(root, meta)))?.[1];
-      if (guid) byGuid.set(guid, meta.slice(0, -'.meta'.length));
-    }
-    for (const file of files.filter(item => serializedUnity.test(item))) {
-      for (const match of (await text(join(root, file))).matchAll(/guid:\s*([0-9a-f]{32})/g)) {
-        if (byGuid.has(match[1])) add(file, byGuid.get(match[1]));
-      }
-    }
-  }
-  return graph;
-}
-
-async function classify(root, file, engineId) {
-  const extension = extname(file).toLowerCase();
-  if (isMedia(file) || (engineId === 'unreal-5' && extension === '.uasset')) return 'asset';
-  if (engineId === 'godot-4' && /\.(?:tscn|tres|res)$/.test(extension)) {
-    const content = await text(join(root, file));
-    if (/type="(?:TileMap|TileMapLayer)"/.test(content)) return 'map';
-    if (/\[gd_resource[^\]]*type="(?:SpriteFrames|Animation|AnimationLibrary)"/.test(content)) return 'animation';
-    return null;
-  }
-  if (engineId === 'gamemaker-2026' && extension === '.yy') {
-    const [folder, name, own] = file.split('/');
-    if (own !== `${name}.yy`) return null;
-    if (folder === 'rooms') return 'map';
-    if (folder === 'sequences') return 'animation';
-    if (folder === 'sprites') {
-      try {
-        return (parseLenientJson(await text(join(root, file))).frames?.length ?? 0) > 1 ? 'animation' : null;
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  }
-  if (engineId === 'unity-6') {
-    if (extension === '.unity') return 'map';
-    if (extension === '.anim' || extension === '.controller') return 'animation';
-  }
-  if (engineId === 'unreal-5' && extension === '.umap') return 'map';
-  return null;
+/** Media is content for every engine; the adapter recognizes the engine's maps, animations and native assets. */
+async function contentKind(adapter, file, read) {
+  if (isMedia(file)) return 'asset';
+  return adapter.contentKind ? adapter.contentKind(file, read) : null;
 }
 
 /**
@@ -120,10 +60,12 @@ async function classify(root, file, engineId) {
  * with the files that reference it, and a revision digest of the whole tree.
  */
 export async function scanSource(sourceRoot, engineId) {
+  const adapter = engineAdapter(engineId);
+  const read = reader(sourceRoot);
   const files = await walk(sourceRoot);
   const hashes = {};
   for (const file of files) hashes[file] = await fileDigest(join(sourceRoot, file));
-  const graph = await referenceGraph(sourceRoot, files, engineId);
+  const graph = adapter.references ? await adapter.references(files, read) : new Map();
   const referencedBy = new Map();
   for (const [from, targets] of graph) {
     for (const target of targets) {
@@ -133,7 +75,7 @@ export async function scanSource(sourceRoot, engineId) {
   }
   const authored = [];
   for (const file of files) {
-    const kind = await classify(sourceRoot, file, engineId);
+    const kind = await contentKind(adapter, file, read);
     if (!kind) continue;
     const users = referencedBy.get(file) ?? [];
     authored.push({ id: contentId(file), kind, path: file, sha256: hashes[file], used: users.length > 0, referenced_by: users.slice(0, 5) });
@@ -157,43 +99,16 @@ export async function destinationMedia(projectRoot, outputFolder) {
   return media;
 }
 
-const unrealPackage = target => {
-  const path = target.replace(/\.uasset$/i, '');
-  const folder = posix.dirname(path).replace(/^Content(?=\/|$)/, '/Game');
-  return { destination_path: folder === '.' ? '/Game' : folder, destination_name: posix.basename(path) };
-};
-
-function unrealImportScript(tasks) {
-  const lines = [
-    'import unreal',
-    '',
-    '# Generated by gems assets transfer. Run with:',
-    '# UnrealEditor-Cmd.exe <project.uproject> -run=pythonscript -script=<this file>',
-    'tasks = []'
-  ];
-  for (const task of tasks) {
-    lines.push(
-      'task = unreal.AssetImportTask()',
-      `task.filename = ${JSON.stringify(task.filename)}`,
-      `task.destination_path = ${JSON.stringify(task.destination_path)}`,
-      `task.destination_name = ${JSON.stringify(task.destination_name)}`,
-      'task.automated = True',
-      'task.save = True',
-      'tasks.append(task)'
-    );
-  }
-  lines.push('unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)', '');
-  return lines.join('\n');
-}
-
 /**
  * Copy the mapped originals of one unit into the destination. `copy` and same-format `import` move the
- * bytes; Unity assets get a .meta with a stable GUID; Unreal imports are staged with a Python import script;
- * `adapt` is reported for the implementer.
+ * bytes, followed by the adapter's extra step (Unity writes a .meta). An `import` into another format is
+ * staged for the engine's importer when the adapter has one (Unreal); otherwise, like `adapt`, it is
+ * reported for the implementer.
  */
 export async function transferContent({ artifacts, engineId, sourceRoot, mappings, originals }) {
+  const adapter = engineAdapter(engineId);
   const items = [];
-  const unrealTasks = [];
+  const imports = [];
   for (const mapping of mappings) {
     const original = originals.get(mapping.source_id);
     const from = join(sourceRoot, original.path);
@@ -203,13 +118,13 @@ export async function transferContent({ artifacts, engineId, sourceRoot, mapping
     if (mapping.mode === 'adapt') {
       result = 'needs-adaptation';
     } else if (mapping.mode === 'import' && !sameFormat) {
-      if (engineId !== 'unreal-5') {
+      if (!adapter.nativeImport) {
         result = 'needs-adaptation';
       } else {
         const staged = join(artifacts.outputRoot, 'import-staging', original.path);
         await mkdir(dirname(staged), { recursive: true });
         await copyFile(from, staged);
-        unrealTasks.push({ filename: staged, ...unrealPackage(mapping.target) });
+        imports.push(adapter.nativeImport.task(mapping, staged));
         result = 'staged-for-import';
       }
     } else {
@@ -221,21 +136,14 @@ export async function transferContent({ artifacts, engineId, sourceRoot, mapping
         await copyFile(from, target);
         result = 'copied';
       }
-      if (engineId === 'unity-6' && toPosix(mapping.target).startsWith('Assets/')) {
-        const meta = `${target}.meta`;
-        if (!(await stat(meta).catch(() => null))) {
-          const guid = createHash('sha256').update(`gems:${mapping.source_id}`).digest('hex').slice(0, 32);
-          await writeFile(meta, `fileFormatVersion: 2\nguid: ${guid}\n`);
-          result += '+meta';
-        }
-      }
+      if (adapter.afterCopy) result += await adapter.afterCopy({ target, mapping });
     }
     items.push({ source_id: mapping.source_id, source: original.path, target: mapping.target, mode: mapping.mode, result });
   }
   let importScript = null;
-  if (unrealTasks.length) {
-    importScript = 'unreal-import.py';
-    await writeFile(join(artifacts.outputRoot, importScript), unrealImportScript(unrealTasks));
+  if (imports.length) {
+    importScript = adapter.nativeImport.file;
+    await writeFile(join(artifacts.outputRoot, importScript), adapter.nativeImport.script(imports));
   }
   const counts = {};
   for (const item of items) counts[item.result] = (counts[item.result] ?? 0) + 1;
@@ -248,10 +156,11 @@ export function contentSummary(report) {
   return Object.fromEntries(Object.entries(report).filter(([key]) => !omitted.has(key)));
 }
 
-/** Destination files that reference each path, by the destination engine's rules. */
-async function destinationReferences(projectRoot, outputFolder, engineId) {
+/** Destination files referenced by any project file, by the engine's rules; null when the adapter cannot read references. */
+async function destinationReferences(adapter, projectRoot, outputFolder) {
+  if (!adapter.references) return null;
   const files = await walk(projectRoot, new Set([outputFolder.split('/')[0]]));
-  const graph = await referenceGraph(projectRoot, files, engineId);
+  const graph = await adapter.references(files, reader(projectRoot));
   const referenced = new Set();
   for (const targets of graph.values()) for (const target of targets) referenced.add(target);
   return referenced;
@@ -261,8 +170,8 @@ async function destinationReferences(projectRoot, outputFolder, engineId) {
  * Provenance and binding of original content in the destination.
  * - new media: destination media that is neither in the install baseline, nor a mapping target, nor a
  *   byte-identical copy of an original;
- * - binding: each preserved target is referenced by a scene, resource, script or project record
- *   (unknown for Unreal, whose assets are binary).
+ * - binding: each preserved target is referenced by a scene, resource, script or project record. It is
+ *   `unknown` when the adapter cannot read references (Unreal assets are binary).
  */
 export async function contentReport({ artifacts, engineId, authored, excluded = [], mappings, baseline }) {
   const outputFolder = toPosix(relative(artifacts.projectRoot, artifacts.outputRoot));
@@ -272,7 +181,7 @@ export async function contentReport({ artifacts, engineId, authored, excluded = 
   const newMedia = Object.entries(media)
     .filter(([path, digest]) => !targets.has(path) && !originalHashes.has(digest) && baseline?.[path] !== digest)
     .map(([path]) => path);
-  const references = engineId === 'unreal-5' ? null : await destinationReferences(artifacts.projectRoot, outputFolder, engineId);
+  const references = await destinationReferences(engineAdapter(engineId), artifacts.projectRoot, outputFolder);
   const exists = async path => Boolean(await stat(join(artifacts.projectRoot, path)).catch(() => null));
   const items = [];
   for (const mapping of mappings.filter(item => item.mode !== 'exception')) {
@@ -302,4 +211,3 @@ export async function contentReport({ artifacts, engineId, authored, excluded = 
     missing_targets: items.filter(item => item.binding === 'missing').map(item => item.target).slice(0, 20)
   };
 }
-

@@ -2,7 +2,7 @@
  * Handles file system operations
  */
 
-import { mkdir, writeFile, readFile, copyFile, readdir, stat, access } from 'fs/promises';
+import { mkdir, writeFile, readFile, copyFile, readdir, access } from 'fs/promises';
 import { join, dirname } from 'path';
 import yaml from 'js-yaml';
 
@@ -125,12 +125,5 @@ export class FileManager {
     } catch {
       return [];
     }
-  }
-
-  /**
-   * Get file stats
-   */
-  async getStats(filePath) {
-    return await stat(filePath);
   }
 }

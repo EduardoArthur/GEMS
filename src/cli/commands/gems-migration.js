@@ -84,13 +84,13 @@ export function registerMigrationCommands(program) {
 
   program.command('project').description('Maintain destination project records')
     .command('register')
-    .description('Register new GameMaker resources in the .yyp and new event files in their object\'s eventList')
+    .description('Register new resources in the project records, for engines that keep a registry (GameMaker: .yyp and eventList)')
     .option('--actor <name>', 'Person or agent registering the records', 'gems-engine-specialist')
     .action(async ({ actor }) => print(await (await Migration.load()).registerProject(actor)));
 
   program.command('assets').description('Move original content into the destination')
     .command('transfer')
-    .description('Copy the open attempt\'s mapped originals, write Unity .meta files and stage Unreal imports')
+    .description('Copy the open attempt\'s mapped originals and run the engine\'s transfer step (Unity .meta files, Unreal import script)')
     .requiredOption('--actor <name>', 'Implementer assigned to the open attempt')
     .action(async ({ actor }) => print(await (await Migration.load()).transferAssets(actor)));
 

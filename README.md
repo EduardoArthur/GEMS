@@ -41,7 +41,7 @@ The interactive installer asks which assistant to configure and which validation
 | `windsurf` | A GEMS rule in `.windsurf/rules/` that routes commands to the installed agent instructions. |
 | `none` | Load `_gems/core/agents/gems-orchestrator.md` manually, then type `*init`. |
 
-The Orchestrator dispatches tasks and records workflow decisions. Use native delegation when available. On manual integrations, explicitly hand off to the designated role before acting. The Engine Specialist changes the destination and submits attempts. The Equivalence Verifier submits the verdict for the handed-off candidate.
+The Orchestrator dispatches tasks and records workflow decisions. Use native delegation when available. On manual integrations, explicitly hand off to the designated role before acting. The destination engine's implementation lead changes the destination and submits attempts; the Engine Specialist takes that work when the engine has no lead for the language. The Equivalence Verifier submits the verdict for the handed-off candidate.
 
 ### Reinstall or change settings
 
@@ -63,12 +63,12 @@ Reinstallation refreshes the distributed agents, workflows, and managed instruct
 | `*plan` | Migration Planner | Propose a versioned strategy, units, technical checks, and equivalence criteria. |
 | `*review` | Orchestrator | Show the current plan in chat so the developer can review it at their pace. |
 | `*approve` | Orchestrator | Record the developer's explicit approval of the plan previously displayed in chat. |
-| `*implement` | Engine Specialist | Register an attempt before editing. Apply the approved scope, run the planned checks, and record the candidate. |
+| `*implement` | Implementation lead | Register an attempt before editing. Apply the approved scope, run the planned checks, and record the candidate. |
 | `*verify` | Equivalence Verifier | Evaluate the current candidate against the agreed criteria and record evidence. |
 | `*handoff` | Orchestrator | Preview what the next role receives and identify blockers. |
 | `*status` and `*resume` | Orchestrator | Read the recorded phase, blockers, and any open attempt. |
 
-The Orchestrator starts each turn with `gems next`, which names the role, command, capability and CLI commands of the next action from the recorded state. Each agent is a set of procedures (capabilities) traced to the migration model, with inputs, numbered steps, a definition of done and rejection criteria. Engine knowledge (project formats, asset import, error catalogs) lives in `_gems/migration/knowledge/<engine>/` and route recipes in `_gems/migration/recipes/`, loaded only when a capability needs them. The agents read the workflow instructions from `_gems/migration/workflows/` and use templates from `_gems/migration/templates/`. The source project is a read-only reference. Operations that would write to the source use a separate working copy. An upgrade from an older Markdown setup starts with `*init` to confirm its details for the structured record.
+The Orchestrator starts each turn with `gems next`, which names the role, command, capability and CLI commands of the next action from the recorded state. Each agent is a set of procedures (capabilities) traced to the migration model, with inputs, numbered steps, a definition of done and rejection criteria. Engine knowledge (project formats, asset import, error catalogs) lives in `_gems/migration/knowledge/<engine>/`, so far for Godot 4 and GameMaker, and route recipes in `_gems/migration/recipes/`, loaded only when a capability needs them. The other engines rely on their profile guidance. The agents read the workflow instructions from `_gems/migration/workflows/` and use templates from `_gems/migration/templates/`. The source project is a read-only reference. Operations that would write to the source use a separate working copy. An upgrade from an older Markdown setup starts with `*init` to confirm its details for the structured record.
 
 After `*plan` or `*review`, the Orchestrator presents the strategy, units, checks, and criteria in a normal chat message. Reply with an explicit decision such as `Aprovo r1` after reading it. GEMS checks that the content still matches the SHA-256 shown during review before recording the approval. The transition to implementation is a separate action.
 
@@ -120,7 +120,7 @@ When a new revision is approved after `gems replan`, units whose definition did 
 
 The Verifier reviews the recorded results for the candidate and flags gaps as inconclusive. The CLI requires a matching report submission before it accepts delivery. These checks govern the GEMS command and record paths. The assistant host controls filesystem and terminal access. For research reporting, see the [Prometheus implementation deviations](docs/prometheus-implementation-deviations.md).
 
-Map source scripts to destination scripts or classes with equivalent responsibilities. Map engine-owned bindings and settings to the corresponding destination configuration. Derive acceptance criteria from reproducible behaviors in the approved source scope. A confirmed divergence outside the approved tolerance fails the criterion. Missing or unreliable evidence makes it inconclusive. The [Godot 4 → Unreal 5 recipe](src/gems/modules/migration/templates/godot-to-unreal.md) is installed with the migration templates.
+Map source scripts to destination scripts or classes with equivalent responsibilities. Map engine-owned bindings and settings to the corresponding destination configuration. Derive acceptance criteria from reproducible behaviors in the approved source scope. A confirmed divergence outside the approved tolerance fails the criterion. Missing or unreliable evidence makes it inconclusive. Route recipes cover [GameMaker → Godot 4](src/gems/modules/migration/recipes/gamemaker-2026-to-godot-4.md), [Godot 4 → GameMaker](src/gems/modules/migration/recipes/godot-4-to-gamemaker-2026.md) and [Godot 4 → Unreal 5](src/gems/modules/migration/recipes/godot-4-to-unreal-5.md).
 
 Original assets, maps and animations are preserved by default, and GEMS checks it without the model:
 
@@ -130,7 +130,7 @@ Original assets, maps and animations are preserved by default, and GEMS checks i
 
 Map each in-scope ID in the plan under `content_mappings`. Use `copy` for byte identity, `import` for native assets, or `adapt` for a format conversion that preserves authored data. Confirm that the game actually uses the mapped assets, map layout and animation frames. Substitutions and exclusions are listed in the review and require `--accept-content-exceptions` with the reviewed digest after the developer explicitly accepts them.
 
-Use `gems evidence assets asset-map.json` with a mapping saved inside the migration output folder. For example:
+The steps above cover identity and binding for new migrations. Plans recorded before the content inventory, or criteria that cite asset identity directly, can use `gems evidence assets asset-map.json` with a mapping saved inside the migration output folder:
 
 ~~~json
 [
@@ -139,7 +139,7 @@ Use `gems evidence assets asset-map.json` with a mapping saved inside the migrat
 ]
 ~~~
 
-Copy portable assets directly through the filesystem. `copy` confirms the expected paths and byte identity. `import` and `adapt` record both hashes and check presence at the destination path. Use the playable and final scenarios to compare the authored data, resource bindings and playback. Save one inventory result for the batch when citing it as evidence.
+`copy` confirms the expected paths and byte identity. `import` and `adapt` record both hashes and check presence at the destination path. Use the playable and final scenarios to compare the authored data, resource bindings and playback.
 
 `gems evidence bundle packaged-smoke --scenario "Play, pause, retry and restart" --revision r1 --candidate CANDIDATE --file results/smoke.json` writes `evidence-runs/packaged-smoke.json`. Reference that manifest from each criterion it supports. GEMS verifies its plan, candidate and file hashes in the final verification. For Standard, keep the summarized results and the raw evidence the approved criteria cite. Store intermediate captures in a scratch directory and retain raw captures as planned in Audit. Bundling preserves the referenced files.
 
@@ -169,7 +169,7 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 | `gems env check` | Verify `migration-environment.json`: executables, tool versions and preflight commands. Exit status 1 means a failure. |
 | `gems env show` | Show the environment record and whether its last check is current. |
 | `gems source scan` | Inventory the source into `source-inventory.json`: file hashes, authored content and references. |
-| `gems project register` | GameMaker: add new resources to the `.yyp` and new event files to their object's `eventList`, copying an entry the project already has. |
+| `gems project register` | Register new resources where the destination engine keeps a project registry. GameMaker: new resources go into the `.yyp` and new event files into their object's `eventList`, copying an entry the project already has. |
 | `gems assets transfer --actor <name>` | Copy the open attempt's mapped originals, write Unity `.meta` files and stage Unreal imports. |
 | `gems check content` | Report new media and unused originals, and write `content-report.json`. Exit status 1 means a blocker. |
 | `gems check coverage` | Report the source functions and events with a `src:` counterpart in the destination, and write `coverage-report.json`. |
@@ -201,7 +201,7 @@ The delivery contract checks the plan and candidate identities, planned technica
 | --- | --- |
 | `_gems/_config/project-config.yaml` | Destination configuration and the CLI entry path. |
 | `_gems/_config/manifest.yaml` | Installed GEMS version, modules, and distributed artifact paths. |
-| `_gems/core/` and `_gems/migration/` | Agent definitions, compiled menus, workflows, templates, and engine profiles. |
+| `_gems/core/` and `_gems/migration/` | Agent definitions, compiled menus, workflows, templates, knowledge packs, route recipes, and engine profiles. |
 | `_gems/_state/history/` | Recorded phase, approval, attempts, and history. |
 | `_gems-output/` | Migration records, attempt reports, and evidence. |
 | Integration files | Project instructions and agent registrations for the selected assistant. |

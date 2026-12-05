@@ -7,6 +7,7 @@ import { FileManager } from '../../tools/installer/lib/file-manager.js';
 import { GitignoreGenerator } from '../../tools/installer/lib/gitignore-generator.js';
 import { ModuleManager } from '../../tools/installer/lib/module-manager.js';
 import { destinationMedia } from './content.js';
+import { engineAdapter } from './engine-adapters.js';
 import { EngineProfileManager, supportedEngines } from './engine-profiles.js';
 import { MigrationState } from './migration-state.js';
 import { separateEnvironment, separatedExecution } from './technical-checks.js';
@@ -73,7 +74,7 @@ export class GemsInstaller {
     }
     await this.writeProjectConfig(engineSpecialists);
 
-    const gitignore = GitignoreGenerator.generate(this.config.targetEngine, {
+    const gitignore = GitignoreGenerator.generate(engineAdapter(this.config.targetEngine).gitignore, {
       outputFolder: this.outputFolder
     });
     await this.files.writeNewFile(join(this.targetDir, '.gitignore'), gitignore);

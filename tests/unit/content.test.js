@@ -105,6 +105,9 @@ test('checks Unity bindings through .meta GUIDs and Unreal as unknown', async ()
     assert.deepEqual([unity.bound, unity.unbound_targets], [1, ['Assets/Food.png']]);
     const unreal = await contentReport({ artifacts: artifactsAt(path), engineId: 'unreal-5', authored, mappings, baseline: null });
     assert.deepEqual([unreal.unknown_binding, unreal.unbound, unreal.baseline_known], [2, 0, false]);
+    // An engine without a reference graph cannot tell an unused original from a used one.
+    const other = await contentReport({ artifacts: artifactsAt(path), engineId: 'other-engine', authored, mappings, baseline: {} });
+    assert.deepEqual([other.unknown_binding, other.unbound, other.arr], [2, 0, 1]);
   }, 'gems-content-unity');
 });
 

@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { contentReportFile, contentSummary, inventoryFile, scanSource, transferContent } from './content.js';
 import { coverageReportFile, coverageSummary } from './coverage.js';
-import { registerProject } from './gamemaker.js';
+import { engineAdapter } from './engine-adapters.js';
 import { checkEnvironment, readEnvironment, resolveCheck } from './environment.js';
 import { reasonSignature } from './failure-classes.js';
 import { runQuickChecks } from './quick-checks.js';
@@ -247,13 +247,13 @@ export class Migration {
     return result;
   }
 
-  /** Provenance and binding report, written to the output folder as evidence. */
-  /** Symbol coverage report, written to the output folder as evidence. */
+  /** Register new resources in the destination's project records, for engines that keep a registry (GameMaker). */
   async registerProject(actor) {
-    if (this.artifacts.config.target_engine !== 'gamemaker-2026') {
+    const adapter = engineAdapter(this.artifacts.config.target_engine);
+    if (!adapter.register) {
       return { registered_resources: [], registered_events: [], note: 'This destination engine discovers resources from the file system; nothing to register.' };
     }
-    const result = await registerProject(this.artifacts.projectRoot);
+    const result = await adapter.register(this.artifacts.projectRoot);
     const current = await this.state.current();
     await this.state.commit(current, current.state, {
       type: 'project-registered', actor, resources: result.registered_resources.length, events: result.registered_events.length
@@ -261,6 +261,7 @@ export class Migration {
     return result;
   }
 
+  /** Symbol coverage report, written to the output folder as evidence. */
   async coverageCheck(actor) {
     const { state } = await this.state.current();
     const report = await this.contracts.coverageReport(state);
@@ -270,6 +271,7 @@ export class Migration {
     return { ...report, report: coverageReportFile };
   }
 
+  /** Provenance and binding report, written to the output folder as evidence. */
   async contentCheck(actor) {
     const { state } = await this.state.current();
     const plan = await this.contracts.plan(state, state.phase !== 'planning');

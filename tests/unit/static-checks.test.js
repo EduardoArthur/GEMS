@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { parseLenientJson, staticChecks } from '../../src/gems/static-checks.js';
+import { parseLenientJson } from '../../src/gems/engine-profiles/gamemaker-2026/project-records.js';
+import { staticChecks } from '../../src/gems/static-checks.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 async function project(root, files) {

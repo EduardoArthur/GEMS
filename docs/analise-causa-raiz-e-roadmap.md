@@ -67,6 +67,8 @@ Preciso de uma destas fontes: o quadro exportado em PDF ou SVG, PNGs por região
 
 ## 3. Fluxo do código
 
+Esta seção descreve o código no commit `0809196`, que é o objeto da análise. O fluxo atual, depois das Fases 1 a 6, está em [Arquitetura e fluxo completo](arquitetura-e-fluxo.md).
+
 ### 3.1 Componentes
 
 ```mermaid
@@ -247,7 +249,7 @@ Exemplos plausíveis no destino Godot [H]: export templates ausentes para a vers
 | RC-14 | **Os agentes de engine do gdks nunca foram instalados pelo GEMS**, e depois foram apagados e recriados com cerca de um terço do tamanho. | Instalação com `modules: ['migration']` em `6c922ae`; tabela do §4 [C/M] |
 | RC-15 | **Faltam SOPs.** Cada papel central tem uma ação em um parágrafo de prosa abstrata, por exemplo "Map source scripts to destination scripts with equivalent responsibilities". O gdks tinha várias ações por agente, templates, checklists, critérios de rejeição e formato de saída. | [Agentes de migração](../src/gems/modules/migration/agents/) [C] |
 | RC-16 | **A altitude da prosa está errada.** O texto é detalhista no protocolo (hash, `--retry-launch`, ordem de aprovações) e vago na engenharia (formatos de projeto, mapeamento de APIs, erros comuns). É o par de falhas que o guia de engenharia de contexto da Anthropic descreve: lógica frágil codificada no prompt e orientação de alto nível demais. | Composição: 59 % governança e 5 % domínio no núcleo [M] |
-| RC-17 | **Não há conhecimento carregado sob demanda.** Existe uma única receita de rota ([godot-to-unreal.md](../src/gems/modules/migration/templates/godot-to-unreal.md), 21 linhas) e nenhum catálogo de erros ou referência de formato de projeto por engine. | [templates/](../src/gems/modules/migration/templates/) [C] |
+| RC-17 | **Não há conhecimento carregado sob demanda.** Existe uma única receita de rota (`templates/godot-to-unreal.md`, 21 linhas; hoje em [recipes/godot-4-to-unreal-5.md](../src/gems/modules/migration/recipes/godot-4-to-unreal-5.md)) e nenhum catálogo de erros ou referência de formato de projeto por engine. | [templates/](../src/gems/modules/migration/templates/) [C] |
 | RC-18 | **Ferramentas com saída verbosa.** As instruções de diagnóstico e planejamento chamam `gems status` sem `--summary`, que imprime o estado completo com fingerprints e evidências de todas as tentativas. | [diagnosis/instructions.md:3](../src/gems/modules/migration/workflows/diagnosis/instructions.md#L3), [planning/instructions.md:3](../src/gems/modules/migration/workflows/planning/instructions.md#L3) [C] |
 
 Restaurar os agentes do gdks como estavam **não resolveria** o problema. Eles geravam documentação e especificações para jogos novos ("Gabi", templates de classe e de prompt). O que vale reaproveitar é a **estrutura**: várias capacidades por agente, templates de saída, checklists, critérios de rejeição e uma pasta de conhecimento por engine (prevista em `engines/_shared/engine-interface.yaml`). O conteúdo precisa ser de migração.
@@ -325,6 +327,8 @@ flowchart TB
 ### 6.3 Adaptador de engine
 
 Cada engine implementa a mesma interface. É a versão executável do perfil de engine atual.
+
+**Situação:** as Fases 1 a 5 implementaram estas operações espalhadas pelo núcleo, com comparações de ID de engine em `content.js`, `static-checks.js`, `migration.js` e no instalador, e um módulo próprio do GameMaker. Elas foram reunidas depois em `engine-profiles/<engine>/adapter.js`, junto do perfil e dos agentes ([arquitetura e fluxo, §6.4](arquitetura-e-fluxo.md#64-adaptadores-de-engine)). `probe`, `smoke`, `build` e `test` são comandos do registro de ambiente, orientados pelo perfil; `classify` usa padrões compartilhados por todas as engines.
 
 | Operação | Entrada | Saída para o agente | Exemplo Godot 4 |
 | --- | --- | --- | --- |

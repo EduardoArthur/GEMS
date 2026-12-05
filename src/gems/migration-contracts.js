@@ -231,7 +231,8 @@ export class MigrationContracts {
     const setup = await this.artifacts.read('setup');
     const sourceRoot = await this.artifacts.verifySource(setup.data);
     const outputFolder = relative(this.artifacts.projectRoot, this.artifacts.outputRoot).split(sep).join('/');
-    return coverageReport(await sourceSymbols(sourceRoot, inventory.scripts ?? []), await destinationAnnotations(this.artifacts.projectRoot, outputFolder));
+    const symbols = await sourceSymbols(sourceRoot, inventory.scripts ?? [], inventory.source_engine ?? setup.data.source_engine);
+    return coverageReport(symbols, await destinationAnnotations(this.artifacts.projectRoot, outputFolder));
   }
 
   async inventory(state) {

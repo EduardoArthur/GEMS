@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { eventFileName, objectEvents, parseEventFile, parseLenientJson, registerProject } from '../../src/gems/gamemaker.js';
+import { eventFileName, objectEvents, parseEventFile, parseLenientJson, registerProject } from '../../src/gems/engine-profiles/gamemaker-2026/project-records.js';
 import { staticChecks } from '../../src/gems/static-checks.js';
 import { withSandbox } from '../helpers/sandbox.js';
 

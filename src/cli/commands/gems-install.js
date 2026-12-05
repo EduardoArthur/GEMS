@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import inquirer from 'inquirer';
 import { FileManager } from '../../../tools/installer/lib/file-manager.js';
 import { ideChoices } from '../../../tools/installer/lib/ide-config.js';
+import { detectEngines } from '../../gems/engine-adapters.js';
 import { supportedEngines } from '../../gems/engine-profiles.js';
 import { GemsInstaller } from '../../gems/installer.js';
 import { defaultValidationProfile, validationProfiles } from '../../gems/validation-profiles.js';
@@ -14,16 +15,11 @@ const profileChoices = [
   { value: 'audit', name: 'Audit — retain raw evidence and approved extra measurements' }
 ];
 
-async function detectEngines(targetDir, files) {
+/** Each engine adapter recognizes its own project markers at the destination root. */
+async function findEngines(targetDir, files) {
   const entries = await readdir(targetDir, { withFileTypes: true });
-  const projectFiles = entries.filter(entry => entry.isFile()).map(entry => entry.name.toLowerCase());
-  const markers = {
-    'unreal-5': projectFiles.some(file => file.endsWith('.uproject')),
-    'godot-4': projectFiles.includes('project.godot'),
-    'unity-6': await files.exists(join(targetDir, 'ProjectSettings', 'ProjectVersion.txt')),
-    'gamemaker-2026': projectFiles.some(file => file.endsWith('.yyp'))
-  };
-  return Object.keys(markers).filter(engine => markers[engine]);
+  const rootFiles = entries.filter(entry => entry.isFile()).map(entry => entry.name.toLowerCase());
+  return detectEngines({ rootFiles, exists: path => files.exists(join(targetDir, path)) });
 }
 
 export async function installGems(options, targetDir = process.cwd(), ask = process.stdin.isTTY && process.stdout.isTTY ? inquirer.prompt : null) {
@@ -32,7 +28,7 @@ export async function installGems(options, targetDir = process.cwd(), ask = proc
   const installed = await files.exists(configPath);
   if (options.requireExisting && !installed) throw new Error('GEMS is not installed in this project. Run gems install first.');
   const existing = installed ? await files.readYaml(configPath) : null;
-  const detected = await detectEngines(targetDir, files);
+  const detected = await findEngines(targetDir, files);
   const interactive = !options.yes && Boolean(ask);
   let targetEngine = options.engine || existing?.target_engine;
 

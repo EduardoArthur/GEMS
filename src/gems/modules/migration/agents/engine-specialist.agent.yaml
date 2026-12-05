@@ -52,7 +52,7 @@ actions:
 capabilities:
   port-unit:
     goal: Port one approved unit with its original content, passing the quick check.
-    knowledge: ["`_gems/migration/recipes/<source>-to-<destination>.md`", "`_gems/migration/knowledge/<destination engine>/project-format.md`", "`_gems/migration/knowledge/<destination engine>/import-and-assets.md`"]
+    knowledge: ["`_gems/migration/recipes/<source>-to-<destination>.md` when present", "`_gems/migration/knowledge/<destination engine>/project-format.md` and `import-and-assets.md` when present", "Destination profile `target_implementation` guidance"]
     steps:
       - "Run `gems attempt start --unit <id> --actor <your-registered-agent>`."
       - "Run `gems assets transfer --actor <your-registered-agent>`; write the `adapt` targets yourself from the originals."

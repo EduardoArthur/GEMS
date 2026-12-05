@@ -67,7 +67,7 @@ migration_guidance:
     - Inspect project settings, input actions, main scene, autoloads, scene instances, signal connections, scripts, and resources. Trace which behavior is authored in scenes and which is established at runtime.
   target_planning:
     - Map source scripts to the relevant Godot scripts and node roles. Translate settings and editor-owned bindings into project settings, scenes, or resources according to where the source behavior uses them.
-    - Plan one editor playthrough of an original stage before release export. Confirm the exact Godot executable, editor version, and the export preset and matching templates for the selected platform before approving package checks.
+    - Plan the first playable observation of an original stage before release export, as a smoke check when the stage runs headless and otherwise as one editor playthrough. Confirm the exact Godot executable, editor version, and the export preset and matching templates for the selected platform before approving package checks.
     - Map the source layout, placed instances, visual layers, and animation metadata to Godot scenes and resources. Preserve original image and audio bytes where Godot can import them directly. Preserve authored data through format conversions.
   target_implementation:
     - Compose reusable PackedScenes and nodes around gameplay roles. Inspect exported resource slots, scene overrides, and producer-to-consumer signal connections. Follow the existing conventions for editor connections and connections made in `_ready()`.

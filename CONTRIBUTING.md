@@ -26,7 +26,7 @@ GEMS uses Node.js 20 or newer. Use the local CLI and package checks to verify ch
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feature/my-feature`
 3. Make your changes
-4. Run `npm test` and `npm run validate:schemas`.
+4. Run `npm test` and `npm run validate:schemas`. On Windows with Node 20, run the tests from Git Bash (`node --test tests/unit/*.test.js tests/integration/*.test.js`), because `cmd` does not expand the globs.
 5. Run `npm run lint` and `npm run test:package`.
 6. Commit with clear messages
 7. Push and create a Pull Request
@@ -73,8 +73,10 @@ gems/
 ├── tools/
 │   ├── installer/   # Agent compilation, file operations, and IDE integration
 │   └── validator/   # Agent, workflow, profile, and artifact schemas
+├── research/        # Experiment harness, protocol and ablation specifications
+├── scripts/         # Markdown lint and schema validation
 ├── docs/            # Documentation
-└── tests/           # Unit, integration, and package tests
+└── tests/           # Unit, integration, package and harness tests
 ```
 
 ## Questions?

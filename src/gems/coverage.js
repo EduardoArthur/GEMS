@@ -1,5 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { join, relative } from 'node:path';
+import { engineAdapter, projectSkip } from './engine-adapters.js';
+import { toPosix } from './project-files.js';
 
 /**
  * Symbol coverage: every source function or event should have a destination counterpart annotated with
@@ -7,12 +9,9 @@ import { join, relative, sep } from 'node:path';
  */
 export const coverageReportFile = 'coverage-report.json';
 const codeFiles = /\.(?:gd|cs|gml|cpp|h|hpp|js|ts|lua|py)$/i;
-const skip = new Set(['.git', '.godot', 'Library', 'Temp', 'Intermediate', 'Saved', 'DerivedDataCache', 'Binaries', 'node_modules', '_gems']);
 const keywords = new Set(['if', 'for', 'foreach', 'while', 'switch', 'catch', 'using', 'return', 'new', 'lock', 'sizeof', 'typeof', 'nameof']);
 
-const toPosix = path => path.split(sep).join('/');
-
-function symbolsOf(file, text) {
+function symbolsOf(file, text, adapter) {
   const names = new Set();
   const collect = pattern => {
     for (const match of text.matchAll(pattern)) {
@@ -20,7 +19,8 @@ function symbolsOf(file, text) {
       if (!keywords.has(match[match.length - 1])) names.add(name);
     }
   };
-  if (/^objects\/[^/]+\/[A-Za-z]+_[^/]+\.gml$/i.test(file)) return [null];
+  // An event handler file (GameMaker) is one symbol, whatever it declares.
+  if (adapter.eventScript?.(file)) return [null];
   if (/\.gml$/i.test(file) || /\.(?:js|ts)$/i.test(file)) collect(/\bfunction\s+([A-Za-z_]\w*)\s*\(/g);
   else if (/\.gd$/i.test(file)) collect(/^\s*(?:static\s+)?func\s+([A-Za-z_]\w*)\s*\(/gm);
   else if (/\.cs$/i.test(file)) collect(/^\s*(?:(?:public|private|protected|internal|static|virtual|override|async|sealed|abstract|new|extern|unsafe)\s+)+[\w<>[\],.?\s]+?\s+([A-Za-z_]\w*)\s*\(/gm);
@@ -32,11 +32,12 @@ function symbolsOf(file, text) {
 }
 
 /** Functions and events of the source scripts; a file without declarations counts as one symbol. */
-export async function sourceSymbols(sourceRoot, scripts) {
+export async function sourceSymbols(sourceRoot, scripts, engineId) {
+  const adapter = engineAdapter(engineId);
   const symbols = [];
   for (const file of scripts.filter(item => !/\.h(?:pp)?$/i.test(item))) {
     const text = await readFile(join(sourceRoot, file), 'utf8').catch(() => '');
-    for (const symbol of symbolsOf(file, text)) symbols.push({ file, symbol });
+    for (const symbol of symbolsOf(file, text, adapter)) symbols.push({ file, symbol });
   }
   return symbols;
 }
@@ -44,7 +45,7 @@ export async function sourceSymbols(sourceRoot, scripts) {
 /** `src:` annotations in destination code, by source file. An annotation without a symbol covers the whole file. */
 export async function destinationAnnotations(projectRoot, outputFolder) {
   const annotations = new Map();
-  const exclude = new Set([...skip, outputFolder.split('/')[0]]);
+  const exclude = new Set([...projectSkip, outputFolder.split('/')[0]]);
   async function visit(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
       if (exclude.has(entry.name)) continue;
