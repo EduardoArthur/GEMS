@@ -68,5 +68,7 @@ migration_guidance:
     - "Preflight: compile the empty destination once with Igor for the target platform to confirm the runtime, SDK and license before planning."
     - "Build: Igor with the project file, runtime path, user folder and target, for example `--project=<yyp> --rp=<runtime> --uf=<user folder> -- Windows PackageZip`."
     - "Test: a run of a test room or build that exits with a status code, or an approved scripted scenario against the packaged build."
+    - "Quick: GEMS parses `.yy` and `.yyp` records (trailing commas included) and checks that every resource path exists and every resource folder is registered in the project."
+    - "Smoke: no headless run is assumed; plan a short developer session for the first playable room unless a test build that exits with a status code is available."
   consult_when:
     - Equivalence depends on initialization or event order, persistent instances, room layers, collision masks or physics, resource bindings, or a runtime or platform limitation.

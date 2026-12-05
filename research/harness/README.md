@@ -133,3 +133,13 @@ node research/harness/bin/gems-harness.js report research/experiments/runs
 ```
 
 Quando o GEMS registra um `environment_block`, o desenvolvedor roteirizado encerra a execução com `environment-block`: corrigir a máquina é tarefa de uma pessoa.
+
+## Cenários do agente roteirizado
+
+| Cenário | O que injeta | Antes da Fase 1/2 (`0809196`) | Depois |
+| --- | --- | --- | --- |
+| `happy` | Nada | Fluxo completo | Fluxo completo, com checagem rápida e smoke |
+| `env-failure` | Executável de build inexistente | Comando no plano, falha no build final, replanejamento | Comando no registro de ambiente, `gems env check` falha na configuração |
+| `broken-reference` | Cena aponta `res://scripts/snak.gd` | Erro só no teste final, autocorreção reabre a unidade jogável e pede nova aprovação | `gems check quick` acusa dentro da unidade, corrigido na mesma tentativa |
+
+`report` recalcula as medidas de processo a partir do histórico do GEMS preservado em cada `target/`, então definições novas de métricas valem também para execuções antigas.

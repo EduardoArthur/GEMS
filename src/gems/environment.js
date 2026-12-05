@@ -22,7 +22,8 @@ export function resolveCheck(environment, check) {
   if (!check.uses) return check.command;
   const entry = environment?.checks.find(item => item.id === check.uses);
   if (!entry) throw new Error(`Environment check ${check.uses} is missing. Add it to migration-environment.json and run gems env check.`);
-  if (entry.kind !== check.kind) throw new Error(`Environment check ${check.uses} is a ${entry.kind} check, but ${check.id} is a ${check.kind} check.`);
+  const expected = check.kind === 'playable-observation' ? 'smoke' : check.kind;
+  if (entry.kind !== expected) throw new Error(`Environment check ${check.uses} is a ${entry.kind} check, but ${check.id} needs a ${expected} check.`);
   return entry.command;
 }
 

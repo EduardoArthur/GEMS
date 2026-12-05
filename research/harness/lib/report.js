@@ -1,5 +1,6 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readHistory, summarizeHistory } from './metrics.js';
 
 export async function findRuns(root) {
   const runs = [];
@@ -10,7 +11,11 @@ export async function findRuns(root) {
       if (entry.isDirectory()) await walk(path);
       else if (entry.name === 'run.json') {
         const record = JSON.parse(await readFile(path, 'utf8'));
-        if (record.schema_version === 1 && record.outcome && record.outcome.reason !== 'prepared-only') runs.push(record);
+        if (record.schema_version !== 1 || !record.outcome || record.outcome.reason === 'prepared-only') continue;
+        // Process measures are recomputed from the preserved GEMS history, so new metric definitions apply to old runs.
+        const history = record.workspace?.target ? await readHistory(record.workspace.target).catch(() => []) : [];
+        if (history.length) record.process = summarizeHistory(history);
+        runs.push(record);
       }
     }
   }
@@ -45,6 +50,9 @@ export const columns = [
   ['launch_failures', run => (run.process.check_failures.launch ?? 0) + (run.process.check_failures['launch-permission'] ?? 0)],
   ['repair_blocks', run => run.process.repair_blocks], ['advance_blocked', run => run.process.advance_blocked],
   ['env_checks_failed', run => run.process.environment_checks_failed ?? null], ['environment_blocks', run => run.process.environment_blocks ?? null],
+  ['validation_approvals', run => run.process.validation_approvals],
+  ['quick_checks', run => run.process.quick_checks ?? null], ['quick_check_failures', run => run.process.quick_check_failures ?? null],
+  ['smoke_runs', run => run.process.smoke_runs ?? null],
   ['developer_continue', run => run.tokens.turns.by_rule.continue ?? 0],
   ['developer_decisions', run => run.tokens.turns.count - (run.tokens.turns.by_rule.continue ?? 0)],
   ['source_media', run => run.content.source_media], ['arr_bytes', run => run.content.arr_bytes], ['new_media', run => run.content.new_media],

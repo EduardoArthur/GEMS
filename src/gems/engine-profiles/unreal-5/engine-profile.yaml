@@ -77,5 +77,7 @@ migration_guidance:
     - "Preflight: build the editor target once (`Engine/Build/BatchFiles/Build.bat <Project>Editor Win64 Development -Project=<uproject> -WaitMutex`) to confirm the C++ toolchain before planning."
     - "Build: `RunUAT.bat BuildCookRun -project=<uproject> -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -archive -archivedirectory=<dir> -unattended`."
     - "Test: automation tests through `UnrealEditor-Cmd.exe <uproject> -ExecCmds=\"Automation RunTests <filter>;Quit\" -unattended -nullrhi`, or a packaged smoke test that exits with a status code."
+    - "Quick: GEMS checks `.uproject` modules and the `#include \"<File>.generated.h\"` rule of reflected headers without the engine; compiling is the build."
+    - "Smoke: an automation test that loads the first map, run through `UnrealEditor-Cmd.exe <uproject> -ExecCmds=\"Automation RunTests <filter>;Quit\" -unattended -nullrhi`."
   consult_when:
     - An approved unit crosses native and Blueprint behavior, depends on a plugin or replication, or requires editor actions that cannot be verified from the source files.

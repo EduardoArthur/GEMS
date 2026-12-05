@@ -147,8 +147,12 @@ function validateUnits({ units, final_validation_unit: finalId, playable_validat
       if (check.kind === 'playable-observation' && (unit.id !== playableId || check.command)) {
         throw new Error('The playable observation belongs to the first playable unit and uses no executable check command.');
       }
-      if (!technical && check.uses) throw new Error(`Only build and test checks may use environment checks: ${check.id}.`);
+      const smoke = check.kind === 'playable-observation' && check.uses;
+      if (!technical && check.uses && !smoke) throw new Error(`Only build, test and playable checks may use environment checks: ${check.id}.`);
       if (technical && environment !== undefined) validateEnvironmentReference(check, environment, unit.id);
+      if (smoke && environment !== undefined && environment.checks.find(item => item.id === check.uses)?.kind !== 'smoke') {
+        throw new Error(`Playable check ${check.id} uses ${check.uses}, which must be a smoke check in migration-environment.json.`);
+      }
       if (separateRoles && technical && !check.command && !check.uses) throw new Error(`Give validation check ${check.id} an executable command.`);
       if (separateRoles && !technical && check.command) throw new Error(`Only build and test checks may declare commands: ${check.id}.`);
     }

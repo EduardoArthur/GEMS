@@ -166,6 +166,10 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     await mkdir(dirname(destinationMap), { recursive: true });
     await writeFile(destinationMap, map);
     assert.deepEqual(json(['resume']).changed_paths, unit.paths);
+    assert.equal(json(['check', 'quick', '--actor', implementer]).passed, true);
+    for (const check of unit.technical_checks.filter(item => item.uses)) {
+      assert.equal(json(['attempt', 'run', attempt.id, '--check', check.id, '--actor', implementer]).outcome, 'passed');
+    }
     const observation = 'observations/first-playable.json';
     await output(observation, { scene: 'original stage', action: 'move', result: 'movement observed in the editor' });
     await output(`attempts/${attempt.id}.json`, await fromTemplate('implementation', {

@@ -25,7 +25,10 @@ async function fixture(root, { separated = false, environment = false } = {}) {
   const configPath = join(destination, '_gems', '_config', 'project-config.yaml');
   const config = yaml.load(await readFile(configPath, 'utf8'));
   if (!separated) delete config.execution_policy;
-  if (!environment) delete config.environment_policy;
+  if (!environment) {
+    delete config.environment_policy;
+    delete config.validation_policy;
+  }
   await writeFile(configPath, yaml.dump(config));
   const put = async (name, value) => {
     const path = join(destination, '_gems-output', name);

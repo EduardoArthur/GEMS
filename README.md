@@ -86,6 +86,19 @@ New plans with the `separated-roles` policy designate a `playable_validation_uni
 
 Before the final build and test, the Orchestrator presents the commands for separate approval in chat. The approval binds the attempt ID, approved plan content, and candidate file hashes. A new attempt or changed inputs require a new review. Collect any display or audio observations planned for delivery during this validation.
 
+### Incremental validation
+
+Each level of validation has a known cost, so checks run where an error is cheapest to fix:
+
+| Level | When | What runs | Approval |
+| --- | --- | --- | --- |
+| Environment | Setup and diagnosis | `gems env check`: executables, versions, preflight commands | None |
+| Quick | After each set of edits, and automatically at `gems attempt finish` | `gems check quick`: static project checks plus the environment's `quick` commands, cached by file content | None |
+| Smoke | First playable unit | The environment's `smoke` command through `gems attempt run`, up to `smoke_budget` runs per attempt (3 by default) | None |
+| Build and test | Final unit | The environment's `build` and `test` commands through `gems attempt run` | Developer |
+
+The static checks need no engine. They resolve the references the engine would load: `res://` paths in Godot scenes, resources, scripts and project settings; resource paths and project registration in GameMaker `.yy` and `.yyp` records (trailing commas included); `.meta` files and GUIDs in Unity; `.uproject` modules and `.generated.h` includes in Unreal; and JSON syntax. `gems attempt finish` refuses a unit with a failing quick check, and a smoke result counts only for the files it ran on.
+
 ### Environment record and failure routing
 
 `migration-environment.json` lists the tool executables and the exact build, test and preflight commands for this machine. Use `_gems/migration/templates/environment.json` and the destination profile's `environment` guidance. `gems env check` locates every executable, checks tool versions, runs the preflight commands (for example a headless project import) and prints a short summary of each failure. The diagnosis cannot be handed off until the current record passes. Correcting a path or an interpreter changes only this record: run the check again and approve the validation again, and the plan stays approved. Windows `.cmd` and `.bat` commands run through the shell automatically.
@@ -137,6 +150,7 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 | `gems status [--full]` | Show the phase, candidate, attempt IDs, environment and repair blocks, and contract blockers. `--full` prints the complete state with file fingerprints and evidence. |
 | `gems env check` | Verify `migration-environment.json`: executables, tool versions and preflight commands. Exit status 1 means a failure. |
 | `gems env show` | Show the environment record and whether its last check is current. |
+| `gems check quick [files...]` | Run the static project checks and the quick commands for the open attempt's paths or the given files. Exit status 1 means an error. |
 | `gems history [--phase <phase>]` | Read recorded events, optionally by phase. |
 | `gems validate` | Check the current contract. Exit status 1 means the transition has blockers. |
 | `gems handoff [--format json]` | Preview the current transition, receiving role, records, and blockers. Default output is Markdown. Exit status 1 means the handoff is blocked. |

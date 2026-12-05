@@ -498,6 +498,27 @@ No caminho sem falha, as duas versões têm os mesmos 11 turnos. Os tokens desse
 | R2.2 | Observação jogável executável (smoke headless) ou tarefa explícita ao desenvolvedor | M | Evidências jogáveis com execução registrada: 100 % |
 | R2.3 | Orçamentos por nível da pirâmide | P | Execuções por nível |
 
+**Situação: R2.1 a R2.3 implementados** a partir do commit `e28d5b0`, ainda sem commit.
+
+| Item | Como ficou |
+| --- | --- |
+| R2.1 | `static-checks.js` resolve, sem engine, as referências que a engine carregaria: `res://` em cenas, recursos, scripts e `project.godot` (Godot); caminhos e registro de recursos em `.yy`/`.yyp` com vírgulas finais (GameMaker); `.meta`, GUIDs duplicados e órfãos (Unity); módulos do `.uproject` e `#include "*.generated.h"` (Unreal); e sintaxe JSON. `gems check quick` soma essas checagens aos comandos `quick` do registro de ambiente (por exemplo o parser de GDScript), com cache por conteúdo de arquivo e no máximo 20 linhas de saída. `gems attempt finish` recusa uma unidade com checagem rápida falhando e registra o caso no histórico. |
+| R2.2 | A checagem jogável pode usar um comando `smoke` do registro de ambiente. Roda com `gems attempt run` sem aprovação do desenvolvedor, pode repetir após correção e só vale para os arquivos em que rodou. Sem smoke, a observação continua a cargo do desenvolvedor. |
+| R2.3 | Checagens rápidas sem limite (baratas e em cache); smoke limitado por `smoke_budget` (3 por tentativa); build e teste final continuam com aprovação humana. Os perfis de engine descrevem o que cada nível usa em cada engine. |
+
+**Medição no harness, sem modelo:**
+
+| Cenário | Métrica | GEMS `0809196` | Fases 1 e 2 |
+| --- | --- | ---: | ---: |
+| `broken-reference` (cena aponta `res://scripts/snak.gd`) | Turnos | 13 | 11 |
+| | Tentativas (falhas) | 4 (1) | 2 (0) |
+| | Aprovações de validação | 2 | 1 |
+| | Onde o erro apareceu | Teste final | `gems check quick`, dentro da unidade |
+| `env-failure` | Turnos / replanejamentos | 16 / 1 | 11 / 0 |
+| `happy` | Turnos / tentativas | 11 / 2 | 11 / 2 |
+
+O caminho sem falha não ganhou turnos nem tentativas com os novos níveis de validação. Os tokens desses cenários são sintéticos; a magnitude com agentes LLM depende da linha de base (R0.4).
+
 ### Fase 3 — Conteúdo original
 
 | ID | Entrega | Tam. | Hipótese e métrica |

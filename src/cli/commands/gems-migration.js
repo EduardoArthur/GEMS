@@ -51,6 +51,16 @@ export function registerMigrationCommands(program) {
       print(result);
       if (!result.passed) process.exitCode = 1;
     });
+  program.command('check').description('Run cheap checks while implementing')
+    .command('quick [files...]')
+    .description('Static project checks and quick commands for the open attempt\'s paths or the given files')
+    .option('--actor <name>', 'Person or agent running the check', 'gems-engine-specialist')
+    .action(async (files, { actor }) => {
+      const result = await (await Migration.load()).quickCheck(actor, files ?? []);
+      print(result);
+      if (!result.passed) process.exitCode = 1;
+    });
+
   env.command('show')
     .description('Show the environment record and the last recorded check')
     .action(async () => {

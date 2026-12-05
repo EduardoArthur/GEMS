@@ -72,5 +72,7 @@ migration_guidance:
     - "Preflight: `-batchmode -nographics -quit -projectPath . -logFile <file>` opens the project once, imports assets and compiles scripts. Batch mode needs an activated license."
     - "Build: `-batchmode -quit -projectPath . -executeMethod <static build method> -logFile <file>`, where the method calls `BuildPipeline.BuildPlayer` for the approved platform."
     - "Test: `-batchmode -projectPath . -runTests -testPlatform PlayMode -testResults <file>` with the Unity Test Framework package."
+    - "Quick: compiling needs the editor, so rely on the GEMS static checks, which flag assets without `.meta`, duplicated GUIDs and references to GUIDs that no `.meta` defines."
+    - "Smoke: `-batchmode -nographics -projectPath . -executeMethod <static method>` that loads the first scene, checks it and exits with a status code."
   consult_when:
     - Success depends on serialization, prefab overrides, asset import or packaging, or update-order assumptions across components.

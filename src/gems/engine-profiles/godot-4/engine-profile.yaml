@@ -73,5 +73,7 @@ migration_guidance:
     - "Preflight: `--headless --path . --import` imports the destination once (Godot 4.2 and later; on 4.0 and 4.1 use `--headless --path . --editor --quit`)."
     - "Build: `--headless --path . --export-release \"<preset>\" <output>`. It needs the preset in `export_presets.cfg` and export templates installed for the same editor version; add a preflight export of the empty project to catch missing templates before planning."
     - "Test: a headless run of a test scene or script that ends with `get_tree().quit(<status>)`, so the exit code reports the result."
+    - "Quick: `--headless --path . --check-only --script {file}` parses one changed script (kind `quick`, `extensions: [\".gd\"]`, `per_file: true`). GEMS also checks every `res://` reference in scenes, resources, scripts and project settings without the engine."
+    - "Smoke: run the first playable scene headless with a script that checks its state and calls `get_tree().quit(<status>)`; `--quit-after <frames>` bounds the run."
   consult_when:
     - The migration depends on scene-tree lifecycles, signal order, editor-generated resources, or physics timing assumptions that are missing from the evidence.

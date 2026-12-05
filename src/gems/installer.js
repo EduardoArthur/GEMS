@@ -119,6 +119,8 @@ export class GemsInstaller {
       execution_policy: separatedExecution,
       environment_policy: separateEnvironment,
       max_replans: existing?.max_replans ?? 2,
+      validation_policy: 'incremental',
+      smoke_budget: existing?.smoke_budget ?? 3,
       runtime: runtimeEntry ? { entry: runtimeEntry } : existing?.runtime,
       settings: {
         ...existing?.settings,

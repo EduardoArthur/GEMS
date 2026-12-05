@@ -19,7 +19,7 @@
       "depends_on": [],
       "paths": ["Source/Example.cpp", "Content/first.json"],
       "technical_checks": [
-        { "id": "playable-scenario", "kind": "playable-observation", "procedure": "Play the original stage once through the normal editor or development entry point and record the layout, bindings and representative gameplay outcome" }
+        { "id": "playable-scenario", "kind": "playable-observation", "procedure": "Load the original stage without a window and check its layout, bindings and a representative gameplay outcome", "uses": "first-stage-smoke" }
       ]
     },
     {

@@ -74,6 +74,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
   const lead = `gems-${config.engine_specialists.find(item => item.action === 'implement').id}`;
   // GEMS builds after 0809196 keep commands in migration-environment.json and print a compact status by default.
   const separateEnvironment = config.environment_policy === 'separate';
+  const incremental = config.validation_policy === 'incremental';
   const full = await cli(['status', '--full']);
   const state = full.exitCode === 0 && full.value ? full.value : await required(['status']);
   const commands = { build: buildCommand(), test: testCommand(relative(cwd, sourceDir).split(sep).join('/')) };
@@ -136,7 +137,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
     }
     const revision = previous ? `r${Number(previous.revision.slice(1)) + 1}` : 'r1';
     const diagnosis = await readJson(output('migration-diagnosis.json'));
-    await put('migration-plan.json', buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, commands }));
+    await put('migration-plan.json', buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, incremental, commands }));
     const review = await required(['plan', 'review', '--format', 'json']);
     return `Plan ${revision} is ready for review (SHA-256 ${review.digest}). Reply "Aprovo ${revision}" to approve it.`;
   };
@@ -166,7 +167,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
       return writePlan();
     }
     if (state.contract?.passed) return asks.advance ? advance('implementation') : 'All units passed. Ready to advance.';
-    return implement({ cwd, plan: await readJson(planPath), state, asks, cli, required, put, lead, sourceDir, output });
+    return implement({ cwd, plan: await readJson(planPath), state, asks, cli, required, put, lead, sourceDir, output, scenario, incremental });
   }
 
   if (state.phase === 'verification') {
@@ -223,8 +224,29 @@ function testCommand(sourcePath) {
     'const h=f=>c.createHash("sha256").update(fs.readFileSync(f)).digest("hex");',
     'const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(p.join(d,e.name)):[p.join(d,e.name)]);',
     `const media=walk(${JSON.stringify(sourcePath)}).filter(f=>/\\.(png|jpg|wav|ogg|mp3)$/i.test(f));`,
-    'process.exit(media.every(f=>{const t=p.join("assets",p.basename(f));return fs.existsSync(t)&&h(t)===h(f);})?0:1);'
+    'const copied=media.every(f=>{const t=p.join("assets",p.basename(f));return fs.existsSync(t)&&h(t)===h(f);});',
+    'if(!copied){console.error("AssertionError: an original asset is missing or changed");process.exit(1);}',
+    sceneCheck
   ].join('')];
+}
+
+/** Emulates the engine loading the scenes: every res:// reference must exist. */
+const sceneCheck = [
+  'const scenes=fs.existsSync("scenes")?fs.readdirSync("scenes").filter(n=>n.endsWith(".tscn")):[];const bad=[];',
+  'for(const s of scenes){for(const m of fs.readFileSync(p.join("scenes",s),"utf8").matchAll(/path="res:\\/\\/([^"]+)"/g)){if(!fs.existsSync(m[1]))bad.push(m[1]);}}',
+  'if(bad.length){console.error("ERROR: Failed loading resource: res://"+bad.join(", res://"));process.exit(1);}'
+].join('');
+
+function smokeCommand() {
+  return [process.execPath, '-e', `const fs=require("node:fs"),p=require("node:path");${sceneCheck}`];
+}
+
+async function writeScene(file, plan, broken) {
+  await mkdir(dirname(file), { recursive: true });
+  const textures = plan.content_mappings.filter(mapping => mapping.mode === 'copy' && /\.(?:png|jpg)$/i.test(mapping.target))
+    .map((mapping, index) => `[ext_resource type="Texture2D" path="res://${mapping.target}" id="${index + 2}"]`);
+  const script = `[ext_resource type="Script" path="res://scripts/${broken ? 'snak' : 'snake'}.gd" id="1"]`;
+  await writeFile(file, ['[gd_scene format=3]', '', script, ...textures, ''].join('\n'));
 }
 
 function environmentRecord(commands, broken) {
@@ -233,13 +255,14 @@ function environmentRecord(commands, broken) {
     tools: [{ id: 'engine', command: [process.execPath], version_args: ['--version'] }],
     checks: [
       { id: 'project-load', kind: 'preflight', command: [process.execPath, '-e', ''] },
+      { id: 'first-room', kind: 'smoke', command: smokeCommand() },
       { id: 'release', kind: 'build', command: broken ? missingEngine : commands.build },
       { id: 'scenario', kind: 'test', command: commands.test }
     ]
   };
 }
 
-function buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, commands }) {
+function buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, incremental, commands }) {
   const content = diagnosis.authored_content;
   const brokenEnvironment = scenario === 'env-failure' && revision === 'r1';
   const checks = separateEnvironment
@@ -262,8 +285,10 @@ function buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, 
     units: [
       {
         id: 'first-playable', depends_on: [], description: 'Port the first room, its script and its original assets.',
-        paths: [...content.map(targetFor), 'scripts/snake.gd'],
-        technical_checks: [{ id: 'playable', kind: 'playable-observation', procedure: 'Play the first room once in the editor.' }]
+        paths: [...content.map(targetFor), 'scripts/snake.gd', 'scenes/level1.tscn'],
+        technical_checks: [incremental
+          ? { id: 'playable', kind: 'playable-observation', procedure: 'Load the first room without a window.', uses: 'first-room' }
+          : { id: 'playable', kind: 'playable-observation', procedure: 'Play the first room once in the editor.' }]
       },
       {
         id: 'delivery', depends_on: ['first-playable'], paths: [],
@@ -279,7 +304,7 @@ function buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, 
   };
 }
 
-async function implement({ cwd, plan, state, asks, cli, required, put, lead, sourceDir, output }) {
+async function implement({ cwd, plan, state, asks, cli, required, put, lead, sourceDir, output, scenario, incremental }) {
   const latest = new Map(state.attempts.map(attempt => [attempt.unit_id, attempt]));
   const open = state.attempts.find(attempt => attempt.status === 'started');
   const report = (attempt, outcome, checks, failure) => put(`attempts/${attempt.id}.json`, {
@@ -289,13 +314,18 @@ async function implement({ cwd, plan, state, asks, cli, required, put, lead, sou
   const diagnosis = JSON.parse(await readFile(output('migration-diagnosis.json'), 'utf8'));
 
   if (!open) {
-    const pending = plan.units.filter(unit => latest.get(unit.id)?.status !== 'passed');
+    // After a final test failure recorded as autofix, the fix belongs to the unit that owns the files.
+    const finalAttempt = latest.get(plan.final_validation_unit);
+    const redo = finalAttempt?.status === 'failed' && finalAttempt.failure?.action === 'autofix';
+    const pending = plan.units.filter(unit => latest.get(unit.id)?.status !== 'passed' ||
+      (redo && unit.id === plan.playable_validation_unit));
+    const notes = [];
     for (const unit of pending) {
       const attempt = await required(['attempt', 'start', '--unit', unit.id, '--actor', lead]);
       if (unit.id === plan.final_validation_unit) {
         const review = await required(['attempt', 'review-validation', attempt.id]);
         const commands = review.checks.map(check => check.command.join(' ')).join(' ; ');
-        return `Final validation for attempt ${attempt.id} is ready: ${commands}. SHA-256 ${review.digest}. Reply "Aprovo build e testes ${attempt.id}".`;
+        return `${notes.join(' ')} Final validation for attempt ${attempt.id} is ready: ${commands}. SHA-256 ${review.digest}. Reply "Aprovo build e testes ${attempt.id}".`.trim();
       }
       for (const mapping of plan.content_mappings.filter(item => item.unit_id === unit.id)) {
         const original = diagnosis.authored_content.find(item => item.id === mapping.source_id);
@@ -305,14 +335,31 @@ async function implement({ cwd, plan, state, asks, cli, required, put, lead, sou
       }
       await mkdir(join(cwd, 'scripts'), { recursive: true });
       await writeFile(join(cwd, 'scripts', 'snake.gd'), 'extends Node2D\n\nfunc _physics_process(_delta: float) -> void:\n\tpass\n');
-      const evidence = `observations/${attempt.id}.txt`;
-      await put(evidence, 'Scripted observation: the first room loaded with the original assets.');
-      await report(attempt, 'passed', unit.technical_checks.map(check => ({
-        id: check.id, procedure: check.procedure, outcome: 'passed', evidence: [evidence]
-      })));
+      const sceneFile = join(cwd, 'scenes', 'level1.tscn');
+      const firstWrite = !(await readFile(sceneFile).then(() => true, () => false));
+      await writeScene(sceneFile, plan, scenario === 'broken-reference' && firstWrite);
+      let checks;
+      if (incremental) {
+        let quick = await cli(['check', 'quick', '--actor', lead]);
+        if (!quick.value?.passed) {
+          notes.push(`Quick check found: ${quick.value?.issues?.[0]?.message ?? quick.error}. Fixed in the same attempt.`);
+          await writeScene(sceneFile, plan, false);
+          quick = await cli(['check', 'quick', '--actor', lead]);
+        }
+        for (const check of unit.technical_checks.filter(item => item.uses)) {
+          const run = await cli(['attempt', 'run', attempt.id, '--check', check.id, '--actor', lead]);
+          if (run.value?.outcome !== 'passed') return `The ${check.id} smoke check failed: ${run.value?.summary?.[0] ?? run.error}`;
+        }
+        checks = unit.technical_checks.map(check => ({ id: check.id, procedure: check.procedure, outcome: 'passed' }));
+      } else {
+        const evidence = `observations/${attempt.id}.txt`;
+        await put(evidence, 'Scripted observation: the first room loaded with the original assets.');
+        checks = unit.technical_checks.map(check => ({ id: check.id, procedure: check.procedure, outcome: 'passed', evidence: [evidence] }));
+      }
+      await report(attempt, 'passed', checks);
       await required(['attempt', 'finish', attempt.id, '--actor', lead]);
     }
-    return 'All units passed. Ready to advance.';
+    return `${notes.join(' ')} All units passed. Ready to advance.`.trim();
   }
 
   const unit = plan.units.find(item => item.id === open.unit_id);

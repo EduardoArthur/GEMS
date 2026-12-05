@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 export const harnessRepository = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const runtimes = ['codex', 'claude', 'scripted'];
-export const scriptedScenarios = ['happy', 'env-failure'];
+export const scriptedScenarios = ['happy', 'env-failure', 'broken-reference'];
 
 const defaultIde = { codex: 'codex', claude: 'claude-code', scripted: 'none' };
 const defaultCommand = { codex: 'codex', claude: 'claude', scripted: null };

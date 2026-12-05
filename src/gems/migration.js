@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { checkEnvironment, readEnvironment, resolveCheck } from './environment.js';
 import { reasonSignature } from './failure-classes.js';
+import { runQuickChecks } from './quick-checks.js';
 import { MigrationArtifacts } from './migration-artifacts.js';
 import { MigrationContracts, changedPaths, handoffs, passedAttempts, unitDigests, unitScope } from './migration-contracts.js';
 import { MigrationState } from './migration-state.js';
@@ -12,6 +13,9 @@ const coordinator = 'gems-orchestrator';
 const verifier = 'gems-equivalence-verifier';
 const separatesRoles = state => state.approval?.execution_policy === separatedExecution;
 const separatesEnvironment = state => state.approval?.environment_policy === separateEnvironment;
+const incrementalValidation = 'incremental';
+const validatesIncrementally = state => state.approval?.validation_policy === incrementalValidation;
+const defaultSmokeBudget = 3;
 const maxFailedAttempts = 3;
 
 function requireActor(actor, expected) {
@@ -25,6 +29,14 @@ function currentRuns(attempt) {
 function launchWasDenied(run) {
   return run?.failure_kind === launchPermissionFailure ||
     (run?.outcome === 'failed' && /^spawn\b.*\b(?:EPERM|EACCES)\b/i.test(run.error ?? ''));
+}
+
+function quickSummary(result) {
+  return {
+    passed: result.passed, errors: result.errors, warnings: result.warnings,
+    commands_run: result.commands_run, commands_cached: result.commands_cached,
+    rules: [...new Set(result.issues.map(issue => issue.rule).filter(Boolean))]
+  };
 }
 
 function environmentBlocker(block) {
@@ -183,6 +195,43 @@ export class Migration {
     return { passed: result.passed, failures, results: result.results, ...(cleared && { cleared_block: cleared.check_id ?? cleared.unit_id }) };
   }
 
+  async optionalEnvironment() {
+    try {
+      return (await readEnvironment(this.artifacts)).data;
+    } catch {
+      return null;
+    }
+  }
+
+  async runQuick(files) {
+    return runQuickChecks({
+      artifacts: this.artifacts, engineId: this.artifacts.config.target_engine, files,
+      environment: await this.optionalEnvironment(), execute: this.executeCheck
+    });
+  }
+
+  /**
+   * Level 0 validation: static project checks plus the environment record's quick commands, over the open
+   * attempt's paths or the given files. Records the outcome without changing the migration state.
+   */
+  async quickCheck(actor, files = []) {
+    const { state } = await this.state.current();
+    const open = state.attempts.find(attempt => attempt.status === 'started');
+    let targets = files;
+    if (!targets.length) {
+      if (!open) throw new Error('Open an attempt or name the files to check.');
+      const plan = await this.contracts.plan(state);
+      targets = plan.data.units.find(unit => unit.id === open.unit_id).paths;
+    }
+    for (const file of targets) this.artifacts.destinationPath(file);
+    const result = await this.runQuick(targets);
+    const latest = await this.state.current();
+    await this.state.commit(latest, latest.state, {
+      type: 'quick-check', actor, attempt_id: open?.id ?? null, trigger: 'command', ...quickSummary(result)
+    });
+    return result;
+  }
+
   async reviewPlan() {
     const { state } = await this.state.current();
     const { data, digest } = await this.contracts.plan(state, false);
@@ -207,6 +256,7 @@ export class Migration {
     if (exceptions) approval.content_exceptions_accepted = true;
     if (policy === separatedExecution) approval.execution_policy = policy;
     if (environmentPolicy === separateEnvironment) approval.environment_policy = environmentPolicy;
+    if (this.artifacts.config.validation_policy === incrementalValidation) approval.validation_policy = incrementalValidation;
     approval.unit_digests = unitDigests(plan.data);
     const carried = carryAttempts(current.state.carryover, plan, approval.unit_digests);
     const attempts = current.state.carryover ? carried : current.state.attempts;
@@ -360,6 +410,10 @@ export class Migration {
   async runCheck(id, checkId, actor, retryLaunch = false) {
     const current = await this.state.current();
     const { state } = current;
+    if (validatesIncrementally(state)) {
+      const smoke = await this.smokeCheck(state, id, checkId);
+      if (smoke) return this.runSmoke(current, smoke, actor);
+    }
     const { attempt, plan, unit, checks } = await this.validationAttempt(state, id, actor);
     const check = checks.find(item => item.id === checkId);
     if (!check) throw new Error(`Unknown build or test check: ${checkId}.`);
@@ -391,12 +445,49 @@ export class Migration {
       throw new Error('Build and tests require explicit approval of this attempt and candidate. Run gems attempt review-validation.');
     }
     if (!runs.length) await this.artifacts.verifyContent(plan.data, unitScope(plan.data.units, unit.id));
-    const run = { id: randomUUID(), check_id: checkId, actor, outcome: 'running' };
+    const run = { id: randomUUID(), check_id: checkId, kind: check.kind, actor, outcome: 'running' };
     const started = { ...attempt, check_runs: [...runs, run], validation_inputs: inputs };
+    return this.executeRun(current, started, run, check.command, actor);
+  }
+
+  /** The playable unit's smoke check, when the plan runs it from the environment record. */
+  async smokeCheck(state, id, checkId) {
+    const attempt = state.attempts.find(item => item.id === id && item.status === 'started');
+    if (!attempt || state.phase !== 'implementation') return null;
+    const plan = await this.contracts.plan(state);
+    if (attempt.unit_id !== plan.data.playable_validation_unit) return null;
+    const unit = plan.data.units.find(item => item.id === attempt.unit_id);
+    const check = unit.technical_checks.find(item => item.id === checkId);
+    if (check?.kind !== 'playable-observation' || !check.uses) return null;
+    return { attempt, check };
+  }
+
+  /**
+   * Level 2 validation: a short scripted run of the first playable stage. It needs no developer approval and
+   * may repeat after a correction, within the configured budget per attempt.
+   */
+  async runSmoke(current, { attempt, check }, actor) {
+    if (separatesRoles(current.state)) requireActor(actor, attempt.actor);
+    const runs = (attempt.check_runs ?? []).filter(run => run.check_id === check.id);
+    if (runs.some(run => run.outcome === 'running')) throw new Error('The smoke check is already running.');
+    const budget = this.artifacts.config.smoke_budget ?? defaultSmokeBudget;
+    if (runs.length >= budget) {
+      throw new Error(`The smoke budget (${budget} runs) is used up for this attempt. Report the latest summary to the Orchestrator.`);
+    }
+    const command = resolveCheck((await readEnvironment(this.artifacts)).data, check);
+    // The smoke result stands for the files as they were when it ran.
+    const inputs = await this.artifacts.fingerprints(Object.keys(attempt.before));
+    const run = { id: randomUUID(), check_id: check.id, kind: check.kind, actor, outcome: 'running', inputs };
+    return this.executeRun(current, { ...attempt, check_runs: [...(attempt.check_runs ?? []), run] }, run, command, actor);
+  }
+
+  async executeRun(current, started, run, command, actor) {
+    const { state } = current;
+    const id = started.id;
     await this.state.commit(current, { ...state, attempts: state.attempts.map(item => item.id === id ? started : item) }, {
       type: 'technical-check-started', actor, attempt_id: id, check: run
     });
-    const result = await this.executeCheck(this.artifacts, run, check.command)
+    const result = await this.executeCheck(this.artifacts, run, command)
       .catch(error => ({ ...run, outcome: 'failed', exit_code: null, error: error.message }));
     // A blocked advance can append an event while the process is running.
     for (let retries = 0; ; retries++) {
@@ -449,9 +540,33 @@ export class Migration {
           throw new Error('Candidate files changed after validation. Close this attempt and validate the changed candidate.');
         }
       } else if (final || playable) {
-        const missing = unit.technical_checks.filter(check =>
-          (technicalKinds.includes(check.kind) || check.kind === 'playable-observation') && !results.get(check.id).evidence?.length);
+        const latestRuns = currentRuns(attempt);
+        const missing = unit.technical_checks.filter(check => {
+          if (!technicalKinds.includes(check.kind) && check.kind !== 'playable-observation') return false;
+          if (check.kind === 'playable-observation' && check.uses) {
+            const run = latestRuns.get(check.id);
+            return !(run?.outcome === 'passed' && run.evidence);
+          }
+          return !results.get(check.id).evidence?.length;
+        });
         if (missing.length) throw new Error(`Validation checks need evidence: ${missing.map(check => check.id).join(', ')}.`);
+        for (const check of unit.technical_checks.filter(item => item.kind === 'playable-observation' && item.uses)) {
+          const { inputs } = latestRuns.get(check.id);
+          if (inputs && changedPaths(inputs, await this.artifacts.fingerprints(Object.keys(inputs))).length) {
+            throw new Error(`Files changed after the ${check.id} smoke run. Run it again on the current files.`);
+          }
+        }
+      }
+      if (validatesIncrementally(state) && !final) {
+        const quick = await this.runQuick(unit.paths);
+        if (!quick.passed) {
+          await this.state.commit(current, state, {
+            type: 'quick-check', actor, attempt_id: id, trigger: 'finish', ...quickSummary(quick)
+          });
+          const lines = quick.issues.filter(issue => issue.severity === 'error').slice(0, 5)
+            .map(issue => `${issue.file ?? issue.source}${issue.line ? `:${issue.line}` : ''}: ${issue.message}`);
+          throw new Error(`Quick checks failed for ${unit.id}:\n${lines.join('\n')}\nFix them in this attempt; run gems check quick for the full list.`);
+        }
       }
       await this.artifacts.verifyContent(plan.data, final || playable ? unitScope(plan.data.units, unit.id) : new Set([unit.id]));
     }
