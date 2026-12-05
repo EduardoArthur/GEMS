@@ -3,6 +3,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { Command } from 'commander';
 import { agreement, analysisMarkdown, analyze, extractFailures, writeMatrix } from '../lib/analyze.js';
+import { runSchedule, writeSchedule } from '../lib/campaign.js';
+import { runOracle } from '../lib/oracle.js';
 import { writeReport } from '../lib/report.js';
 import { runExperiment } from '../lib/run.js';
 import { loadSpec } from '../lib/spec.js';
@@ -33,6 +35,40 @@ program.command('matrix <template> <configs>')
   .action(async (template, configs, options) => {
     const files = await writeMatrix(resolve(template), resolve(configs), resolve(options.out ?? dirname(resolve(template))));
     console.log(files.join('\n'));
+  });
+
+const integer = value => Number.parseInt(value, 10);
+
+program.command('schedule <specs...>')
+  .description('Write a randomized run order (seeded) over the repetitions of a set of specifications')
+  .requiredOption('--seed <n>', 'Integer seed, recorded with the protocol', integer)
+  .option('-n, --repetitions <count>', 'Repetitions per specification (default: the one in each specification)', integer)
+  .option('-o, --out <file>', 'Schedule file (default: schedule-<seed>.json in the current folder)')
+  .action(async (specs, options) => {
+    const { file, schedule } = await writeSchedule(specs.map(spec => resolve(spec)), {
+      seed: options.seed, repetitions: options.repetitions, out: options.out ?? `schedule-${options.seed}.json`
+    });
+    console.log(`${schedule.entries.length} run(s) in random order → ${file}`);
+  });
+
+program.command('campaign <schedule>')
+  .description('Run a schedule in order, one run at a time; running it again resumes after the last finished run')
+  .option('--output-dir <dir>', 'Write runs here instead of the outputDir of each specification (for example, the pilot)')
+  .action(async (schedule, options) => {
+    const summary = await runSchedule(resolve(schedule), { outputDir: options.outputDir });
+    console.log(`${summary.ran} run(s) now, ${summary.skipped} already finished, ${summary.repeated} repeated after an interruption; ${summary.completed} completed. Log: ${summary.log}`);
+  });
+
+program.command('oracle <sourceTrace> <targetTrace>')
+  .description('Compare a target state trace with the source trace; --attach writes oracle.json for report and analyze')
+  .option('--config <file>', 'Ignore, tolerance and alias rules (JSON)')
+  .option('--attach <runDir>', 'Run folder that receives oracle.json')
+  .action(async (sourceTrace, targetTrace, options) => {
+    const target = resolve(targetTrace);
+    const result = await runOracle({ sourceTrace: resolve(sourceTrace), targetTrace: target, config: options.config ? resolve(options.config) : {} }, { targetDir: dirname(target) });
+    if (options.attach) await writeFile(join(resolve(options.attach), 'oracle.json'), `${JSON.stringify(result, null, 2)}\n`);
+    // The first divergence stays in the summary; the full list is in oracle.json.
+    console.log(JSON.stringify({ ...result, divergences: undefined }, null, 2));
   });
 
 program.command('analyze <runs>')

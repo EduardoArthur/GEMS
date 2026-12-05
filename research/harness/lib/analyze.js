@@ -8,7 +8,8 @@ import { bootstrapMedianDifference, cliffsDelta, cohensKappa, fisherExact, holm,
 /** Metrics compared between configurations and the direction that counts as an improvement. */
 export const comparedMetrics = [
   ['tokens_total', 'lower'], ['wall_min', 'lower'], ['turns', 'lower'], ['developer_decisions', 'lower'],
-  ['replans', 'lower'], ['attempts_failed', 'lower'], ['arr_bound', 'higher'], ['new_media', 'lower'], ['gems_symbol_coverage', 'higher']
+  ['replans', 'lower'], ['attempts_failed', 'lower'], ['arr_bound', 'higher'], ['new_media', 'lower'], ['gems_symbol_coverage', 'higher'],
+  ['oracle_agreement', 'higher']
 ];
 
 const value = (run, name) => columns.find(([column]) => column === name)[1](run);

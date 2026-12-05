@@ -1,6 +1,6 @@
 # Protocolo experimental do GEMS
 
-Versão 1.0, 05/12/2026. Escrito para ser registrado (por exemplo no OSF) antes das execuções com LLM. Qualquer mudança depois do registro entra na seção 11, com data e motivo.
+Versão 1.1, 05/12/2026. Escrito para ser registrado (por exemplo no OSF) antes das execuções com LLM. Qualquer mudança depois do registro entra na seção 11, com data e motivo.
 
 ## 1. Objetivo e questões de pesquisa
 
@@ -34,9 +34,9 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 - **Blocos:** cada combinação de jogo e rota (célula). Toda configuração roda em todas as células.
 - **Repetições:** N = 5 por configuração e célula. Se o orçamento não permitir, N = 3, e o estudo é declarado exploratório.
 - **Comparações:** a principal é F × A. As secundárias são os pares adjacentes da ablação (B × A, C × B, D × C, E × D, F × E).
-- **Ordem:** as execuções rodam em ordem aleatória com semente registrada, para que a deriva do provedor ou da máquina não se confunda com a configuração.
+- **Ordem:** as execuções rodam em ordem aleatória com semente registrada (`gems-harness schedule --seed`), para que a deriva do provedor ou da máquina não se confunda com a configuração. A posição de cada execução fica em `campaign_order`, o que permite verificar a deriva depois.
 - **Controles:** mesmo modelo e esforço de raciocínio, mesma CLI do agente e versão, mesmas versões de engine (registradas em `engineProbes`), mesma máquina, sandbox `workspace-write`, mesmo desenvolvedor roteirizado (política padrão do harness) e mesmos limites de turnos, tempo e tokens.
-- **Piloto:** uma execução por célula em A e F para estimar o custo e calibrar os limites, descartada da análise.
+- **Piloto:** uma execução por célula em A e F para estimar o custo e calibrar os limites, descartada da análise. Roda com uma ordem própria (`schedule -n 1`) e `campaign --output-dir`, fora da pasta analisada.
 
 ## 4. Corpus (R0.2)
 
@@ -47,7 +47,7 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 | Jogo com conteúdo rico | Sprites animados, tiles, som, mais de uma room ou cena | Exercita preservação e vínculo de conteúdo (H3) |
 
 - **Rotas:** GameMaker → Godot 4 (a rota com problema observado) e pelo menos uma rota com origem Godot ou Unity.
-- **Requisitos de cada jogo:** licença que permita cópia e publicação dos resultados; execução determinística com semente fixa; um roteiro de entradas para a fase jogável; um registro de estado por passo (posições, pontuação, room) instrumentado na origem, que serve de oráculo.
+- **Requisitos de cada jogo:** licença que permita cópia e publicação dos resultados; execução determinística com semente fixa; um roteiro de entradas para a fase jogável; um registro de estado por passo (posições, pontuação, room) instrumentado na origem, que serve de oráculo, no formato do [harness](harness/README.md#oráculo-de-estado). O destino precisa da mesma instrumentação, com o mesmo roteiro de entradas, para gravar o traço comparado.
 - **Templates de destino:** projeto vazio da engine de destino, com o preset de exportação criado. É o mesmo para todas as configurações.
 
 ## 5. Procedimento
@@ -55,9 +55,9 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 1. Preparar a máquina: engines e templates de exportação instalados, a CLI do agente autenticada, Node 20.
 2. Para cada célula, escrever uma especificação modelo e gerar a matriz: `gems-harness matrix <modelo> research/experiments/ablation.json --out <pasta>`.
 3. Rodar o piloto e ajustar `budget` sem mudar mais nada.
-4. Rodar todas as especificações em ordem aleatória, uma por vez, com `gems-harness run`. Uma execução interrompida por falha da máquina (e não do agente) é repetida e registrada na seção 11.
+4. Sortear a ordem com `gems-harness schedule <especificações> --seed <semente>` e rodá-la com `gems-harness campaign <ordem>`, uma execução por vez. Rodar de novo retoma depois da última concluída. Uma execução interrompida por falha da máquina (e não do agente) é repetida, fica marcada no log da campanha e entra na seção 11.
 5. Gerar `report`, `analyze` para cada comparação e `failures --blind` para a codificação.
-6. Rodar o oráculo de estado nos candidatos que chegaram a `complete` e anexar o resultado.
+6. Rodar o oráculo de estado nos candidatos que chegaram a `complete`. Com `oracle` na especificação, o harness gera o traço do destino e compara ao fim da execução; sem ele, `gems-harness oracle <traço da origem> <traço do destino> --attach <execução>`. As regras de comparação (campos ignorados, tolerâncias, nomes equivalentes) são fixadas com o corpus, antes das execuções.
 
 ## 6. Medidas
 
@@ -72,7 +72,7 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 | `new_media` | Mídias novas no destino | Harness | Menor |
 | `gems_symbol_coverage` | Funções e eventos da origem com anotação `src:` | GEMS (E e F) | Maior |
 | Critérios aprovados | Critérios `passed` sobre o total, no relatório do Verificador | `migration-verification.json` | Maior |
-| Concordância com o oráculo | Passos em que o estado do destino iguala o da origem | Oráculo de estado | Maior |
+| `oracle_agreement` | Passos do traço da origem em que todos os campos comparados coincidem no destino; `oracle_field_agreement` é a proporção de campos | Oráculo de estado (harness) | Maior |
 
 ## 7. Análise
 
@@ -86,7 +86,7 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 - **Nível e correção:** α = 0,05 bilateral. A família de medidas de cada comparação recebe a correção de Holm. As comparações secundárias da ablação são exploratórias e não são corrigidas entre si.
 - **Leitura:** a decisão se apoia no tamanho de efeito e no intervalo, não só no valor-p. Com N = 5 por célula, o menor valor-p exato de Mann-Whitney por célula é 0,0079: o desenho detecta efeitos grandes e informa a incerteza dos menores.
 - **Execuções determinísticas** (agente roteirizado) são relatadas como descrição do mecanismo, nunca como teste.
-- **Dados faltantes:** uma execução que não termina entra com `completed = false` e com as medidas que produziu. Nenhuma execução é excluída depois de vista.
+- **Dados faltantes:** uma execução que não termina entra com `completed = false` e com as medidas que produziu. A concordância com o oráculo só existe para execuções concluídas; um traço que o destino não grava vale 0. Nenhuma execução é excluída depois de vista.
 
 ## 8. Codificação de falhas (R0.5)
 
@@ -120,7 +120,7 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 
 - Cada execução guarda `run.json`, `turns.jsonl`, os logs JSONL do agente e o histórico do GEMS na pasta do destino.
 - Publicar `runs.csv`, as análises e a codificação. Antes de publicar logs brutos, revisar e remover caminhos locais e identificadores de conta.
-- Versionar as especificações e `ablation.json` com o repositório; as pastas `runs/` ficam fora do git.
+- Versionar as especificações, `ablation.json`, as regras do oráculo, a ordem sorteada e o log da campanha com o repositório; as pastas `runs/` ficam fora do git.
 
 ## 11. Registro de desvios
 

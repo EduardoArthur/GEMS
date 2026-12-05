@@ -15,6 +15,9 @@ export async function findRuns(root) {
         // Process measures are recomputed from the preserved GEMS history, so new metric definitions apply to old runs.
         const history = record.workspace?.target ? await readHistory(record.workspace.target).catch(() => []) : [];
         if (history.length) record.process = summarizeHistory(history);
+        // oracle.json is also written by `gems-harness oracle --attach`, so a later comparison replaces the recorded one.
+        const oracle = await readFile(join(directory, 'oracle.json'), 'utf8').then(JSON.parse, () => null);
+        if (oracle) record.oracle = oracle;
         runs.push(record);
       }
     }
@@ -59,7 +62,9 @@ export const columns = [
   ['source_media', run => run.content.source_media], ['arr_bytes', run => run.content.arr_bytes], ['arr_bound', run => run.content.arr_bound ?? null],
   ['new_media', run => run.content.new_media],
   ['source_files_changed', run => run.source_integrity.changed.length + run.source_integrity.removed.length + run.source_integrity.added.length],
-  ['dest_files_changed', run => run.destination.files_changed], ['dest_insertions', run => run.destination.insertions]
+  ['dest_files_changed', run => run.destination.files_changed], ['dest_insertions', run => run.destination.insertions],
+  ['oracle_agreement', run => run.oracle?.agreement ?? null], ['oracle_field_agreement', run => run.oracle?.field_agreement ?? null],
+  ['campaign_order', run => run.campaign?.order ?? null]
 ];
 
 const csvValue = value => {
@@ -105,8 +110,8 @@ export function summaryMarkdown(runs) {
   const lines = [
     '# Harness summary', '',
     'Median [Q1–Q3] per configuration, game and route. Success is reaching `complete`; the interval is Wilson 95 %.', '',
-    '| Configuration | Game | Route | n | Success | Tokens | Wall min | Turns | Replans | Failed attempts | ARR (bytes) | ARR (used) | New media |',
-    '| --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+    '| Configuration | Game | Route | n | Success | Tokens | Wall min | Turns | Replans | Failed attempts | ARR (bytes) | ARR (used) | New media | Oracle |',
+    '| --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
   ];
   for (const [key, items] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
     const [label, game, route] = key.split('|');
@@ -115,7 +120,8 @@ export function summaryMarkdown(runs) {
     const get = name => items.map(run => columns.find(([column]) => column === name)[1](run));
     lines.push(`| ${label} | ${game || '—'} | ${route} | ${items.length} | ${successes}/${items.length} (${interval.map(value => value.toFixed(2)).join('–')}) | ` +
       `${spread(get('tokens_total'))} | ${spread(get('wall_min'))} | ${spread(get('turns'))} | ${spread(get('replans'))} | ` +
-      `${spread(get('attempts_failed'))} | ${spread(get('arr_bytes'))} | ${spread(get('arr_bound'))} | ${spread(get('new_media'))} |`);
+      `${spread(get('attempts_failed'))} | ${spread(get('arr_bytes'))} | ${spread(get('arr_bound'))} | ${spread(get('new_media'))} | ` +
+      `${spread(get('oracle_agreement'))} |`);
   }
   const reasons = {};
   for (const run of runs) reasons[run.outcome.reason] = (reasons[run.outcome.reason] ?? 0) + 1;

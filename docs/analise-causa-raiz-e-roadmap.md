@@ -450,7 +450,7 @@ Tamanho relativo: P (até 3 dias), M (1 a 2 semanas), G (3 semanas ou mais).
 | ID | Entrega | Tam. | Critério de aceite |
 | --- | --- | :---: | --- |
 | R0.1 | Exportação do modelo e matriz de rastreabilidade completa | P | Todo elemento rotulado mapeado ou marcado como desvio justificado |
-| R0.2 | Corpus: 3 jogos (canônico, não canônico, conteúdo autoral rico) × 2 ou 3 rotas, com roteiro de entrada e oráculo de estado | M | Cada jogo roda o roteiro e grava um traço determinístico |
+| R0.2 | Corpus: 3 jogos (canônico, não canônico, conteúdo autoral rico) × 2 ou 3 rotas, com roteiro de entrada e oráculo de estado. Formato do traço e comparação prontos no harness (`oracle`) | M | Cada jogo roda o roteiro e grava um traço determinístico |
 | R0.3 | Harness: instala uma versão marcada, roda com papel humano roteirizado e coleta tokens, tempo e eventos. **Implementado** em [`research/harness`](../research/harness/README.md); validado com o agente roteirizado | M | Uma execução completa sem intervenção manual não roteirizada |
 | R0.4 | Linha de base com a versão `0809196`, N ≥ 3 por célula. Configuração A pronta em `ablation.json`; execução com LLM pendente | M | Dados brutos e métricas publicados no repositório de experimentos |
 | R0.5 | Protocolo de codificação de falhas (MAST e classes de domínio). **Livro de códigos e ferramentas implementados** ([protocolo](../research/protocolo-experimental.md), §8; `failures --blind` e `kappa`) | P | Concordância κ ≥ 0,7 em uma amostra |
@@ -466,7 +466,7 @@ Tamanho relativo: P (até 3 dias), M (1 a 2 semanas), G (3 semanas ou mais).
 | R1.5 | Detector de laço e orçamento de replanejamentos | P | Laços com a mesma assinatura ≤ 1 |
 | R1.6 | Saídas compactas por padrão, com `--full` sob demanda | P | Tokens por chamada de CLI |
 
-**Situação: R1.1 a R1.6 implementados** na working tree a partir de `0809196`, ainda sem commit.
+**Situação: R1.1 a R1.6 implementados** no commit `e28d5b0`, a partir de `0809196`.
 
 | Item | Como ficou |
 | --- | --- |
@@ -498,7 +498,7 @@ No caminho sem falha, as duas versões têm os mesmos 11 turnos. Os tokens desse
 | R2.2 | Observação jogável executável (smoke headless) ou tarefa explícita ao desenvolvedor | M | Evidências jogáveis com execução registrada: 100 % |
 | R2.3 | Orçamentos por nível da pirâmide | P | Execuções por nível |
 
-**Situação: R2.1 a R2.3 implementados** a partir do commit `e28d5b0`, ainda sem commit.
+**Situação: R2.1 a R2.3 implementados** no commit `fd14d5e`.
 
 | Item | Como ficou |
 | --- | --- |
@@ -528,7 +528,7 @@ O caminho sem falha não ganhou turnos nem tentativas com os novos níveis de va
 | R3.3 | `check provenance` e `check bindings` | M | Detecção de substituições plantadas: 100 % |
 | R3.4 | ARR e NAC no relatório de verificação | P | — |
 
-**Situação: R3.1 a R3.4 implementados** a partir do commit `fd14d5e`, ainda sem commit.
+**Situação: R3.1 a R3.4 implementados** no commit `c8b3e0f`.
 
 | Item | Como ficou |
 | --- | --- |
@@ -559,7 +559,7 @@ A linha do ARR por bytes mostra por que a verificação antiga não percebia o p
 | R4.4 | Receitas para as rotas do corpus | G | Cobertura de símbolos |
 | R4.5 | Anotações `src:` e checagem de cobertura de símbolos | M | H5: cobertura ≥ 95 % e menos reescrita no jogo não canônico |
 
-**Situação: R4.1 a R4.5 implementados** a partir do commit `c8b3e0f`, ainda sem commit. As capacidades seguem a proposta do §6.6 e precisam ser conferidas com o diagrama (R0.1); cada agente registra isso em `model.status`.
+**Situação: R4.1 a R4.5 implementados** no commit `ea082e3`. As capacidades seguem a proposta do §6.6 e precisam ser conferidas com o diagrama (R0.1); cada agente registra isso em `model.status`.
 
 | Item | Como ficou |
 | --- | --- |
@@ -588,7 +588,7 @@ O classificador por palavras-chave não separa uma regra de governança de um pa
 | R5.3 | Pacote de conhecimento GameMaker | M | — |
 | R5.4 | Corpus nas rotas com GameMaker | M | Marcar como experimental até atingir L4 |
 
-**Situação: implementado sem validação em engine**, a partir do commit `ea082e3`, por decisão do desenvolvedor, ainda sem commit.
+**Situação: implementado sem validação em engine**, por decisão do desenvolvedor, no commit `a23876c`.
 
 | Item | Como ficou |
 | --- | --- |
@@ -603,7 +603,7 @@ O que precisa de validação com o IDE: o formato das entradas novas quando o pr
 
 Ablação incremental das configurações A (linha de base) a F (arquitetura completa), análise estatística e redação. A ordem das fases é deliberada: a Fase 0 vem primeiro porque sem linha de base não há como demonstrar melhoria; a Fase 1 ataca o custo que aparece agora.
 
-**Situação: ferramentas de avaliação implementadas** a partir do commit `a23876c`, ainda sem commit. As execuções com LLM dependem do corpus (R0.2) e de uma máquina com as engines.
+**Situação: ferramentas de avaliação implementadas** no commit `8b2ee93`; a ordem aleatória e o oráculo de estado vêm a partir dele, ainda sem commit. As execuções com LLM dependem do corpus (R0.2) e de uma máquina com as engines.
 
 | Item | Como ficou |
 | --- | --- |
@@ -611,6 +611,8 @@ Ablação incremental das configurações A (linha de base) a F (arquitetura com
 | Ablação | `gems-harness matrix` gera uma especificação por configuração a partir de um modelo. [`ablation.json`](../research/experiments/ablation.json) lista o commit de cada fase, e o harness instala cada commit a partir de um clone em cache. |
 | Análise | `gems-harness analyze` compara duas configurações com mediana e quartis, diferença de medianas com IC 95 % por bootstrap (semente fixa), δ de Cliff, Mann-Whitney sobre as execuções, Wilcoxon sobre as medianas por célula, Fisher para o sucesso e Holm na família de medidas. As funções ficam em `research/harness/lib/stats.js`, sem dependências, testadas com valores exatos calculados à mão. |
 | R0.5 | `gems-harness failures --blind` extrai falhas, bloqueios e replanejamentos com o trecho do turno do agente. Na versão cega, configuração e rota ficam ocultas, as linhas são embaralhadas e a chave vai para um arquivo à parte. `gems-harness kappa` calcula o κ de Cohen entre dois codificadores e lista as divergências. |
+| Ordem aleatória | `gems-harness schedule --seed` sorteia a ordem de todas as repetições; a ordem depende só da semente e do conjunto de especificações, e grava o digest de cada uma. `gems-harness campaign` roda a ordem uma execução por vez: rodar de novo retoma depois da última concluída, uma execução interrompida é repetida e marcada no log, e uma especificação alterada depois do sorteio é recusada. A posição de cada execução vai para `campaign_order`, para verificar a deriva. |
+| Oráculo de estado | Os jogos gravam um objeto JSON por passo do roteiro (`step` e o estado observado). `gems-harness oracle` compara o traço do destino com o da origem campo a campo, com campos ignorados, tolerâncias e nomes equivalentes fixados antes das execuções. Com `oracle` na especificação, o harness roda o jogo migrado ao fim de cada execução concluída; `oracle_agreement` entra em `runs.csv`, no resumo e em `analyze`. A instrumentação de cada jogo é parte do corpus (R0.2). |
 
 **Demonstração da ablação com o agente roteirizado** (4 cenários × 6 configurações, N = 1, rota GameMaker → Godot 4 no fixture `mini-snake`). Cada célula traz os turnos do desenvolvedor e, quando diferentes de zero, replanejamentos, tentativas falhas, ARR (originais usados) e mídias novas.
 

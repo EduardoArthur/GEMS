@@ -1,7 +1,7 @@
 {
   "id": "baseline-codex-godot",
   "label": "I0-0809196",
-  "description": "Template for a baseline run with Codex. Replace the source, template, executable and engine paths before running.",
+  "description": "Template for a baseline run with Codex. Replace the source, template, executable, engine and oracle paths before running; the game's instrumentation must read the input script and write the trace.",
   "game": "replace-with-game-id",
   "repetitions": 3,
   "outputDir": "runs",
@@ -29,5 +29,12 @@
   "budget": { "maxTurns": 80, "maxMinutes": 480, "turnTimeoutMinutes": 90, "maxTotalTokens": 60000000 },
   "engineProbes": [
     { "name": "godot", "command": ["C:/path/to/Godot_v4.3-stable_win64_console.exe", "--version"] }
-  ]
+  ],
+  "oracle": {
+    "source_trace": "C:/path/to/original-game-trace.jsonl",
+    "target_trace": "oracle/trace.jsonl",
+    "command": ["C:/path/to/Godot_v4.3-stable_win64_console.exe", "--headless", "--path", "{target}", "--", "--input-script=C:/path/to/input-script.json", "--trace={trace}"],
+    "config": "C:/path/to/oracle-rules.json",
+    "timeoutMinutes": 10
+  }
 }

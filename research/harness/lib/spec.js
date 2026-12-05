@@ -61,6 +61,14 @@ export async function loadSpec(file) {
     const value = spec.budget?.[key];
     need(value === undefined || value === null || positive(value), `budget.${key} must be positive`);
   }
+  if (spec.oracle !== undefined && spec.oracle !== null) {
+    need(isText(spec.oracle.source_trace) && isText(spec.oracle.target_trace), 'oracle.source_trace and oracle.target_trace are required');
+    need(spec.oracle.command === undefined || (Array.isArray(spec.oracle.command) && spec.oracle.command.length > 0 && spec.oracle.command.every(isText)),
+      'oracle.command must be a non-empty array of strings');
+    need(spec.oracle.config === undefined || isText(spec.oracle.config) || (typeof spec.oracle.config === 'object' && spec.oracle.config !== null),
+      'oracle.config must be a file path or an object');
+    need(spec.oracle.timeoutMinutes === undefined || positive(spec.oracle.timeoutMinutes), 'oracle.timeoutMinutes must be positive');
+  }
   if (errors.length) throw new Error(`Invalid experiment ${file}:\n- ${errors.join('\n- ')}`);
 
   const runtime = spec.agent.runtime;
@@ -122,6 +130,16 @@ export async function loadSpec(file) {
     },
     engineProbes: spec.engineProbes ?? [],
     mediaExtensions: (spec.mediaExtensions ?? defaultMediaExtensions).map(ext => ext.toLowerCase()),
-    scripted: { scenario: spec.scripted?.scenario ?? 'happy' }
+    scripted: { scenario: spec.scripted?.scenario ?? 'happy' },
+    // The source trace and config resolve from the specification; the target trace from the target folder.
+    oracle: spec.oracle
+      ? {
+        sourceTrace: at(spec.oracle.source_trace),
+        targetTrace: spec.oracle.target_trace,
+        command: spec.oracle.command ?? null,
+        config: isText(spec.oracle.config) ? at(spec.oracle.config) : spec.oracle.config ?? {},
+        timeoutMinutes: spec.oracle.timeoutMinutes ?? 10
+      }
+      : null
   };
 }

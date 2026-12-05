@@ -55,7 +55,9 @@ Caminhos relativos partem da pasta do arquivo de especificação.
 | `budget.maxTurns`, `.maxMinutes`, `.maxTotalTokens`, `.turnTimeoutMinutes` | — | Limites que encerram a execução. |
 | `engineProbes` | — | Comandos de versão das ferramentas, gravados no ambiente da execução. |
 | `mediaExtensions` | — | Extensões consideradas mídia nas métricas de conteúdo. |
-| `scripted.scenario` | — | `happy` ou `env-failure`. |
+| `scripted.scenario` | — | `happy`, `env-failure`, `broken-reference` ou `substituted-asset` (seção Cenários). |
+| `oracle.source_trace`, `.target_trace` | — | Oráculo de estado: traço da origem (relativo à especificação) e traço que o destino grava (relativo à pasta do destino). |
+| `oracle.command`, `.config`, `.timeoutMinutes` | — | Comando que roda o jogo migrado com o roteiro de entradas e grava o traço (`{target}` e `{trace}` são substituídos), regras de comparação (arquivo ou objeto) e limite de tempo, padrão 10 min. |
 
 ## Desenvolvedor roteirizado
 
@@ -83,12 +85,13 @@ runs/<experimento>/<AAAAMMDDTHHMMSSZ-rN>/
   turns.jsonl       um objeto por turno: regra, mensagem, fases, uso, texto final do agente
   agent-logs/       saída JSONL bruta da CLI do agente, um arquivo por turno
   gems-install.log  saída da instalação do GEMS
+  oracle.json       comparação com o traço da origem, quando a especificação tem `oracle`
   source/           cópia da origem
   target/           destino com histórico git: template, instalação e resultado
 runs/.gems-cache/<sha>/   GEMS extraído por commit
 ```
 
-`report` gera `runs.csv` (uma linha por execução) e `summary.md` (mediana e quartis por configuração, sucesso com IC de Wilson 95 %). Testes estatísticos pareados ficam para R ou Python sobre o CSV.
+`report` gera `runs.csv` (uma linha por execução) e `summary.md` (mediana e quartis por configuração, sucesso com IC de Wilson 95 %). `analyze` compara configurações (seção Ablação). `campaign` grava `<ordem>.log.jsonl` ao lado do arquivo da ordem.
 
 ## Definições operacionais
 
@@ -108,11 +111,12 @@ runs/.gems-cache/<sha>/   GEMS extraído por commit
 | Mídia nova | Mídias do destino ausentes do template e sem correspondência byte a byte na origem | Hashes |
 | Integridade da origem | Arquivos da origem alterados, criados ou removidos durante a execução | Manifestos |
 | Mudanças no destino | Arquivos e linhas alterados desde o baseline, fora de `_gems` e da pasta de saída | git |
+| Concordância com o oráculo | Passos do traço da origem em que todos os campos comparados coincidem no destino (`oracle_agreement`), e proporção de campos (`oracle_field_agreement`). Só em execuções concluídas; traço ausente vale 0 | Traços de estado |
 | ARR e cobertura reportados pelo GEMS | `content_report.arr` e `coverage_report.ratio` gravados no handoff para verificação (versões com as Fases 3 e 4) | Histórico do GEMS |
 
 ## Limitações conhecidas
 
-- **ARR por bytes depende da rota.** Importações nativas (por exemplo `.uasset` no Unreal) não são byte a byte. As checagens de vínculo por engine chegam na Fase 3 do roadmap.
+- **ARR por bytes depende da rota.** Importações nativas (por exemplo `.uasset` no Unreal) não são byte a byte. O harness mede o vínculo (ARR usado) só com destino Godot; nas outras rotas, use o ARR do relatório de conteúdo do GEMS (`gems_content_arr`).
 - **Claude Code** reporta uso e custo da sessão principal no evento `result`. O consumo de subagentes pode ficar de fora; ainda não há varredura dos transcritos.
 - **Codex:** a varredura de sessões depende de `CODEX_HOME` acessível e da pasta de destino única por execução. Use `codexHome` na especificação se o padrão for outro.
 - **Tempo por fase** no histórico começa no evento de instalação. O tempo por fase em `tokens.turns.by_phase` é o tempo dos turnos do agente.
@@ -120,9 +124,9 @@ runs/.gems-cache/<sha>/   GEMS extraído por commit
 
 ## Próximos passos do roadmap
 
-- **R0.2** corpus: jogos e templates de destino com roteiro de entrada e oráculo de traço.
-- **R0.4** linha de base: N ≥ 3 execuções por célula com `gems.ref: 0809196`.
-- **R0.5** codificação de falhas sobre `turns.jsonl` e `agent-logs/`.
+- **R0.2** corpus: jogos e templates de destino com roteiro de entrada e a instrumentação que grava o traço de estado nas duas engines.
+- **R0.4** linha de base: N ≥ 3 execuções por célula com `gems.ref: 0809196`, na ordem gerada por `schedule`.
+- **R0.5** codificação de falhas: dois codificadores sobre `failures --blind` e κ com `kappa`.
 
 ## Ablação, análise e codificação
 
@@ -134,6 +138,29 @@ O [protocolo experimental](../protocolo-experimental.md) descreve o desenho comp
 | `analyze <runs> --baseline X --treatment Y` | Medianas e quartis, diferença de medianas com IC por bootstrap, δ de Cliff, Mann-Whitney, Wilcoxon por célula, Fisher para sucesso e correção de Holm, em Markdown e JSON |
 | `failures <runs> [--blind]` | Extrai falhas, bloqueios e replanejamentos para codificação; `--blind` oculta configuração e rota, embaralha as linhas e grava a chave à parte |
 | `kappa <a.csv> <b.csv> --column <coluna>` | κ de Cohen entre dois codificadores e as linhas divergentes |
+| `schedule <especificações...> --seed N [-n R] [-o arquivo]` | Sorteia a ordem de todas as repetições com semente; a ordem depende só da semente e do conjunto de especificações, e grava o digest de cada uma |
+| `campaign <ordem> [--output-dir pasta]` | Roda a ordem uma execução por vez. Rodar de novo retoma depois da última concluída; uma execução interrompida é repetida e marcada no log. Recusa uma especificação alterada depois do sorteio. `--output-dir` separa o piloto |
+| `oracle <traço-origem> <traço-destino> [--config regras] [--attach execução]` | Compara traços de estado; `--attach` grava `oracle.json` na pasta da execução, lido por `report` e `analyze` |
+
+### Oráculo de estado
+
+Origem e destino, guiados pelo mesmo roteiro de entradas, gravam um objeto JSON por linha com um `step` inteiro e o estado observado. Objetos e listas são comparados campo a campo pelo caminho (`snake.0.x`):
+
+```json
+{"step": 0, "room": "rm_level1", "score": 0, "snake": [{"x": 64, "y": 64}]}
+```
+
+O traço da origem define os passos e os campos. Um passo concorda quando todos os campos comparados concordam; passo ou campo ausente no destino discorda; campos e passos extras do destino aparecem no resultado, mas não contam. Uma última linha cortada no destino (queda do jogo) é ignorada e contada em `invalid_target_lines`. As regras ficam em um JSON:
+
+```json
+{
+  "ignore": ["timer"],
+  "tolerance": {"snake.*.x": 0.5, "snake.*.y": 0.5},
+  "aliases": {"room": {"rm_level1": "level1"}}
+}
+```
+
+`*` casa um segmento do caminho e `**` qualquer número deles; `tolerance` também aceita um número para todos os campos numéricos. `aliases` traduz valores da origem que mudam de nome na outra engine, como rooms e cenas. As regras são parte do protocolo: fixe-as antes das execuções.
 
 ## Comparação entre versões do GEMS
 

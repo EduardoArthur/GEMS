@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { prepareGems } from './gems-version.js';
 import { observe } from './gems-probe.js';
 import { compareManifests, contentMetrics, godotReferences, readHistory, summarizeHistory, summarizeTurns, sweepCodexSessions } from './metrics.js';
+import { runOracle } from './oracle.js';
 import { decide, initialMessage, setupFacts } from './policy.js';
 import { childEnvironment, runProcess } from './process.js';
 import { createRunner } from './runners/index.js';
@@ -61,7 +62,7 @@ function stopReason({ decision, turns, startedAt, spec, tokens, stalled }) {
 }
 
 /** Run one repetition of an experiment and write run.json, turns.jsonl and the agent logs to its folder. */
-export async function runOnce(spec, repetition, { log = console.log, prepareOnly = false } = {}) {
+export async function runOnce(spec, repetition, { log = console.log, prepareOnly = false, campaign = null } = {}) {
   const id = runId(repetition);
   const runDir = join(spec.outputDir, spec.id, id);
   const logsDir = join(runDir, 'agent-logs');
@@ -73,7 +74,7 @@ export async function runOnce(spec, repetition, { log = console.log, prepareOnly
   const runner = createRunner(spec, { entry: gemsBuild.entry, sourceDir, outputFolder });
   const environment = await environmentRecord(spec, gemsBuild, runner);
   const record = {
-    schema_version: 1, run_id: id, repetition,
+    schema_version: 1, run_id: id, repetition, campaign,
     experiment: { id: spec.id, label: spec.label, spec_file: spec.file, spec_digest: spec.digest, game: spec.game },
     route: { source: `${spec.source.engine} ${spec.source.version}`, target: `${spec.target.engine} ${spec.target.version}`, platform: spec.target.platform },
     environment, workspace: { run_dir: runDir, target: targetDir, source: sourceDir, baseline_commit: workspace.baseline }
@@ -153,6 +154,12 @@ export async function runOnce(spec, repetition, { log = console.log, prepareOnly
     source_integrity: compareManifests(workspace.sourceManifest, sourceAfter),
     destination: await destinationDiff(targetDir, workspace.baseline, outputFolder)
   });
+  // The oracle runs after the destination is measured, so its trace and engine caches stay out of the content metrics.
+  if (spec.oracle && record.outcome.completed) {
+    record.oracle = await runOracle(spec.oracle, { targetDir }).catch(error => ({ agreement: null, error: error.message }));
+    await writeFile(join(runDir, 'oracle.json'), `${JSON.stringify(record.oracle, null, 2)}\n`);
+    log(`[${id}] oracle agreement ${record.oracle.agreement ?? '—'}${record.oracle.error ? ` (${record.oracle.error})` : ''}`);
+  }
   await writeFile(join(runDir, 'run.json'), `${JSON.stringify(record, null, 2)}\n`);
   log(`[${id}] ${reason} · ${turns.length} turns · ${Math.round(record.wall_ms / 1000)} s · ${runDir}`);
   return record;

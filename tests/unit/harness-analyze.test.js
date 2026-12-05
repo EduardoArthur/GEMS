@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { agreement, analysisMarkdown, analyze, extractFailures, parseCsv, writeMatrix } from '../../research/harness/lib/analyze.js';
+import { findRuns, toCsv } from '../../research/harness/lib/report.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 function run(label, game, index, { turns, tokens, completed = true, history = [] }) {
@@ -22,9 +23,10 @@ async function writeRuns(root, runs) {
   for (const item of runs) {
     const directory = join(root, item.experiment.label, item.run_id);
     await mkdir(directory, { recursive: true });
-    const { history, ...record } = item;
+    const { history, oracle, ...record } = item;
     record.workspace = { run_dir: directory, target: join(directory, 'target') };
     await writeFile(join(directory, 'run.json'), JSON.stringify(record));
+    if (oracle) await writeFile(join(directory, 'oracle.json'), JSON.stringify(oracle));
     if (history.length) {
       await mkdir(join(directory, 'target', '_gems', '_state', 'history'), { recursive: true });
       for (const entry of history) {
@@ -62,6 +64,24 @@ test('compares two configurations with medians, intervals, effect sizes and adju
     assert.match(markdown, /\| turns \| lower \| 10\/10 \| 23 \[22–24\] \| 13 \[12–14\] \| -10 /);
     await assert.rejects(analyze(path, { baseline: 'A', treatment: 'Z' }), /found 10 for A and 0 for Z/);
   }, 'gems-analyze');
+});
+
+test('reads oracle agreement and campaign order from the run folders', async () => {
+  await withSandbox(async ({ path }) => {
+    const runs = [];
+    for (let index = 1; index <= 5; index++) {
+      runs.push({ ...run('A', 'snake', index, { turns: 20, tokens: 1 }), campaign: { order: index * 2 }, oracle: { agreement: 0.5 + index / 100, field_agreement: 0.9 } });
+      const completed = index !== 5;
+      runs.push({ ...run('F', 'snake', index, { turns: 10, tokens: 1, completed }), campaign: { order: index * 2 - 1 }, oracle: completed ? { agreement: 1, field_agreement: 1 } : undefined });
+    }
+    await writeRuns(path, runs);
+    const oracle = (await analyze(path, { baseline: 'A', treatment: 'F' })).metrics.find(metric => metric.name === 'oracle_agreement');
+    assert.deepEqual([oracle.available, oracle.n, oracle.cliff.delta], [true, [5, 4], 1]);
+    const rows = parseCsv(toCsv(await findRuns(path)));
+    const first = rows.find(row => row.run_id === 'A-snake-1');
+    assert.deepEqual([first.oracle_agreement, first.oracle_field_agreement, first.campaign_order], ['0.5100', '0.9000', '2']);
+    assert.equal(rows.find(row => row.run_id === 'F-snake-5').oracle_agreement, '');
+  }, 'gems-analyze-oracle');
 });
 
 test('writes one ablation specification per configuration with re-anchored paths', async () => {
