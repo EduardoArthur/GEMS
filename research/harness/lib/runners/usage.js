@@ -27,7 +27,7 @@ export function fromCodex(usage) {
   };
 }
 
-/** Anthropic/Claude Code counters: input_tokens excludes cache reads and cache writes. */
+/** Anthropic/Claude Code counters: input_tokens excludes cache reads and cache writes; thinking is part of output. */
 export function fromClaude(usage) {
   if (!usage) return null;
   const input = count(usage.input_tokens);
@@ -38,7 +38,7 @@ export function fromClaude(usage) {
     input_cached: count(usage.cache_read_input_tokens),
     input_cache_write: count(usage.cache_creation_input_tokens),
     output: count(usage.output_tokens),
-    reasoning: null
+    reasoning: count(usage.output_tokens_details?.thinking_tokens)
   };
 }
 

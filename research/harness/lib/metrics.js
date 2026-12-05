@@ -1,8 +1,8 @@
-import { createReadStream } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
+import zlib from 'node:zlib';
 import { extname, join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
-import { fromCodex, sumUsage, totalTokens } from './runners/usage.js';
+import { fromClaude, fromCodex, sumUsage, totalTokens } from './runners/usage.js';
 
 const windows = process.platform === 'win32';
 
@@ -185,40 +185,68 @@ const comparable = path => {
   return windows ? plain.toLowerCase() : plain;
 };
 
-async function readSession(file, targets) {
-  const input = createReadStream(file);
-  const lines = createInterface({ input, crlfDelay: Infinity });
-  let meta = null;
-  let model = null;
-  let effort = null;
-  let usage = null;
-  try {
-    for await (const line of lines) {
-      if (!line.trim()) continue;
-      if (!meta) {
-        const first = JSON.parse(line);
-        if (first.type !== 'session_meta' || typeof first.payload?.cwd !== 'string' || !targets.has(comparable(first.payload.cwd))) return null;
-        meta = first.payload;
-        continue;
-      }
-      if (!model && line.includes('"turn_context"')) {
-        const event = JSON.parse(line);
-        model = event.payload?.model ?? null;
-        effort = event.payload?.effort ?? null;
-      }
-      if (line.includes('"token_count"')) {
-        const event = JSON.parse(line);
-        if (event.payload?.info?.total_token_usage) usage = fromCodex(event.payload.info.total_token_usage);
-      }
+/** JSON lines of a session log, plain or compressed with zstd once archived (`.jsonl.zst`). */
+async function logEvents(file) {
+  const bytes = await readFile(file);
+  let text;
+  if (!/\.zst$/i.test(file)) text = bytes.toString('utf8');
+  else if (typeof zlib.zstdDecompressSync === 'function') text = zlib.zstdDecompressSync(bytes).toString('utf8');
+  else {
+    const result = spawnSync('zstd', ['-dc', file], { maxBuffer: 1024 * 1024 * 1024, windowsHide: true });
+    if (result.status !== 0) throw new Error(`${file} is compressed (.zst): run the harness with Node.js 22.15 or newer, or install zstd.`);
+    text = result.stdout.toString('utf8');
+  }
+  const events = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch {
+      // A line cut by a running session is skipped.
     }
+  }
+  return events;
+}
+
+/** Field-by-field difference of two normalized usage records. */
+function usageDelta(after, before) {
+  return Object.fromEntries(Object.keys(after).map(field => [field,
+    after[field] === null || before[field] === null ? null : after[field] - before[field]]));
+}
+
+/**
+ * One Codex session: the sum of its turns. A turn is the growth of the cumulative total, except for the first
+ * reading and a reading after the counter restarted mid-session, which use `last_token_usage`: a subagent's
+ * counter can start from the context it inherited, which the parent already counts.
+ */
+async function readSession(file, targets) {
+  let events;
+  try {
+    events = await logEvents(file);
   } catch {
     return null;
-  } finally {
-    lines.close();
-    input.destroy();
   }
-  if (!meta) return null;
-  return { id: meta.id, thread_source: meta.thread_source ?? null, originator: meta.originator ?? null, cli_version: meta.cli_version ?? null, model, effort, usage };
+  const meta = events[0]?.type === 'session_meta' ? events[0].payload : null;
+  if (typeof meta?.cwd !== 'string' || !targets.has(comparable(meta.cwd))) return null;
+  const context = events.find(event => event.type === 'turn_context');
+  const counts = events.filter(event => event.payload?.type === 'token_count' && event.payload.info?.total_token_usage);
+  let usage = null;
+  if (counts.length) {
+    const turns = [];
+    let previous = null;
+    for (const { payload: { info } } of counts) {
+      const current = fromCodex(info.total_token_usage);
+      const restarted = previous && Object.keys(current).some(field => current[field] !== null && previous[field] !== null && current[field] < previous[field]);
+      turns.push(previous && !restarted ? usageDelta(current, previous) : fromCodex(info.last_token_usage ?? info.total_token_usage));
+      previous = current;
+    }
+    usage = sumUsage(turns);
+  }
+  return {
+    id: meta.id, parent_thread_id: meta.parent_thread_id ?? null, thread_source: meta.thread_source ?? null,
+    originator: meta.originator ?? null, cli_version: meta.cli_version ?? null,
+    model: context?.payload?.model ?? null, effort: context?.payload?.effort ?? null, usage
+  };
 }
 
 /**
@@ -242,13 +270,61 @@ export async function sweepCodexSessions({ codexHome, cwd, since }) {
       for (const date of (await list(join(root, year, month))).filter(name => /^\d{2}$/.test(name))) {
         if (day(year, month, date) < first) continue;
         const directory = join(root, year, month, date);
-        for (const name of (await list(directory)).filter(file => /^rollout-.*\.jsonl$/.test(file))) {
+        for (const name of (await list(directory)).filter(file => /^rollout-.*\.jsonl(?:\.zst)?$/.test(file))) {
           const file = join(directory, name);
           if ((await stat(file)).mtimeMs < since) continue;
           const session = await readSession(file, targets);
           if (session) sessions.push(session);
         }
       }
+    }
+  }
+  const usage = sumUsage(sessions.map(session => session.usage));
+  return { sessions, usage, total_tokens: totalTokens(usage) };
+}
+
+/**
+ * Claude Code writes each session to `<config>/projects/<project>/<session>.jsonl` and its subagents to
+ * `<project>/<session>/subagents/agent-<id>.jsonl`. One API response appears once per content block with the
+ * same `message.id` and usage, so each response is counted once. The sessions of the run are the transcripts
+ * written since the run started whose `cwd` is the run's destination.
+ */
+export async function sweepClaudeSessions({ claudeHome, cwd, since }) {
+  const targets = new Set([comparable(cwd)]);
+  try {
+    targets.add(comparable(await realpath(cwd)));
+  } catch {
+    // The comparable path above is enough when the directory cannot be resolved.
+  }
+  const root = join(claudeHome, 'projects');
+  const list = async path => readdir(path, { withFileTypes: true }).catch(() => []);
+  const sessions = [];
+  for (const project of (await list(root)).filter(entry => entry.isDirectory())) {
+    const folder = join(root, project.name);
+    for (const transcript of (await list(folder)).filter(entry => entry.isFile() && entry.name.endsWith('.jsonl'))) {
+      const file = join(folder, transcript.name);
+      if ((await stat(file)).mtimeMs < since) continue;
+      const main = await logEvents(file).catch(() => []);
+      const located = main.find(event => typeof event.cwd === 'string');
+      if (!located || !targets.has(comparable(located.cwd))) continue;
+      const id = transcript.name.slice(0, -'.jsonl'.length);
+      const agents = join(folder, id, 'subagents');
+      const agentFiles = (await list(agents)).filter(entry => entry.isFile() && entry.name.endsWith('.jsonl')).map(entry => join(agents, entry.name));
+      const seen = new Set();
+      const responses = [];
+      let model = null;
+      for (const events of [main, ...await Promise.all(agentFiles.map(path => logEvents(path).catch(() => [])))]) {
+        for (const event of events) {
+          const message = event.type === 'assistant' ? event.message : null;
+          if (!message?.usage || message.model === '<synthetic>' || Date.parse(event.timestamp) < since) continue;
+          const key = message.id ?? event.requestId ?? event.uuid;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          model ??= message.model ?? null;
+          responses.push(fromClaude(message.usage));
+        }
+      }
+      sessions.push({ id, subagents: agentFiles.length, responses: responses.length, model, usage: sumUsage(responses) });
     }
   }
   const usage = sumUsage(sessions.map(session => session.usage));

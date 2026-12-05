@@ -108,7 +108,8 @@ export async function loadSpec(file) {
       permissionMode: spec.agent.permissionMode ?? null,
       config: spec.agent.config ?? {},
       extraArgs: spec.agent.extraArgs ?? [],
-      codexHome: at(spec.agent.codexHome) ?? null
+      codexHome: at(spec.agent.codexHome) ?? null,
+      claudeHome: at(spec.agent.claudeHome) ?? null
     },
     install: {
       ide: spec.install?.ide ?? defaultIde[runtime],

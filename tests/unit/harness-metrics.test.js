@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { compareManifests, contentMetrics, summarizeHistory, summarizeTurns, sweepCodexSessions } from '../../research/harness/lib/metrics.js';
+import zlib from 'node:zlib';
+import { compareManifests, contentMetrics, summarizeHistory, summarizeTurns, sweepClaudeSessions, sweepCodexSessions } from '../../research/harness/lib/metrics.js';
 import { quantile, wilson } from '../../research/harness/lib/report.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
@@ -61,7 +62,13 @@ test('counts byte-identical reuse, new media and source changes', () => {
   assert.deepEqual(compareManifests({ a: '1', b: '2' }, { a: '1', b: '3', c: '4' }), { changed: ['b'], added: ['c'], removed: [] });
 });
 
-test('sweeps only the Codex sessions recorded in the run directory', async () => {
+// Usage counters as Codex writes them: every field present.
+const codexTotals = (input, cached, output, reasoning) => ({
+  input_tokens: input, cached_input_tokens: cached, output_tokens: output, reasoning_output_tokens: reasoning,
+  cache_write_input_tokens: 0, total_tokens: input + output
+});
+
+test('sweeps the Codex sessions of the run, counting a subagent\'s inherited context once', async () => {
   await withSandbox(async ({ path }) => {
     const codexHome = join(path, 'codex');
     const target = join(path, 'run', 'target');
@@ -70,26 +77,85 @@ test('sweeps only the Codex sessions recorded in the run directory', async () =>
     const two = value => String(value).padStart(2, '0');
     const day = join(codexHome, 'sessions', String(today.getUTCFullYear()), two(today.getUTCMonth() + 1), two(today.getUTCDate()));
     await mkdir(day, { recursive: true });
-    const session = (id, cwd, totals) => [
-      { type: 'session_meta', payload: { id, cwd, thread_source: 'user' } },
+    const count = (total, last) => ({ type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: total, last_token_usage: last } } });
+    const session = (meta, counts) => [
+      { type: 'session_meta', payload: meta },
       { type: 'turn_context', payload: { model: 'model-x', effort: 'high' } },
-      { type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } } } },
-      { type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: totals } } }
+      ...counts
     ].map(line => JSON.stringify(line)).join('\n');
-    await writeFile(join(day, 'rollout-a.jsonl'), session('main', target, { input_tokens: 1000, cached_input_tokens: 600, output_tokens: 100, reasoning_output_tokens: 40 }));
-    await writeFile(join(day, 'rollout-b.jsonl'), session('sub', target, { input_tokens: 500, cached_input_tokens: 100, output_tokens: 50, reasoning_output_tokens: 10 }));
-    await writeFile(join(day, 'rollout-c.jsonl'), session('other', join(path, 'elsewhere'), { input_tokens: 9, cached_input_tokens: 0, output_tokens: 9 }));
+    // The main session starts at zero: its usage is its final total.
+    await writeFile(join(day, 'rollout-a.jsonl'), session({ id: 'main', cwd: target, thread_source: 'user' }, [
+      count(codexTotals(400, 200, 40, 10), codexTotals(400, 200, 40, 10)),
+      count(codexTotals(1000, 600, 100, 40), codexTotals(600, 400, 60, 30))
+    ]));
+    // A subagent starts from 300 inherited input tokens: only its own first turn (100) and the growth after it count.
+    await writeFile(join(day, 'rollout-b.jsonl'), session({ id: 'sub', cwd: target, parent_thread_id: 'main', thread_source: 'guardian_review' }, [
+      count(codexTotals(300, 0, 30, 5), codexTotals(100, 0, 10, 5)),
+      count(codexTotals(500, 100, 50, 15), codexTotals(200, 100, 20, 10))
+    ]));
+    await writeFile(join(day, 'rollout-c.jsonl'), session({ id: 'other', cwd: join(path, 'elsewhere') }, [count(codexTotals(9, 0, 9, 0), codexTotals(9, 0, 9, 0))]));
     const old = join(day, 'rollout-old.jsonl');
-    await writeFile(old, session('old', target, { input_tokens: 7, cached_input_tokens: 0, output_tokens: 7 }));
+    await writeFile(old, session({ id: 'old', cwd: target }, [count(codexTotals(7, 0, 7, 0), codexTotals(7, 0, 7, 0))]));
     const since = Date.now() - 60000;
     await utimes(old, new Date(since - 3600000), new Date(since - 3600000));
     const result = await sweepCodexSessions({ codexHome, cwd: target, since });
     assert.deepEqual(result.sessions.map(item => item.id).sort(), ['main', 'sub']);
+    assert.equal(result.sessions.find(item => item.id === 'sub').parent_thread_id, 'main');
     assert.equal(result.sessions[0].model, 'model-x');
-    assert.equal(result.usage.input_total, 1500);
-    assert.equal(result.usage.reasoning, 50);
-    assert.equal(result.total_tokens, 1650);
+    assert.deepEqual(result.sessions.find(item => item.id === 'sub').usage, { input_total: 300, input_cached: 100, input_cache_write: 0, output: 30, reasoning: 15 });
+    assert.equal(result.usage.input_total, 1300);
+    assert.equal(result.usage.reasoning, 55);
+    assert.equal(result.total_tokens, 1430);
+
+    // Archived sessions are compressed with zstd; Node.js 22.15 and later read them natively.
+    if (typeof zlib.zstdCompressSync === 'function') {
+      await writeFile(join(day, 'rollout-d.jsonl.zst'), zlib.zstdCompressSync(Buffer.from(session({ id: 'archived', cwd: target }, [
+        count(codexTotals(50, 0, 5, 0), codexTotals(50, 0, 5, 0))
+      ]))));
+      const archived = await sweepCodexSessions({ codexHome, cwd: target, since });
+      assert.equal(archived.sessions.find(item => item.id === 'archived').usage.input_total, 50);
+      assert.equal(archived.total_tokens, 1485);
+    }
   }, 'gems-harness-sweep');
+});
+
+test('sweeps the Claude Code transcripts of the run with their subagents, counting each response once', async () => {
+  await withSandbox(async ({ path }) => {
+    const claudeHome = join(path, 'claude');
+    const target = join(path, 'run', 'target');
+    await mkdir(target, { recursive: true });
+    const project = join(claudeHome, 'projects', 'run-target');
+    const session = '0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b';
+    await mkdir(join(project, session, 'subagents'), { recursive: true });
+    const now = new Date().toISOString();
+    const usage = (input, read, write, output, thinking) => ({
+      input_tokens: input, cache_read_input_tokens: read, cache_creation_input_tokens: write, output_tokens: output,
+      output_tokens_details: { thinking_tokens: thinking }, iterations: [{ input_tokens: input, output_tokens: output }]
+    });
+    // One API response is split into one line per content block, with the same message id and usage.
+    const response = (id, tokens, model = 'claude-model') => [0, 1, 2].map(block => ({
+      type: 'assistant', sessionId: session, cwd: target, timestamp: now, requestId: `req-${id}`, uuid: `${id}-${block}`,
+      message: { id, model, role: 'assistant', content: [{ type: 'text', text: '...' }], usage: tokens }
+    }));
+    const lines = events => events.map(event => JSON.stringify(event)).join('\n');
+    await writeFile(join(project, `${session}.jsonl`), lines([
+      { type: 'queue-operation', sessionId: session, timestamp: now },
+      { type: 'user', sessionId: session, cwd: target, timestamp: now, message: { role: 'user', content: 'go' } },
+      ...response('msg-1', usage(10, 1000, 200, 50, 20)),
+      ...response('msg-2', usage(5, 1200, 0, 30, 0)),
+      ...response('msg-synthetic', usage(0, 0, 0, 0, 0), '<synthetic>')
+    ]));
+    await writeFile(join(project, session, 'subagents', 'agent-a1.jsonl'), lines(
+      response('msg-3', usage(8, 500, 100, 40, 10)).map(event => ({ ...event, isSidechain: true, agentId: 'a1' }))
+    ));
+    await writeFile(join(project, session, 'subagents', 'agent-a1.meta.json'), '{}');
+    await writeFile(join(project, 'elsewhere.jsonl'), lines(response('msg-x', usage(9, 9, 9, 9, 0)).map(event => ({ ...event, cwd: join(path, 'other') }))));
+
+    const result = await sweepClaudeSessions({ claudeHome, cwd: target, since: Date.now() - 60000 });
+    assert.deepEqual(result.sessions.map(item => [item.id, item.subagents, item.responses]), [[session, 1, 3]]);
+    assert.deepEqual(result.usage, { input_total: 3023, input_cached: 2700, input_cache_write: 300, output: 120, reasoning: 30 });
+    assert.equal(result.total_tokens, 3143);
+  }, 'gems-harness-claude-sweep');
 });
 
 test('computes quantiles and Wilson intervals for the report', () => {

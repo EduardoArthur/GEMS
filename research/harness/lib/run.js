@@ -3,7 +3,7 @@ import { homedir, platform, release } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { prepareGems } from './gems-version.js';
 import { observe } from './gems-probe.js';
-import { compareManifests, contentMetrics, godotReferences, readHistory, summarizeHistory, summarizeTurns, sweepCodexSessions } from './metrics.js';
+import { compareManifests, contentMetrics, godotReferences, readHistory, summarizeHistory, summarizeTurns, sweepClaudeSessions, sweepCodexSessions } from './metrics.js';
 import { runOracle } from './oracle.js';
 import { decide, initialMessage, setupFacts } from './policy.js';
 import { childEnvironment, runProcess } from './process.js';
@@ -140,6 +140,10 @@ export async function runOnce(spec, repetition, { log = console.log, prepareOnly
   if (spec.agent.runtime === 'codex') {
     const codexHome = spec.agent.codexHome ?? process.env.CODEX_HOME ?? join(homedir(), '.codex');
     tokensRecord.codex_sessions = await sweepCodexSessions({ codexHome, cwd: targetDir, since: startedAt });
+  }
+  if (spec.agent.runtime === 'claude') {
+    const claudeHome = spec.agent.claudeHome ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
+    tokensRecord.claude_sessions = await sweepClaudeSessions({ claudeHome, cwd: targetDir, since: startedAt });
   }
   const historySummary = summarizeHistory(history);
   Object.assign(record, {

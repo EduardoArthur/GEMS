@@ -1,3 +1,4 @@
+import { claudeUsage } from './assistants/claude-usage.js';
 import { codexUsage } from './assistants/codex-usage.js';
 
 /**
@@ -12,7 +13,8 @@ import { codexUsage } from './assistants/codex-usage.js';
  *   extension      file extension of an agent registration
  *   notes          assistant-specific lines added to its instructions block, such as which question tool waits
  *   usage          token usage reader: { label, sources, validSession, currentSession, findSessionLogs,
- *                  readSamples, collect } (see assistants/codex-usage.js)
+ *                  readSamples, collect } and, when subagents keep their own sessions, childSessions
+ *                  (see assistants/codex-usage.js and assistants/claude-usage.js)
  */
 export const assistants = [
   {
@@ -20,7 +22,7 @@ export const assistants = [
     notes: ['For short choices, use `AskUserQuestion` or `request_user_input`, whichever the session offers: both wait for the answer and show the suggested options. `request_user_input_async` does not wait, so ask in chat when only the asynchronous form is available.']
   },
   {
-    id: 'claude-code', label: 'Claude Code', instructions: 'CLAUDE.md', agents: '.claude/agents', agentFormat: 'markdown', extension: '.md',
+    id: 'claude-code', label: 'Claude Code', instructions: 'CLAUDE.md', agents: '.claude/agents', agentFormat: 'markdown', extension: '.md', usage: claudeUsage,
     notes: ['For short choices, `AskUserQuestion` waits for the answer.']
   },
   {

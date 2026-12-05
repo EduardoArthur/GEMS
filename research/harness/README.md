@@ -99,7 +99,8 @@ runs/.gems-cache/<sha>/   GEMS extraído por commit
 | --- | --- | --- |
 | Sucesso | A execução terminou com o GEMS na fase `complete` | Histórico |
 | Motivo de parada | `completed`, `stalled`, `repair-block`, `replan-refused`, `budget-*`, `agent-error` | Harness |
-| Tokens | `input_total + output`. `input_total` inclui entrada em cache; `reasoning` está contido em `output` nos modelos OpenAI | Sessões Codex ou fluxo do agente |
+| Tokens | `input_total + output`. `input_total` inclui entrada em cache (leitura e escrita); `reasoning` está contido em `output` (tokens de raciocínio do OpenAI, `thinking_tokens` do Claude) | Sessões locais do Codex ou do Claude Code, com subagentes (`tokens_source`); sem elas, o fluxo do agente |
+| Sessões do agente | Sessões varridas: as do Codex (subagentes são sessões próprias) ou os transcritos do Claude Code (`agent_sessions`) | Sessões locais |
 | Tokens por fase | Soma dos turnos atribuída à fase vigente no início de cada turno | Fluxo do agente |
 | Turnos | Mensagens do desenvolvedor roteirizado, incluindo a inicial | Harness |
 | Decisões do desenvolvedor | Turnos que não são `continue` | Harness |
@@ -117,8 +118,9 @@ runs/.gems-cache/<sha>/   GEMS extraído por commit
 ## Limitações conhecidas
 
 - **ARR por bytes depende da rota.** Importações nativas (por exemplo `.uasset` no Unreal) não são byte a byte. O harness mede o vínculo (ARR usado) só com destino Godot; nas outras rotas, use o ARR do relatório de conteúdo do GEMS (`gems_content_arr`).
-- **Claude Code** reporta uso e custo da sessão principal no evento `result`. O consumo de subagentes pode ficar de fora; ainda não há varredura dos transcritos.
-- **Codex:** a varredura de sessões depende de `CODEX_HOME` acessível e da pasta de destino única por execução. Use `codexHome` na especificação se o padrão for outro.
+- **Varredura de sessões:** depende da pasta de destino única por execução e da pasta de configuração do agente acessível (`CODEX_HOME` ou `~/.codex`; `CLAUDE_CONFIG_DIR` ou `~/.claude`). Use `agent.codexHome` ou `agent.claudeHome` na especificação se o padrão for outro.
+- **Codex:** cada turno é a diferença do total acumulado; a primeira leitura e uma leitura depois de o contador recomeçar usam `last_token_usage`, porque um subagente herda o contador do contexto de origem. Sessões arquivadas são `.jsonl.zst`: leia-as com Node.js 22.15+ ou com o comando `zstd`.
+- **Claude Code:** o transcrito repete a mesma resposta em uma linha por bloco de conteúdo, com o mesmo `message.id` e o mesmo uso; cada resposta conta uma vez. Os subagentes ficam em `<sessão>/subagents/`. Nos transcritos locais desta máquina, a mediana do consumo só nos subagentes foi 13 % da sessão (máximo 74 %), o que o evento `result` da sessão principal não mostrava.
 - **Tempo por fase** no histórico começa no evento de instalação. O tempo por fase em `tokens.turns.by_phase` é o tempo dos turnos do agente.
 - **Teste de ponta a ponta:** `npm run test:harness` (≈80 s no Windows). No Windows com Node 20, rode os testes via bash ou Node 21+, porque o `cmd` não expande `tests/unit/*.test.js`.
 

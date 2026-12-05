@@ -97,39 +97,55 @@ export async function migrationUsageReport(migration, phase, cutoff = Date.now()
   const warnings = [];
   const ranges = phaseRanges(await migration.history(), cutoff);
   const automatic = [];
-  for (const { assistant: assistantId, session } of tracked) {
-    const { usage } = assistant(assistantId);
-    if (manualSessions.has(session)) {
-      warnings.push('A tracked thread has manual imports. Its automatic totals are omitted to avoid double counting.');
-      continue;
-    }
-    const log = logs.get(`${assistantId}:${session}`);
-    if (!log) {
-      warnings.push(`A tracked local ${usage.label} session is unavailable.`);
-      continue;
-    }
-    const windows = ranges.map(range => ({ ...range, samples: [], missing: 0 }));
-    try {
-      await usage.readSamples(log, artifacts.projectRoot, session, windows);
-    } catch (error) {
-      warnings.push(error.message);
-      continue;
-    }
+  let subagentSessions = 0;
+  // Records of one session by phase; a closed phase without readings is reported as unknown for tracked sessions only.
+  const record = (sessionId, windows, tracked) => {
     for (const window of windows) {
-      if (!window.samples.length && !window.missing && !window.closed_by) continue;
+      if (!window.samples.length && !window.missing && !(window.closed_by && tracked)) continue;
       automatic.push({
-        id: `automatic-${session}-${window.start_sequence}`,
-        thread_id: session,
+        id: `automatic-${sessionId}-${window.start_sequence}`,
+        thread_id: sessionId,
         phase: window.phase,
         coverage: window.samples.length ? 'partial' : 'unknown',
         tokens: totalUsage(window.samples)
       });
     }
+  };
+  const newWindows = () => ranges.map(range => ({ ...range, samples: [], missing: 0 }));
+  for (const { assistant: assistantId, session } of tracked) {
+    const { usage } = assistant(assistantId);
+    // A session with manual imports is left to them; its subagents are still counted unless imported too.
+    const log = logs.get(`${assistantId}:${session}`);
+    if (manualSessions.has(session)) {
+      warnings.push('A tracked thread has manual imports. Its automatic totals are omitted to avoid double counting.');
+    } else if (!log) {
+      warnings.push(`A tracked local ${usage.label} session is unavailable.`);
+    } else {
+      const windows = newWindows();
+      try {
+        await usage.readSamples(log, artifacts.projectRoot, session, windows);
+        record(session, windows, true);
+      } catch (error) {
+        warnings.push(error.message);
+      }
+    }
+    // Subagents that keep their own sessions (Codex) are counted too, each under its own session ID.
+    for (const child of usage.childSessions ? await usage.childSessions([session], ranges[0]?.from ?? null) : []) {
+      if (manualSessions.has(child.id)) continue;
+      const windows = newWindows();
+      try {
+        await usage.readSamples(child.path, artifacts.projectRoot, child.id, windows);
+        record(child.id, windows, false);
+        subagentSessions++;
+      } catch (error) {
+        warnings.push(`A subagent session was not counted: ${error.message}`);
+      }
+    }
   }
   return {
     ...summarizeUsageRecords([...manual, ...automatic], phase),
     tracking: {
-      tracked_threads: tracked.length, observed_threads: new Set(automatic.filter(record => record.coverage === 'partial').map(record => record.thread_id)).size,
+      tracked_threads: tracked.length, subagent_sessions: subagentSessions, observed_threads: new Set(automatic.filter(record => record.coverage === 'partial').map(record => record.thread_id)).size,
       as_of: new Date(cutoff).toISOString(),
       warnings: [...new Set(warnings)]
     }

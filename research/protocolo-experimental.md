@@ -64,7 +64,7 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 | Medida | Definição | Fonte | Melhor |
 | --- | --- | --- | --- |
 | `completed` | Execução terminou na fase `complete` | Histórico do GEMS | Maior |
-| `tokens_total` | Entrada (com cache) + saída, todas as sessões da execução | Sessões do Codex (inclui subagentes) ou fluxo do agente | Menor |
+| `tokens_total` | Entrada (com cache) + saída, todas as sessões da execução | Sessões locais do Codex ou do Claude Code, incluindo subagentes; sem elas, o fluxo do agente | Menor |
 | `wall_min` | Tempo de relógio da execução | Harness | Menor |
 | `turns`, `developer_decisions` | Mensagens do desenvolvedor roteirizado; mensagens que não são continuação | Harness | Menor |
 | `replans`, `attempts_failed` | Eventos `replanned` e tentativas sem sucesso | Histórico | Menor |

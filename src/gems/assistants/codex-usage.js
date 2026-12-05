@@ -1,22 +1,24 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { readdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
-import { createInterface } from 'node:readline';
+import { readLogEvents, readLogText } from '../session-logs.js';
 import { delta, hasUsage, readCounters, totalUsage } from '../usage-counters.js';
 
 /**
- * Token usage from Codex. Codex records each chat (thread) in a local JSONL session log under
- * `CODEX_HOME/sessions/<yyyy>/<mm>/<dd>/rollout-<time>-<thread>.jsonl`, with cumulative `token_count`
- * events, and exposes the current thread as `CODEX_THREAD_ID`. `codex exec --json` streams one run
- * with its per-turn usage. Everything specific to those formats lives here.
+ * Token usage from Codex. Codex records each chat (thread) in a session log under
+ * `CODEX_HOME/sessions/<yyyy>/<mm>/<dd>/rollout-<time>-<thread>.jsonl`, compressed to `.jsonl.zst` once
+ * archived, and exposes the current thread as `CODEX_THREAD_ID`. The first event (`session_meta`) names the
+ * thread, its working directory and, for a subagent, `parent_thread_id`. `token_count` events carry the
+ * cumulative `total_token_usage` and the last turn's `last_token_usage`. `codex exec --json` streams one
+ * run with its per-turn usage. Everything specific to those formats lives here.
  */
 
 const uuid = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}';
 const sessionPattern = new RegExp(`^${uuid}$`);
-const rolloutPattern = new RegExp(`^rollout-.*-(${uuid})\\.jsonl$`, 'i');
+const rolloutPattern = new RegExp(`^rollout-.*-(${uuid})\\.jsonl(?:\\.zst)?$`, 'i');
 const digest = text => createHash('sha256').update(text).digest('hex');
+const sessionsRoot = () => join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions');
 
 async function directoryEntries(path) {
   try {
@@ -33,69 +35,112 @@ function parseTime(value) {
   return milliseconds;
 }
 
+/** Session logs under `<root>/<yyyy>/<mm>/<dd>/`, optionally only from the day before `since` on. */
+async function rollouts(root = sessionsRoot(), since = null) {
+  const first = since === null ? null : new Date(since - 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const found = [];
+  async function walk(directory, depth, day) {
+    for (const entry of await directoryEntries(directory)) {
+      const path = join(directory, entry.name);
+      if (depth < 3 && entry.isDirectory() && /^\d+$/.test(entry.name)) {
+        const next = [...day, entry.name];
+        if (first && next.length === 3 && next.join('-') < first) continue;
+        await walk(path, depth + 1, next);
+      } else if (depth === 3 && entry.isFile()) {
+        const id = rolloutPattern.exec(entry.name)?.[1].toLowerCase();
+        if (id) found.push({ id, path });
+      }
+    }
+  }
+  await walk(root, 0, []);
+  return found;
+}
+
 /** Session logs of the given threads, by thread ID. */
-async function findSessionLogs(ids, root = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions')) {
+async function findSessionLogs(ids, root) {
   const wanted = new Set(ids);
   const logs = new Map();
   if (!wanted.size) return logs;
-  async function walk(directory, depth) {
-    for (const entry of await directoryEntries(directory)) {
-      if (logs.size === wanted.size) return;
-      const path = join(directory, entry.name);
-      if (depth < 3 && entry.isDirectory() && /^\d+$/.test(entry.name)) await walk(path, depth + 1);
-      if (depth !== 3 || !entry.isFile()) continue;
-      const id = rolloutPattern.exec(entry.name)?.[1].toLowerCase();
-      if (wanted.has(id)) logs.set(id, path);
+  for (const { id, path } of await rollouts(root)) if (wanted.has(id)) logs.set(id, path);
+  return logs;
+}
+
+/** Subagent threads (and their own subagents) of the given threads, from `parent_thread_id`. */
+async function childSessions(parentIds, since = null, root) {
+  const candidates = [];
+  for (const rollout of await rollouts(root, since)) {
+    const first = (await readLogText(rollout.path).catch(() => '')).split('\n', 1)[0];
+    let meta = null;
+    try {
+      meta = JSON.parse(first).payload;
+    } catch {
+      continue;
+    }
+    const parent = meta?.parent_thread_id?.toLowerCase();
+    if (parent) candidates.push({ ...rollout, parent });
+  }
+  const family = new Set(parentIds);
+  const children = [];
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const candidate of candidates) {
+      if (family.has(candidate.parent) && !family.has(candidate.id)) {
+        family.add(candidate.id);
+        children.push(candidate);
+        grew = true;
+      }
     }
   }
-  await walk(root, 0);
-  return logs;
+  return children;
+}
+
+/**
+ * Token usage of each turn: the difference of the cumulative totals. The first reading, and a reading after
+ * the counter restarted (it can drop mid-session, for example on a resumed or compacted thread), use
+ * `last_token_usage` instead: a subagent's counter can start from the context it inherited.
+ */
+function turnUsage(info, previous) {
+  const current = readCounters(info.total_token_usage);
+  const restarted = previous && Object.keys(current).some(key => current[key] !== null && previous[key] !== null && current[key] < previous[key]);
+  if (previous && !restarted) return { current, change: delta(current, previous) };
+  const last = info.last_token_usage ? readCounters(info.last_token_usage) : null;
+  return { current, change: last && hasUsage(last) ? last : current };
 }
 
 /**
  * Check that a session log belongs to this thread and project and, for each range { from, to },
- * collect the token deltas inside it (`samples`) and the readings without usage (`missing`).
+ * collect the token usage of the turns inside it (`samples`) and the readings without usage (`missing`).
  */
 async function readSamples(file, projectRoot, threadId, ranges) {
-  const input = createReadStream(file);
-  const lines = createInterface({ input, crlfDelay: Infinity });
-  try {
-    let first = true;
-    let previous;
-    for await (const line of lines) {
-      if (!line.trim()) continue;
-      if (!first && !line.includes('"token_count"')) continue;
-      let event;
-      try { event = JSON.parse(line); } catch { continue; }
-      if (first) {
-        first = false;
-        const session = event.payload;
-        if (event.type !== 'session_meta' || session?.id?.toLowerCase() !== threadId ||
-            typeof session.cwd !== 'string' || relative(projectRoot, await realpath(session.cwd)) !== '') {
-          throw new Error('The Codex session does not match this thread and destination project.');
-        }
-        if (!ranges.length) return;
-        continue;
-      }
-      if (event.type !== 'event_msg' || event.payload?.type !== 'token_count') continue;
-      const usage = event.payload.info?.total_token_usage;
-      if (!usage) continue;
-      const at = Date.parse(event.timestamp);
-      if (!Number.isFinite(at)) continue;
-      const current = readCounters(usage);
-      const range = ranges.find(item => item.from <= at && at < item.to);
-      if (range) {
-        const change = previous && delta(current, previous);
-        if (change && hasUsage(change)) range.samples.push(change);
-        else range.missing++;
-      }
-      previous = current;
-    }
-    if (first) throw new Error('The Codex session is empty.');
-  } finally {
-    lines.close();
-    input.destroy();
+  const events = await readLogEvents(file);
+  const session = events[0]?.payload;
+  if (!events.length) throw new Error('The Codex session is empty.');
+  if (events[0].type !== 'session_meta' || session?.id?.toLowerCase() !== threadId ||
+      typeof session.cwd !== 'string' || relative(projectRoot, await realpath(session.cwd)) !== '') {
+    throw new Error('The Codex session does not match this thread and destination project.');
   }
+  if (!ranges.length) return;
+  let previous;
+  for (const event of events.slice(1)) {
+    if (event.type !== 'event_msg' || event.payload?.type !== 'token_count' || !event.payload.info?.total_token_usage) continue;
+    const at = Date.parse(event.timestamp);
+    if (!Number.isFinite(at)) continue;
+    const { current, change } = turnUsage(event.payload.info, previous);
+    const range = ranges.find(item => item.from <= at && at < item.to);
+    if (range) {
+      if (hasUsage(change)) range.samples.push(change);
+      else range.missing++;
+    }
+    previous = current;
+  }
+}
+
+async function streamLines(input) {
+  if (input !== '-') return (await readLogText(input)).split(/\r?\n/);
+  let text = '';
+  for await (const chunk of process.stdin) text += chunk;
+  return text.split(/\r?\n/);
 }
 
 /** Read a `codex exec --json` stream (`codex-exec`) or an interval of a session log (`codex-session`). */
@@ -106,7 +151,6 @@ async function collect(input, { source, from, to, projectRoot }) {
   const end = session ? parseTime(to) : undefined;
   if (session && start >= end) throw new Error('--from must precede --to.');
 
-  const stream = input === '-' ? process.stdin : createReadStream(input);
   const hash = createHash('sha256');
   let threadId;
   let previous;
@@ -115,7 +159,7 @@ async function collect(input, { source, from, to, projectRoot }) {
   let open = false;
   let missing = 0;
   const observed = [];
-  for await (const raw of createInterface({ input: stream, crlfDelay: Infinity })) {
+  for (const raw of await streamLines(input)) {
     const line = raw.replace(/^﻿/, '');
     if (!line.trim()) continue;
     let event;
@@ -140,10 +184,9 @@ async function collect(input, { source, from, to, projectRoot }) {
       const at = Date.parse(event.timestamp);
       if (!(at < end)) continue;
       if (!event.payload.info?.total_token_usage) continue;
-      const current = readCounters(event.payload.info.total_token_usage);
+      const { current, change } = turnUsage(event.payload.info, previous);
       if (at >= start) {
-        const change = previous && delta(current, previous);
-        if (change && hasUsage(change)) observed.push(change);
+        if (hasUsage(change)) observed.push(change);
         else missing++;
       }
       previous = current;
@@ -191,6 +234,7 @@ export const codexUsage = {
     return sessionPattern.test(id ?? '') ? id : null;
   },
   findSessionLogs,
+  childSessions,
   readSamples,
   collect
 };

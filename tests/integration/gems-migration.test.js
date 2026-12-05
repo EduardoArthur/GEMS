@@ -149,7 +149,7 @@ test('reads only the selected session interval and excludes overlapping imports'
   }, 'gems-session-usage');
 });
 
-test('automatically counts only tracked Codex logs, by phase and at a durable checkpoint', async () => {
+test('automatically counts only tracked Codex logs and their subagents, by phase and at a durable checkpoint', async () => {
   await withSandbox(async ({ path }) => {
     const { destination } = await fixture(path);
     const realMigration = await Migration.load(destination);
@@ -167,6 +167,15 @@ test('automatically counts only tracked Codex logs, by phase and at a durable ch
     ].map(JSON.stringify).join('\n');
     await writeFile(join(sessions, `rollout-test-${thread}.jsonl`), log(thread, [['00', 5, 2], ['11', 15, 4], ['22', 35, 9]]));
     await writeFile(join(sessions, `rollout-test-${unrelated}.jsonl`), log(unrelated, [['00', 1, 0], ['22', 9999, 0]]));
+    // A subagent of the tracked thread, in its own log, starting from 30 inherited input tokens: 25 + 12 tokens are its own.
+    const child = '019ad000-abcd-7000-8000-0123456789ad';
+    await writeFile(join(sessions, `rollout-sub-${child}.jsonl`), [
+      { type: 'session_meta', payload: { id: child, cwd: destination, parent_thread_id: thread, thread_source: 'guardian_review' } },
+      { type: 'event_msg', timestamp: '2026-11-29T15:00:21Z', payload: { type: 'token_count', info: {
+        total_token_usage: { input_tokens: 50, output_tokens: 10 }, last_token_usage: { input_tokens: 20, output_tokens: 5 }
+      } } },
+      { type: 'event_msg', timestamp: '2026-11-29T15:00:25Z', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: 60, output_tokens: 12 } } } }
+    ].map(JSON.stringify).join('\n'));
     const oldCodexHome = process.env.CODEX_HOME;
     process.env.CODEX_HOME = codexHome;
     try {
@@ -188,16 +197,18 @@ test('automatically counts only tracked Codex logs, by phase and at a durable ch
       assert.equal(JSON.parse(await readFile(join(destination, '_gems-output', checkpoint.path), 'utf8')).event_sequence, 2);
 
       const report = await migrationUsageReport(migration, 'planning', Date.parse('2026-11-29T15:00:30Z'));
-      assert.equal(report.total.observed_tokens.total_tokens, 37);
-      assert.equal(report.by_phase.planning.observed_tokens.total_tokens, 25);
+      assert.equal(report.total.observed_tokens.total_tokens, 74);
+      assert.equal(report.by_phase.planning.observed_tokens.total_tokens, 62);
       assert.equal(report.tracking.tracked_threads, 1);
+      assert.equal(report.tracking.subagent_sessions, 1);
       assert.equal(report.by_phase.diagnosis, undefined);
 
       await importUsage(realMigration, join(sessions, `rollout-test-${thread}.jsonl`), {
         source: 'codex-session', phase: 'planning', from: '2026-11-29T15:00:20Z', to: '2026-11-29T15:00:30Z'
       });
       const combined = await migrationUsageReport(migration, undefined, Date.parse('2026-11-29T15:00:30Z'));
-      assert.equal(combined.total.observed_tokens.total_tokens, 25);
+      // The manual import replaces the tracked thread's automatic count, not its subagent's.
+      assert.equal(combined.total.observed_tokens.total_tokens, 62);
       assert.match(combined.tracking.warnings.join(), /avoid double counting/);
     } finally {
       if (oldCodexHome === undefined) delete process.env.CODEX_HOME;

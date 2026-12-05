@@ -67,7 +67,8 @@ GEMS/
 │       ├── plan-review.js      renderização do plano para revisão
 │       ├── evidence-runs.js, output-records.js  pacotes de evidência e registros publicados
 │       ├── assistants.js       integrações com assistentes (instruções, formato dos agentes, leitor de tokens)
-│       ├── assistants/codex-usage.js  leitura das sessões e streams do Codex
+│       ├── assistants/codex-usage.js, claude-usage.js  leitura das sessões do Codex e dos transcritos do Claude Code
+│       ├── session-logs.js     leitura de logs de sessão, inclusive comprimidos (.jsonl.zst)
 │       ├── token-usage.js, automatic-usage.js, usage-counters.js  registros e relatórios de tokens, independentes do assistente
 │       ├── validation-profiles.js  perfis Standard e Audit
 │       ├── engine-profiles.js  engines suportadas e carga dos perfis
@@ -393,7 +394,7 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 | | `resume` | Tentativa aberta e arquivos alterados |
 | Verificação | `verification submit --actor` | Registra o relatório do Verificador |
 | | `evidence bundle <id>`, `evidence assets <mapping>` | Pacote de evidência / identidade de assets (planos antigos) |
-| Tokens | `usage track [--assistant]`, `usage import <arquivo> [--source]`, `usage report` | Tokens por fase e tentativa, lidos pelo leitor do assistente (hoje, Codex) |
+| Tokens | `usage track [--assistant]`, `usage import <arquivo> [--source]`, `usage report` | Tokens por fase e tentativa, com subagentes, lidos pelo leitor do assistente (Codex e Claude Code) |
 
 ## 10. Módulos e funções principais
 
@@ -419,7 +420,8 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 | `installer.js` | Instalação | `GemsInstaller.install` e etapas (§4) |
 | `tools/installer/lib/agent-compiler.js` | YAML → Markdown | `AgentCompiler.compileAll`, `generateMarkdown`, `capabilitySection` |
 | `assistants.js` | Integrações com assistentes | `assistants`, `assistant(id)`, `usageReaders` |
-| `assistants/codex-usage.js` | Tokens do Codex | `codexUsage`: `currentSession`, `findSessionLogs`, `readSamples`, `collect` |
+| `assistants/codex-usage.js` | Tokens do Codex | `codexUsage`: `currentSession`, `findSessionLogs`, `childSessions`, `readSamples`, `collect` |
+| `assistants/claude-usage.js` | Tokens do Claude Code | `claudeUsage`: `currentSession`, `findSessionLogs`, `readSamples` (com subagentes), `collect`; `claudeCounters` |
 | `token-usage.js`, `automatic-usage.js` | Registros e relatórios de tokens | `importUsage`, `trackUsage`, `autoTrackUsage`, `migrationUsageReport`, `checkpointUsage` |
 | `tools/installer/lib/ide-config.js` | Escrita da integração | `installIdeConfig`, `ideChoices` |
 | `tools/validator/validator.js` | Schemas | `SchemaValidator`, `getValidator`, `runCli` |

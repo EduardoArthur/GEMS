@@ -26,10 +26,12 @@ export async function findRuns(root) {
   return runs.sort((a, b) => a.run_id.localeCompare(b.run_id));
 }
 
-/** Preferred token source: the Codex session sweep includes subagents; otherwise the per-turn streams. */
+/** Preferred token source: the session sweep (Codex or Claude Code) includes subagents; otherwise the per-turn streams. */
 export function runTokens(run) {
-  const sweep = run.tokens?.codex_sessions;
-  if (sweep?.sessions?.length && sweep.total_tokens !== null) return { source: 'codex-sessions', usage: sweep.usage, total: sweep.total_tokens };
+  for (const [key, source] of [['codex_sessions', 'codex-sessions'], ['claude_sessions', 'claude-sessions']]) {
+    const sweep = run.tokens?.[key];
+    if (sweep?.sessions?.length && sweep.total_tokens !== null) return { source, usage: sweep.usage, total: sweep.total_tokens };
+  }
   const turns = run.tokens?.turns;
   return { source: 'agent-stream', usage: turns?.usage ?? {}, total: turns?.total_tokens ?? null };
 }
@@ -45,7 +47,7 @@ export const columns = [
   ['tokens_source', run => runTokens(run).source], ['tokens_total', run => runTokens(run).total],
   ['tokens_input', run => runTokens(run).usage.input_total], ['tokens_input_cached', run => runTokens(run).usage.input_cached],
   ['tokens_output', run => runTokens(run).usage.output], ['tokens_reasoning', run => runTokens(run).usage.reasoning],
-  ['codex_sessions', run => run.tokens.codex_sessions?.sessions.length ?? null], ['cost_usd', run => run.tokens.turns.cost_usd],
+  ['agent_sessions', run => (run.tokens.codex_sessions ?? run.tokens.claude_sessions)?.sessions.length ?? null], ['cost_usd', run => run.tokens.turns.cost_usd],
   ['replans', run => run.process.replans], ['plan_approvals', run => run.process.plan_approvals],
   ['attempts', run => run.process.attempts_started], ['attempts_failed', run => run.process.attempts_failed],
   ['check_runs', run => run.process.check_runs],
