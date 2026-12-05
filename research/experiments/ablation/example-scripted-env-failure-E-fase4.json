@@ -1,0 +1,38 @@
+{
+  "id": "example-scripted-env-failure-E-fase4",
+  "label": "E-fase4",
+  "description": "Fase 4: agentes como procedimentos, gems next, conhecimento, cobertura src:.",
+  "game": "mini-snake/env-failure",
+  "repetitions": 1,
+  "outputDir": "runs",
+  "gems": {
+    "ref": "ea082e3"
+  },
+  "source": {
+    "path": "../fixtures/mini-snake/source",
+    "engine": "gamemaker-2026",
+    "version": "2024.13"
+  },
+  "target": {
+    "engine": "godot-4",
+    "version": "4.3",
+    "platform": "Windows desktop",
+    "template": "../fixtures/mini-snake/template"
+  },
+  "agent": {
+    "runtime": "scripted"
+  },
+  "scripted": {
+    "scenario": "env-failure"
+  },
+  "install": {
+    "profile": "standard"
+  },
+  "policy": {
+    "language": "pt"
+  },
+  "budget": {
+    "maxTurns": 40,
+    "maxMinutes": 10
+  }
+}

@@ -452,8 +452,8 @@ Tamanho relativo: P (até 3 dias), M (1 a 2 semanas), G (3 semanas ou mais).
 | R0.1 | Exportação do modelo e matriz de rastreabilidade completa | P | Todo elemento rotulado mapeado ou marcado como desvio justificado |
 | R0.2 | Corpus: 3 jogos (canônico, não canônico, conteúdo autoral rico) × 2 ou 3 rotas, com roteiro de entrada e oráculo de estado | M | Cada jogo roda o roteiro e grava um traço determinístico |
 | R0.3 | Harness: instala uma versão marcada, roda com papel humano roteirizado e coleta tokens, tempo e eventos. **Implementado** em [`research/harness`](../research/harness/README.md); validado com o agente roteirizado | M | Uma execução completa sem intervenção manual não roteirizada |
-| R0.4 | Linha de base com a versão `0809196`, N ≥ 3 por célula | M | Dados brutos e métricas publicados no repositório de experimentos |
-| R0.5 | Protocolo de codificação de falhas (MAST e classes de domínio) | P | Concordância κ ≥ 0,7 em uma amostra |
+| R0.4 | Linha de base com a versão `0809196`, N ≥ 3 por célula. Configuração A pronta em `ablation.json`; execução com LLM pendente | M | Dados brutos e métricas publicados no repositório de experimentos |
+| R0.5 | Protocolo de codificação de falhas (MAST e classes de domínio). **Livro de códigos e ferramentas implementados** ([protocolo](../research/protocolo-experimental.md), §8; `failures --blind` e `kappa`) | P | Concordância κ ≥ 0,7 em uma amostra |
 
 ### Fase 1 — Romper o laço de replanejamento
 
@@ -603,6 +603,35 @@ O que precisa de validação com o IDE: o formato das entradas novas quando o pr
 
 Ablação incremental das configurações A (linha de base) a F (arquitetura completa), análise estatística e redação. A ordem das fases é deliberada: a Fase 0 vem primeiro porque sem linha de base não há como demonstrar melhoria; a Fase 1 ataca o custo que aparece agora.
 
+**Situação: ferramentas de avaliação implementadas** a partir do commit `a23876c`, ainda sem commit. As execuções com LLM dependem do corpus (R0.2) e de uma máquina com as engines.
+
+| Item | Como ficou |
+| --- | --- |
+| Protocolo | [`research/protocolo-experimental.md`](../research/protocolo-experimental.md) fixa, para registro antes das execuções: questões, hipóteses H1–H5 com regra de decisão, desenho A–F com N = 5 por célula em ordem aleatória, corpus, medidas, plano de análise, codificação de falhas, ameaças e registro de desvios. |
+| Ablação | `gems-harness matrix` gera uma especificação por configuração a partir de um modelo. [`ablation.json`](../research/experiments/ablation.json) lista o commit de cada fase, e o harness instala cada commit a partir de um clone em cache. |
+| Análise | `gems-harness analyze` compara duas configurações com mediana e quartis, diferença de medianas com IC 95 % por bootstrap (semente fixa), δ de Cliff, Mann-Whitney sobre as execuções, Wilcoxon sobre as medianas por célula, Fisher para o sucesso e Holm na família de medidas. As funções ficam em `research/harness/lib/stats.js`, sem dependências, testadas com valores exatos calculados à mão. |
+| R0.5 | `gems-harness failures --blind` extrai falhas, bloqueios e replanejamentos com o trecho do turno do agente. Na versão cega, configuração e rota ficam ocultas, as linhas são embaralhadas e a chave vai para um arquivo à parte. `gems-harness kappa` calcula o κ de Cohen entre dois codificadores e lista as divergências. |
+
+**Demonstração da ablação com o agente roteirizado** (4 cenários × 6 configurações, N = 1, rota GameMaker → Godot 4 no fixture `mini-snake`). Cada célula traz os turnos do desenvolvedor e, quando diferentes de zero, replanejamentos, tentativas falhas, ARR (originais usados) e mídias novas.
+
+| Configuração | `happy` | `env-failure` | `broken-reference` | `substituted-asset` |
+| --- | --- | --- | --- | --- |
+| A `0809196` | 11 | 16; 1 replan.; 1 falha | 13; 1 falha | 11; ARR 0,67; 1 nova |
+| B Fase 1 `e28d5b0` | 11 | 11, falha no `env check` | 13; 1 falha | 11; ARR 0,67; 1 nova |
+| C Fase 2 `fd14d5e` | 11 | 11 | 11, falha no `check quick` | 11; ARR 0,67; 1 nova |
+| D Fase 3 `c8b3e0f` | 11 | 11 | 11 | 11; ARR 1,00, bloqueio de conteúdo |
+| E Fase 4 `ea082e3` | 11 | 11 | 11 | 11; ARR 1,00 |
+| F Fase 5 `a23876c` | 11 | 11 | 11 | 11; ARR 1,00 |
+
+Leitura:
+
+- Cada efeito aparece na fase que o projetou, no cenário que o provoca, e se mantém nas fases seguintes. A Fase 1 tira o replanejamento por ambiente (16 → 11 turnos, 4 → 2 tentativas). A Fase 2 tira a tentativa falha por referência quebrada, que passa a ser corrigida dentro da tentativa (13 → 11 turnos, 2 → 1 aprovação de validação). A Fase 3 tira a substituição de conteúdo (ARR 0,67 → 1,00, 1 → 0 mídia nova). O caminho sem falha tem 11 turnos em todas as configurações.
+- E e F não mudam o processo do agente roteirizado, como esperado: ele segue um roteiro fixo e não lê os prompts dos agentes nem os pacotes de conhecimento. Os efeitos das Fases 4 e 5 (H4, H5) só podem ser medidos com LLM. A única diferença visível em E é que o GEMS passa a relatar a cobertura de símbolos (1,0).
+- `analyze` roda de ponta a ponta sobre esses dados (F × A: sucesso 4/4 nos dois; turnos 12 → 11 em mediana; p de Holm = 1). Com N = 1 por célula e agente determinístico, os valores-p não são testes, como define o protocolo (§7): as diferenças acima são descrições exatas do mecanismo. Os tokens são sintéticos e proporcionais aos turnos. O tempo de relógio de A é maior mesmo no caminho sem falha (1,18 contra 0,94 min, com os mesmos 11 turnos), então mede o harness e a instalação, provavelmente a chamada de status repetida quando `--full` não existe, e não entra na leitura.
+- **Desvio do harness encontrado e corrigido.** Na primeira rodada, as quatro execuções de B pararam no limite de turnos: o agente roteirizado gravava uma checagem `smoke`, que só existe a partir da Fase 2, no registro de ambiente de uma instalação da Fase 1, e repetia o diagnóstico recusado. O agente passou a incluir a checagem só quando a instalação declara `validation_policy: incremental`, e as quatro especificações de B rodaram de novo. Fica registrado porque é o tipo de desvio que o protocolo exige anotar, e porque mostra que o agente roteirizado precisa ser conferido contra cada commit da ablação.
+
+Pendências da avaliação: o corpus (R0.2), a linha de base com LLM (R0.4), o registro do protocolo e as execuções A–F com N = 5 dependem de uma máquina com as engines e de orçamento de LLM. A meta de κ ≥ 0,70 (R0.5) depende da codificação dessas execuções, e a matriz de rastreabilidade (R0.1) continua dependendo do diagrama legível.
+
 ## 8. Metodologia de avaliação
 
 ### 8.1 Enquadramento
@@ -691,6 +720,16 @@ for (const c of process.argv.slice(2)) {
 
 ```shell
 node evolution.mjs 2d2f52e 6c922ae 95044f7 499c78d 9f7f9f0 c958b68 df82906 c98125f 32e3b69 f9334ed
+```
+
+**Ablação com o agente roteirizado** (Fase 6). As especificações em `research/experiments/ablation/` saem de `matrix` (um modelo por cenário); as execuções vão para `ablation/runs/`, fora do git.
+
+```shell
+for s in "" -env-failure -broken-reference -substituted-asset; do node research/harness/bin/gems-harness.js matrix research/experiments/example-scripted$s.json research/experiments/ablation.json --out research/experiments/ablation; done
+for f in research/experiments/ablation/*.json; do node research/harness/bin/gems-harness.js run "$f"; done
+node research/harness/bin/gems-harness.js report research/experiments/ablation/runs
+node research/harness/bin/gems-harness.js analyze research/experiments/ablation/runs --baseline A-0809196 --treatment F-fase5
+node research/harness/bin/gems-harness.js failures research/experiments/ablation/runs --blind
 ```
 
 **Composição dos prompts** (`classify.mjs`): divide os arquivos em frases com mais de 3 palavras e classifica cada uma pelas expressões abaixo.

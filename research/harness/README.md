@@ -124,6 +124,17 @@ runs/.gems-cache/<sha>/   GEMS extraído por commit
 - **R0.4** linha de base: N ≥ 3 execuções por célula com `gems.ref: 0809196`.
 - **R0.5** codificação de falhas sobre `turns.jsonl` e `agent-logs/`.
 
+## Ablação, análise e codificação
+
+O [protocolo experimental](../protocolo-experimental.md) descreve o desenho completo. Os comandos:
+
+| Comando | O que faz |
+| --- | --- |
+| `matrix <modelo> <configs>` | Gera uma especificação por configuração (rótulo e commit do GEMS) a partir de um modelo; `research/experiments/ablation.json` lista as fases A–F |
+| `analyze <runs> --baseline X --treatment Y` | Medianas e quartis, diferença de medianas com IC por bootstrap, δ de Cliff, Mann-Whitney, Wilcoxon por célula, Fisher para sucesso e correção de Holm, em Markdown e JSON |
+| `failures <runs> [--blind]` | Extrai falhas, bloqueios e replanejamentos para codificação; `--blind` oculta configuração e rota, embaralha as linhas e grava a chave à parte |
+| `kappa <a.csv> <b.csv> --column <coluna>` | κ de Cohen entre dois codificadores e as linhas divergentes |
+
 ## Comparação entre versões do GEMS
 
 O agente roteirizado opera tanto a CLI de `0809196` quanto a versão com o registro de ambiente (Fase 1): ele detecta `environment_policy` na configuração instalada e usa `gems status --full` quando disponível. As especificações `example-scripted-baseline.json` e `example-scripted-env-failure-baseline.json` rodam os mesmos cenários contra `0809196`; rode as quatro e gere o relatório para comparar:

@@ -7,5 +7,6 @@
 - [Prometheus implementation notes](prometheus-implementation-deviations.md)
 - [Root-cause analysis and roadmap (pt-BR)](analise-causa-raiz-e-roadmap.md)
 - [Experiment harness (pt-BR)](../research/harness/README.md)
+- [Experimental protocol (pt-BR)](../research/protocolo-experimental.md)
 - [Release history](../CHANGELOG.md)
 - [Contribution and development setup](../CONTRIBUTING.md)

@@ -80,7 +80,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
   const state = full.exitCode === 0 && full.value ? full.value : await required(['status']);
   const commands = { build: buildCommand(), test: testCommand(relative(cwd, sourceDir).split(sep).join('/')) };
   const verifyEnvironment = async broken => {
-    await put('migration-environment.json', environmentRecord(commands, broken));
+    await put('migration-environment.json', environmentRecord(commands, broken, incremental));
     const check = await cli(['env', 'check', '--actor', orchestrator]);
     if (check.value?.passed) return null;
     return `Environment check failed for ${check.value?.failures?.join(', ') ?? 'the record'}: ${check.value?.results?.find(item => item.outcome !== 'passed')?.summary?.[0] ?? check.error}`;
@@ -283,13 +283,14 @@ async function authoredDiagnosis(output, inventoried) {
   return { ...diagnosis, authored_content: inventory.authored_content.filter(item => !excluded.has(item.id)) };
 }
 
-function environmentRecord(commands, broken) {
+function environmentRecord(commands, broken, incremental) {
+  // Smoke checks exist only in builds with validation_policy: incremental (Phase 2 onward).
   return {
     kind: 'environment',
     tools: [{ id: 'engine', command: [process.execPath], version_args: ['--version'] }],
     checks: [
       { id: 'project-load', kind: 'preflight', command: [process.execPath, '-e', ''] },
-      { id: 'first-room', kind: 'smoke', command: smokeCommand() },
+      ...(incremental ? [{ id: 'first-room', kind: 'smoke', command: smokeCommand() }] : []),
       { id: 'release', kind: 'build', command: broken ? missingEngine : commands.build },
       { id: 'scenario', kind: 'test', command: commands.test }
     ]

@@ -47,6 +47,6 @@ test('runs a scripted migration end to end and catches a missing executable befo
     assert.equal(report.runs, 1);
     const csv = await readFile(report.csv, 'utf8');
     assert.match(csv.split('\n')[1], /^selftest,env-failure,/);
-    assert.match(await readFile(report.summary, 'utf8'), /\| env-failure \| gamemaker-2026 2024\.13 → godot-4 4\.3 \| 1 \| 1\/1/);
+    assert.match(await readFile(report.summary, 'utf8'), /\| env-failure \| — \| gamemaker-2026 2024\.13 → godot-4 4\.3 \| 1 \| 1\/1/);
   }, 'gems-harness-run');
 });

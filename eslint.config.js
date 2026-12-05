@@ -9,7 +9,8 @@ export default [
       'dist/**',
       'build/**',
       '_gems/**',
-      '_gems-output/**'
+      '_gems-output/**',
+      'research/**/runs/**'
     ]
   },
   {

@@ -1,0 +1,38 @@
+{
+  "id": "example-scripted-broken-reference-B-fase1",
+  "label": "B-fase1",
+  "description": "Fase 1: registro de ambiente, roteamento de falhas, invalidação seletiva, orçamento de replanejamento.",
+  "game": "mini-snake/broken-reference",
+  "repetitions": 1,
+  "outputDir": "runs",
+  "gems": {
+    "ref": "e28d5b0"
+  },
+  "source": {
+    "path": "../fixtures/mini-snake/source",
+    "engine": "gamemaker-2026",
+    "version": "2024.13"
+  },
+  "target": {
+    "engine": "godot-4",
+    "version": "4.3",
+    "platform": "Windows desktop",
+    "template": "../fixtures/mini-snake/template"
+  },
+  "agent": {
+    "runtime": "scripted"
+  },
+  "scripted": {
+    "scenario": "broken-reference"
+  },
+  "install": {
+    "profile": "standard"
+  },
+  "policy": {
+    "language": "pt"
+  },
+  "budget": {
+    "maxTurns": 30,
+    "maxMinutes": 10
+  }
+}

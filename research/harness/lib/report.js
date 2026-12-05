@@ -99,21 +99,21 @@ const spread = values => {
 export function summaryMarkdown(runs) {
   const groups = new Map();
   for (const run of runs) {
-    const key = `${run.experiment.label}|${run.route.source} → ${run.route.target}`;
+    const key = `${run.experiment.label}|${run.experiment.game ?? ''}|${run.route.source} → ${run.route.target}`;
     groups.set(key, [...(groups.get(key) ?? []), run]);
   }
   const lines = [
     '# Harness summary', '',
-    'Median [Q1–Q3] per configuration. Success is reaching `complete`; the interval is Wilson 95 %.', '',
-    '| Configuration | Route | n | Success | Tokens | Wall min | Turns | Replans | Failed attempts | ARR (bytes) | ARR (used) | New media |',
-    '| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+    'Median [Q1–Q3] per configuration, game and route. Success is reaching `complete`; the interval is Wilson 95 %.', '',
+    '| Configuration | Game | Route | n | Success | Tokens | Wall min | Turns | Replans | Failed attempts | ARR (bytes) | ARR (used) | New media |',
+    '| --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
   ];
-  for (const [key, items] of groups) {
-    const [label, route] = key.split('|');
+  for (const [key, items] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+    const [label, game, route] = key.split('|');
     const successes = items.filter(run => run.outcome.completed).length;
     const interval = wilson(successes, items.length);
     const get = name => items.map(run => columns.find(([column]) => column === name)[1](run));
-    lines.push(`| ${label} | ${route} | ${items.length} | ${successes}/${items.length} (${interval.map(value => value.toFixed(2)).join('–')}) | ` +
+    lines.push(`| ${label} | ${game || '—'} | ${route} | ${items.length} | ${successes}/${items.length} (${interval.map(value => value.toFixed(2)).join('–')}) | ` +
       `${spread(get('tokens_total'))} | ${spread(get('wall_min'))} | ${spread(get('turns'))} | ${spread(get('replans'))} | ` +
       `${spread(get('attempts_failed'))} | ${spread(get('arr_bytes'))} | ${spread(get('arr_bound'))} | ${spread(get('new_media'))} |`);
   }
