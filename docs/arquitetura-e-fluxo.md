@@ -63,9 +63,12 @@ GEMS/
 │       ├── quick-checks.js     gems check quick com cache por conteúdo
 │       ├── content.js          inventário da origem, transferência, relatório de conteúdo (partes da engine vêm do adaptador)
 │       ├── coverage.js         cobertura de símbolos por anotações src:
+│       ├── languages.js        linguagens de script (extensões e padrão de declaração), compartilhadas entre engines
 │       ├── plan-review.js      renderização do plano para revisão
 │       ├── evidence-runs.js, output-records.js  pacotes de evidência e registros publicados
-│       ├── token-usage.js, automatic-usage.js   medição de tokens do Codex
+│       ├── assistants.js       integrações com assistentes (instruções, formato dos agentes, leitor de tokens)
+│       ├── assistants/codex-usage.js  leitura das sessões e streams do Codex
+│       ├── token-usage.js, automatic-usage.js, usage-counters.js  registros e relatórios de tokens, independentes do assistente
 │       ├── validation-profiles.js  perfis Standard e Audit
 │       ├── engine-profiles.js  engines suportadas e carga dos perfis
 │       ├── ide-configs/instructions.md  bloco de instruções gerenciado por IDE
@@ -91,7 +94,7 @@ GEMS/
 
 O desenvolvedor roda o instalador na raiz do projeto de destino, um projeto vazio da engine de destino.
 
-1. **Escolhas.** Cada adaptador reconhece os marcadores da sua engine (`.uproject`, `project.godot`, `ProjectSettings/ProjectVersion.txt`, `.yyp`); `--engine` escolhe explicitamente. Pergunta o assistente (`--ide`: codex, claude-code, cursor, vscode, windsurf, none) e o perfil de validação (`--profile`: standard ou audit). Com `--yes` usa as escolhas salvas.
+1. **Escolhas.** Cada adaptador reconhece os marcadores da sua engine (`.uproject`, `project.godot`, `ProjectSettings/ProjectVersion.txt`, `.yyp`); `--engine` escolhe explicitamente. Pergunta o assistente (`--ide`: codex, claude-code, cursor, vscode, windsurf, none) e o perfil de validação (`--profile`: standard ou audit). Não há assistente padrão: com `--yes`, uma instalação nova exige `--ide`, e uma reinstalação usa o salvo.
 2. **Módulos.** `ModuleManager` copia `core` e `migration` para `_gems/`, incluindo workflows, templates, knowledge e recipes.
 3. **Perfis e agentes da engine.** Os quatro perfis vão para `_gems/migration/engine-profiles/`; os agentes do perfil de destino (líder e consultores) vão para `_gems/migration/agents/`. O nível de suporte do perfil é impresso.
 4. **Compilação.** `AgentCompiler` transforma cada `*.agent.yaml` em Markdown (`*.md`): persona, contexto (`model`, `reads`, `never_read`), menu, ações e as capacidades como procedimentos.
@@ -111,7 +114,7 @@ O desenvolvedor roda o instalador na raiz do projeto de destino, um projeto vazi
    As políticas entram na aprovação do plano; uma migração antiga, sem elas, continua com as regras com que foi aprovada.
 6. **`.gitignore`** da engine, quando o destino não tem um.
 7. **Estado inicial.** O instalador registra as mídias que o template já tem (`destination_baseline`) e grava o evento 1, `initialized`, na fase `diagnosis`.
-8. **IDE e manifesto.** `installIdeConfig` escreve as instruções e os registros de agente do assistante (por exemplo `AGENTS.md` e `.codex/agents/` no Codex). `_gems/_config/manifest.yaml` lista tudo o que foi distribuído.
+8. **Assistente e manifesto.** `installIdeConfig` escreve as instruções e os registros de agente conforme o descritor do assistante em `assistants.js`: arquivo de instruções, pasta de agentes e formato (TOML no Codex, Markdown com frontmatter nos outros). `_gems/_config/manifest.yaml` lista tudo o que foi distribuído.
 
 Reinstalar (`gems reinstall`) atualiza agentes, workflows e instruções gerenciadas e preserva histórico, registros e personalizações.
 
@@ -225,7 +228,7 @@ Uma capacidade nomeia os arquivos que carrega; o resto não entra no contexto.
 
 ### 6.4 Adaptadores de engine
 
-O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica em `engine-profiles/<engine>/adapter.js`, junto do perfil e dos agentes: marcadores de detecção, pastas geradas e `.gitignore`, quais registros são conteúdo autoral, o grafo de referências do projeto, as checagens estáticas, o passo extra da transferência (`.meta` do Unity, script de importação do Unreal), o registro de projeto (GameMaker) e os arquivos de evento. Uma engine sem adaptador recebe o genérico: só mídia é conteúdo, vínculos ficam `unknown` e só a checagem de JSON roda.
+O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica em `engine-profiles/<engine>/adapter.js`, junto do perfil e dos agentes, e o registro descobre os adaptadores pelas pastas: adicionar uma engine é adicionar uma pasta. O adaptador traz marcadores de detecção, pastas geradas e `.gitignore`, quais registros são conteúdo autoral, o grafo de referências do projeto, as checagens estáticas, as mensagens de falha das ferramentas da engine, o passo extra da transferência (`.meta` do Unity, script de importação do Unreal), o registro de projeto (GameMaker) e os arquivos de evento. Uma engine sem adaptador recebe o genérico: só mídia é conteúdo, vínculos ficam `unknown` e só a checagem de JSON roda.
 
 | Engine | Grafo de referências | Passo extra na transferência | Registro de projeto |
 | --- | --- | --- | --- |
@@ -390,7 +393,7 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 | | `resume` | Tentativa aberta e arquivos alterados |
 | Verificação | `verification submit --actor` | Registra o relatório do Verificador |
 | | `evidence bundle <id>`, `evidence assets <mapping>` | Pacote de evidência / identidade de assets (planos antigos) |
-| Tokens | `usage track`, `usage import <arquivo>`, `usage report` | Medição de tokens do Codex por fase e tentativa |
+| Tokens | `usage track [--assistant]`, `usage import <arquivo> [--source]`, `usage report` | Tokens por fase e tentativa, lidos pelo leitor do assistente (hoje, Codex) |
 
 ## 10. Módulos e funções principais
 
@@ -406,15 +409,19 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 | `technical-checks.js` | Execução de comandos | `executeTechnicalCheck`, `spawnPlan` (`.cmd`/`.bat` pelo shell no Windows) |
 | `failure-classes.js` | Classificação | `classifyFailure`, `reasonSignature`, `outputLines` |
 | `engine-adapters.js` | Adaptadores de engine | `engineAdapter(id)`, `engineAdapters`, `genericAdapter`, `detectEngines`, `projectSkip` |
-| `engine-profiles/<engine>/adapter.js` | O que muda por engine | `detect`, `generatedFolders`, `gitignore`, `contentKind`, `references`, `staticChecks`, `afterCopy`, `nativeImport`, `register`, `eventScript` (cada engine implementa o que precisa) |
+| `engine-profiles/<engine>/adapter.js` | O que muda por engine | `id`, `name`, `detect`, `generatedFolders`, `gitignore`, `contentKind`, `references`, `staticChecks`, `failureSignatures`, `afterCopy`, `nativeImport`, `register`, `eventScript` (cada engine implementa o que precisa) |
 | `static-checks.js` | Checagens sem engine | `staticChecks(engine, raiz, arquivos)`: JSON + checagens do adaptador |
 | `quick-checks.js` | Checagem rápida | `runQuickChecks` com cache |
 | `content.js` | Conteúdo original | `scanSource`, `transferContent`, `destinationMedia`, `contentReport`, `contentSummary` |
 | `coverage.js` | Cobertura de símbolos | `sourceSymbols`, `destinationAnnotations`, `coverageReport` |
+| `languages.js` | Linguagens de script | `languages`, `languageOf`, `isScript` |
 | `engine-profiles/gamemaker-2026/project-records.js` | Registros do GameMaker | `parseLenientJson`, `objectEvents`, `eventFileName`, `registerProject` |
 | `installer.js` | Instalação | `GemsInstaller.install` e etapas (§4) |
 | `tools/installer/lib/agent-compiler.js` | YAML → Markdown | `AgentCompiler.compileAll`, `generateMarkdown`, `capabilitySection` |
-| `tools/installer/lib/ide-config.js` | Integração com o assistente | `installIdeConfig` |
+| `assistants.js` | Integrações com assistentes | `assistants`, `assistant(id)`, `usageReaders` |
+| `assistants/codex-usage.js` | Tokens do Codex | `codexUsage`: `currentSession`, `findSessionLogs`, `readSamples`, `collect` |
+| `token-usage.js`, `automatic-usage.js` | Registros e relatórios de tokens | `importUsage`, `trackUsage`, `autoTrackUsage`, `migrationUsageReport`, `checkpointUsage` |
+| `tools/installer/lib/ide-config.js` | Escrita da integração | `installIdeConfig`, `ideChoices` |
 | `tools/validator/validator.js` | Schemas | `SchemaValidator`, `getValidator`, `runCli` |
 
 ## 11. Pirâmide de validação

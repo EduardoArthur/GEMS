@@ -49,7 +49,7 @@ export class GemsInstaller {
         '## Asking for User Input',
         '',
         '- For plan review and approval, put the plan and the response options in a normal chat reply. End the turn after the request and wait for a new developer message. Keep this decision in chat even when the session offers a selectable dialog.',
-        '- For short choices, use `request_user_input` or `AskUserQuestion` only when it waits for the user response. If only `request_user_input_async` is available, ask in chat so the question remains visible across turns.',
+        '- For short choices, use the assistant\'s question tool only when it waits for the user response; otherwise ask in chat so the question remains visible across turns. The project instructions name the tool when the assistant has one.',
         '- Offer two or three distinct options with short labels and explain their consequences when needed. Use a numbered list in chat when a blocking tool is unavailable. Ask for free text when the answer is open-ended.',
         '- Approval requires an explicit answer. A suggested option, a tool acknowledgment, a timeout, or a dismissed question leaves approval pending. Pause all dependent steps until the developer replies.',
         '- If you are a delegated specialist, send the question and available options to the Orchestrator so it can ask in the main session.',
@@ -132,7 +132,7 @@ export class GemsInstaller {
         ...existing?.settings,
         output_folder: this.outputFolder,
         communication_language: language || 'en',
-        ide: ide || 'codex',
+        ide,
         validation_profile: validationProfile
       },
       modules: { installed: modules }
@@ -159,7 +159,7 @@ export class GemsInstaller {
         language: language || 'en',
         output_folder: this.outputFolder,
         target_engine: targetEngine,
-        ide: ide || 'codex',
+        ide,
         validation_profile: validationProfile
       },
       agents: { compiled: true, format: 'markdown' },

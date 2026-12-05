@@ -191,7 +191,6 @@ export class AgentCompiler {
       md += '## Role in the Migration Model\n\n';
       md += `- **Agent type** · ${agent.model.role}\n`;
       md += `- **Capabilities** · ${agent.model.capabilities.join(', ')}\n`;
-      if (agent.model.status) md += `- **Trace status** · ${agent.model.status}\n`;
       md += '\n';
     }
     if (agent.reads?.length || agent.never_read?.length) {

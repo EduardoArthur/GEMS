@@ -6,6 +6,7 @@ const resPath = value => (value.startsWith('res://') ? value.slice('res://'.leng
 
 export default {
   id: 'godot-4',
+  name: 'Godot 4',
 
   detect: ({ rootFiles }) => rootFiles.includes('project.godot'),
 
@@ -30,6 +31,13 @@ export default {
     '*.apk',
     '*.aab',
     '*.ipa'
+  ],
+
+  /** Messages of the Godot editor, importer and exporter. */
+  failureSignatures: [
+    ['environment', /no export template|export templates? (?:are |is )?(?:missing|not (?:found|installed))|export template .*not found/i],
+    ['environment', /(?:could ?n[o']t|unable to|failed to) (?:find|locate) (?:the )?godot/i],
+    ['import', /failed loading resource|resource file not found|cannot open file .*\.(?:tscn|tres|res|import)\b/i]
   ],
 
   /** Tile maps and sprite-frame or animation resources are authored content. */

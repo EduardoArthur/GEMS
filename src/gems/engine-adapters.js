@@ -1,12 +1,11 @@
-import gamemaker from './engine-profiles/gamemaker-2026/adapter.js';
-import godot from './engine-profiles/godot-4/adapter.js';
-import unity from './engine-profiles/unity-6/adapter.js';
-import unreal from './engine-profiles/unreal-5/adapter.js';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /**
  * Engine adapters. What GEMS does without the engine but differently per engine lives in the engine's
  * folder, `engine-profiles/<id>/adapter.js`, next to its profile and agents. The core asks for the adapter
- * and never compares engine IDs. Every field but `id` is optional:
+ * and never compares engine IDs. `id` and `name` are required; every other field is optional:
  *
  *   detect({ rootFiles, exists })   true when a destination root belongs to the engine (rootFiles in lower case)
  *   generatedFolders                caches and build output to skip when walking a project
@@ -14,6 +13,7 @@ import unreal from './engine-profiles/unreal-5/adapter.js';
  *   contentKind(file, read)         'asset' | 'map' | 'animation' | null for engine records; media is detected by extension
  *   references(files, read)         Map(from -> Set(to)) of project references; without it, bindings are `unknown`
  *   staticChecks(root, files, ctx)  issues { file, line?, severity, rule, message } for files the engine would reject
+ *   failureSignatures               [class, pattern] pairs for the messages of the engine's own tools
  *   afterCopy({ target, mapping })  an extra step after copying an original; returns a suffix for the result
  *   nativeImport                    { file, task(mapping, staged), script(tasks) } for imports into a native format
  *   register(projectRoot)           registers new resources where the engine keeps a project registry
@@ -21,7 +21,19 @@ import unreal from './engine-profiles/unreal-5/adapter.js';
  *
  * `read(file)` returns the text of a project-relative file ('' when unreadable).
  */
-export const engineAdapters = [unreal, godot, unity, gamemaker];
+const profilesDir = fileURLToPath(new URL('./engine-profiles/', import.meta.url));
+
+// Every engine folder with an adapter is a supported engine: adding an engine changes nothing here.
+const folders = readdirSync(profilesDir, { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && existsSync(join(profilesDir, entry.name, 'adapter.js')))
+  .map(entry => entry.name)
+  .sort();
+
+export const engineAdapters = await Promise.all(folders.map(async folder => {
+  const adapter = (await import(pathToFileURL(join(profilesDir, folder, 'adapter.js')).href)).default;
+  if (adapter?.id !== folder || !adapter.name) throw new Error(`engine-profiles/${folder}/adapter.js must export an adapter with id "${folder}" and a name.`);
+  return adapter;
+}));
 
 /** An engine without an adapter: media is content, bindings are unknown, only generic checks run. */
 export const genericAdapter = Object.freeze({ id: 'generic', generatedFolders: [], gitignore: null });

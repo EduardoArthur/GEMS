@@ -14,18 +14,17 @@ export const failureClasses = ['environment', 'import', 'compile', 'test', 'unkn
 
 const launchCodes = new Set(['ENOENT', 'EINVAL', 'EPERM', 'EACCES', 'ENOEXEC', 'E2BIG', 'EISDIR', 'ENOTDIR']);
 
+/**
+ * Signatures any engine or toolchain can print. Each engine adapter adds the messages of its own editor,
+ * importer and build tools (`failureSignatures`), which are matched first within each class.
+ */
 const signatures = [
-  ['environment', /no export template|export templates? (?:are |is )?(?:missing|not (?:found|installed))|export template .*not found/i],
   ['environment', /\b(?:sdk|ndk|jdk|toolchain|runtime|build tools?)\b.{0,40}\b(?:not found|missing|not installed|could not be found)/i],
   ['environment', /\blicen[cs]e\b.{0,40}\b(?:not found|invalid|expired|required|missing|not active)|no valid (?:[\w-]+ ){0,3}licen[cs]e/i],
   ['environment', /is not recognized as an internal or external command|: command not found|cannot find the path specified/i],
-  ['environment', /(?:could ?n[o']t|unable to|failed to) (?:find|locate) (?:the )?(?:editor|engine|executable|unity|godot|unreal|igor)/i],
-  // Unity: another editor holds the project, or the platform module is not installed.
-  ['environment', /cannot open the same project|build target (?:was |is )?unsupported/i],
-  // Unreal: no C++ toolchain, the editor holds the modules, or the editor target was never built.
-  ['environment', /valid installation of visual studio|visual studio .{0,40}(?:not found|not installed|must be installed)|cannot be compiled while the engine is running|modules are missing or built with a different engine version/i],
-  ['import', /failed loading resource|resource file not found|cannot open file .*\.(?:tscn|tres|res|import|uasset|umap|prefab|unity|yy)\b|missing dependenc(?:y|ies)|failed to import|import failed|broken text pptr|referenced script .{0,80}is missing|failed to load '\/game\//i],
-  ['compile', /parse error|script error|syntax ?error|error CS\d{4}|error C\d{4}|\bLNK\d{4}\b|compilation failed|compile errors?|unexpected token|undeclared identifier|unknown identifier|identifier .* not declared|cannot find symbol|could ?n[o']t find parent type/i],
+  ['environment', /(?:could ?n[o']t|unable to|failed to) (?:find|locate) (?:the )?(?:editor|engine|executable)/i],
+  ['import', /missing dependenc(?:y|ies)|failed to import|import failed/i],
+  ['compile', /parse error|script error|syntax ?error|error CS\d{4}|error C\d{4}|\bLNK\d{4}\b|compilation failed|compile errors?|unexpected token|undeclared identifier|unknown identifier|identifier .* not declared|cannot find symbol/i],
   ['test', /assertion (?:failed|error)|assert(?:ion)?error|tests? failed|\bfailed tests?\b|expected .{1,80} (?:but|got|to (?:be|equal))/i]
 ];
 
@@ -48,7 +47,7 @@ export function outputLines(log) {
  * Classify a failed run from its launch error or its output. Returns the class, a stable signature for
  * loop detection and a short summary, so agents read at most a few lines instead of the raw log.
  */
-export function classifyFailure(run, log = '', executable = '') {
+export function classifyFailure(run, log = '', executable = '', engineSignatures = []) {
   if (run.error_code && launchCodes.has(run.error_code)) {
     const reason = run.error_code === 'EINVAL'
       ? `Could not launch ${executable || 'the executable'} (EINVAL). Check the path; scripts need an interpreter or a .cmd/.bat file.`
@@ -60,7 +59,9 @@ export function classifyFailure(run, log = '', executable = '') {
     };
   }
   const lines = outputLines(log);
-  for (const [failureClass, pattern] of signatures) {
+  // Class order decides first (a machine problem outranks the errors it causes); engine messages come first within a class.
+  const ordered = failureClasses.flatMap(name => [...engineSignatures, ...signatures].filter(([failureClass]) => failureClass === name));
+  for (const [failureClass, pattern] of ordered) {
     const matches = lines.filter(line => pattern.test(line));
     if (matches.length) {
       return {

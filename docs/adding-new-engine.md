@@ -24,7 +24,7 @@ Workflow transitions stay with the Orchestrator and equivalence stays with the V
 
 ## Write the adapter
 
-Add `src/gems/engine-profiles/<engine-id>/adapter.js` and list it in `engineAdapters` in [engine-adapters.js](../src/gems/engine-adapters.js); add the engine to `supportedEngines` in [engine-profiles.js](../src/gems/engine-profiles.js). Every field but `id` is optional, and an engine without a field gets the generic behavior:
+Add `src/gems/engine-profiles/<engine-id>/adapter.js`, exporting by default an object with `id` (the folder name) and `name`. [engine-adapters.js](../src/gems/engine-adapters.js) discovers every engine folder with an adapter, and the list of supported engines comes from it: nothing in the core changes. Every other field is optional, and an engine without a field gets the generic behavior:
 
 | Field | What it does | Without it |
 | --- | --- | --- |
@@ -32,13 +32,14 @@ Add `src/gems/engine-profiles/<engine-id>/adapter.js` and list it in `engineAdap
 | `generatedFolders`, `gitignore` | Caches skipped when walking a project; patterns for a new `.gitignore` | Nothing skipped; an engine-agnostic `.gitignore` |
 | `contentKind(file, read)` | Engine records that are authored content: maps, animations, native assets (media is detected by extension) | Only media is content |
 | `references(files, read)` | The project's reference graph, used by `gems source scan` and the binding check | Bindings report `unknown` |
+| `failureSignatures` | `[class, pattern]` pairs for the messages of the engine's editor, importer and build tools, matched before the generic ones within each class | Only generic messages (licenses, SDKs, compilers, assertions) are classified |
 | `staticChecks(root, files, { skip })` | References the engine would fail to load, malformed records, unregistered resources | `gems check quick` runs the JSON check and the environment's quick commands |
 | `afterCopy({ target, mapping })` | An extra step after `gems assets transfer` copies an original (Unity writes a `.meta`) | — |
 | `nativeImport` | `{ file, task, script }` that stages imports into a native format (Unreal's Python import) | Such an `import` is left to the implementer as `needs-adaptation` |
 | `register(projectRoot)` | `gems project register` for engines that keep a project registry (GameMaker's `.yyp` and `eventList`) | The command reports there is nothing to register |
 | `eventScript(file)` | Marks script files that are event handlers, counted as one symbol by `gems check coverage` | Symbols come from the language rules |
 
-Two pieces are shared by language rather than engine: [coverage.js](../src/gems/coverage.js) extracts symbols from GML, GDScript, C#, C++, Lua and Python, and [failure-classes.js](../src/gems/failure-classes.js) classifies failures with patterns written for every engine. Extend them when the new engine brings another language or error vocabulary.
+Scripting languages are shared between engines (C# serves Unity and Godot), so they have their own registry, [languages.js](../src/gems/languages.js): extensions, headers and the declaration pattern used by `gems source scan` and `gems check coverage`. Add an entry when the new engine brings another language. `tests/unit/generic-core.test.js` fails if an engine or assistant name appears in the core code or in the prompts every migration loads.
 
 ## Add knowledge and recipes
 

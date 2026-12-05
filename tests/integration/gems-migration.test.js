@@ -9,8 +9,9 @@ import { Migration } from '../../src/gems/migration.js';
 import { renderPlanReview } from '../../src/gems/plan-review.js';
 import { executeTechnicalCheck } from '../../src/gems/technical-checks.js';
 import { bundleEvidence } from '../../src/gems/evidence-runs.js';
-import { collectUsage, importUsage, summarizeUsage } from '../../src/gems/token-usage.js';
-import { checkpointUsage, migrationUsageReport, trackCodexUsage } from '../../src/gems/automatic-usage.js';
+import { codexUsage } from '../../src/gems/assistants/codex-usage.js';
+import { importUsage, summarizeUsage } from '../../src/gems/token-usage.js';
+import { checkpointUsage, migrationUsageReport, trackUsage } from '../../src/gems/automatic-usage.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 async function fixture(root, { separated = false, environment = false } = {}) {
@@ -140,7 +141,7 @@ test('reads only the selected session interval and excludes overlapping imports'
     assert.equal(record.tokens.total_tokens, 25);
     assert.equal(record.tokens.cached_input_tokens, null);
     assert.equal(record.coverage, 'partial');
-    await assert.rejects(collectUsage(stream, { ...options, projectRoot: path }), /not recorded in this destination/);
+    await assert.rejects(codexUsage.collect(stream, { ...options, projectRoot: path }), /not recorded in this destination/);
     await importUsage(migration, stream, { ...options, to: '2026-11-28T00:03:00Z' });
     const usage = await summarizeUsage(migration.artifacts, 'verification');
     assert.equal(usage.by_phase.verification.counted_runs, 0);
@@ -177,7 +178,10 @@ test('automatically counts only tracked Codex logs, by phase and at a durable ch
         artifacts: realMigration.artifacts, history: async () => events,
         state: { current: async () => events.at(-1) }
       };
-      await Promise.all([trackCodexUsage(migration.artifacts, thread), trackCodexUsage(migration.artifacts, thread)]);
+      // The project is installed for manual loading, so the assistant is named explicitly.
+      const track = () => trackUsage(migration.artifacts, { assistant: 'codex', session: thread });
+      await Promise.all([track(), track()]);
+      await assert.rejects(trackUsage(migration.artifacts, { session: thread }), /Pass --assistant/);
       const checkpoint = await checkpointUsage(migration, 'diagnosis');
       assert.equal(checkpoint.phase_total.observed_tokens.total_tokens, 12);
       assert.equal(checkpoint.migration_total.observed_tokens.total_tokens, 12);

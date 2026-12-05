@@ -103,7 +103,7 @@ actions:
     Present the revision, review SHA-256, strategy, unit scope and dependencies, technical checks, mandatory
     equivalence criteria with their tolerances, the first playable observation, the final validation unit, and proposed limitations. Include the detail the developer needs
     to decide without opening JSON. End the normal chat reply with options to approve that revision, request
-    changes, or defer. Give `Aprovo <revision>` (or the equivalent in the developer's language) as a reply example.
+    changes, or defer. Give a reply example that names the revision (for example `I approve r1`), written in the configured communication language.
     List every proposed content substitution or exclusion and its impact prominently. Ask for explicit approval of those
     exceptions in addition to the revision. A general approval leaves the exceptions pending.
     Wait for a new developer message. Keep the plan and approval request in the chat rather than a question dialog.
@@ -118,8 +118,8 @@ actions:
   review-validation: |
     Run `gems attempt review-validation <id>` for the prepared final attempt. In a normal chat reply show the
     unit, attempt ID, plan revision, single build and test commands, and approval SHA-256. Summarize what the checks cover so
-    the developer can decide whether to run them. Ask for an explicit reply, for example `Aprovo build e testes <id>`
-    in Portuguese or its equivalent in the developer's language. End the turn and wait for the reply.
+    the developer can decide whether to run them. Ask for an explicit reply that names the attempt (for example `I approve the build and test of <id>`),
+    written in the configured communication language. End the turn and wait for the reply.
   approve-validation: |
     A command alone opens the review. Only after explicit approval of the previously displayed attempt, use
     `gems attempt approve-validation <id> --digest <previous-review-sha256> --actor <developer>`.
@@ -165,7 +165,7 @@ capabilities:
     reject_if:
       - "An executable path or interpreter was guessed instead of confirmed."
     escalate:
-      - "A missing engine, export template, SDK or license goes to the developer with the exact summary line."
+      - "A missing engine, platform template, SDK or license goes to the developer with the exact summary line."
   verify-environment:
     goal: Keep the environment record current whenever a command must change.
     steps:

@@ -30,7 +30,7 @@ Once the beta is published to npm, you can run `npx ge-ms install` from the dest
 
 Use `--engine gamemaker-2026`, `--engine godot-4`, `--engine unity-6`, or `--engine unreal-5` to select an engine explicitly. The installer detects GameMaker from a `.yyp` file at the destination root. Confirm the actual GameMaker IDE and runtime versions during setup and diagnosis. [GameMaker project format](https://manual.gamemaker.io/lts/en/Additional_Information/Project_Format.htm)
 
-The interactive installer asks which assistant to configure and which validation profile to use. **Standard** uses focused checks and compact evidence. **Audit** keeps raw evidence and captures extra measurements approved in the plan. Review the engine, assistant, and profile before confirming. With `--yes`, the installer uses saved settings when available and defaults to Codex and Standard on a fresh installation. Use `--ide <id>` and `--profile <id>` to supply choices from a script.
+The interactive installer asks which assistant to configure and which validation profile to use. **Standard** uses focused checks and compact evidence. **Audit** keeps raw evidence and captures extra measurements approved in the plan. Review the engine, assistant, and profile before confirming. With `--yes`, the installer uses saved settings when available; a fresh installation needs `--ide`, and the profile defaults to Standard. Use `--ide <id>` and `--profile <id>` to supply choices from a script.
 
 | `--ide` | Project integration |
 | --- | --- |
@@ -70,7 +70,7 @@ Reinstallation refreshes the distributed agents, workflows, and managed instruct
 
 The Orchestrator starts each turn with `gems next`, which names the role, command, capability and CLI commands of the next action from the recorded state. Each agent is a set of procedures (capabilities) traced to the migration model, with inputs, numbered steps, a definition of done and rejection criteria. Engine knowledge (project formats, asset import, error catalogs) lives in `_gems/migration/knowledge/<engine>/` for each of the four engines, and route recipes in `_gems/migration/recipes/`, loaded only when a capability needs them. The agents read the workflow instructions from `_gems/migration/workflows/` and use templates from `_gems/migration/templates/`. The source project is a read-only reference. Operations that would write to the source use a separate working copy. An upgrade from an older Markdown setup starts with `*init` to confirm its details for the structured record.
 
-After `*plan` or `*review`, the Orchestrator presents the strategy, units, checks, and criteria in a normal chat message. Reply with an explicit decision such as `Aprovo r1` after reading it. GEMS checks that the content still matches the SHA-256 shown during review before recording the approval. The transition to implementation is a separate action.
+After `*plan` or `*review`, the Orchestrator presents the strategy, units, checks, and criteria in a normal chat message. Reply with an explicit decision that names the revision, such as `I approve r1` in the configured language, after reading it. GEMS checks that the content still matches the SHA-256 shown during review before recording the approval. The transition to implementation is a separate action.
 
 ### Handoffs and review
 
@@ -91,7 +91,7 @@ The CLI reads structured JSON for setup, diagnosis, plan approval, attempts, ver
 
 ### Validation profiles and reusable evidence
 
-Choose the starting profile in the installer or with `gems install --yes --profile standard` or `--profile audit`. Confirm it in `*init` and carry it into the approved plan. Standard uses focused tests and representative evidence. Audit retains the raw evidence and adds the measurements specified in the plan. The profile governs the work requested from the agents. Both profiles use the same contract rules for approval and required criteria. Existing records without a profile remain valid.
+Choose the starting profile in the installer or with `gems install --yes --ide <assistant> --profile standard` or `--profile audit`. Confirm it in `*init` and carry it into the approved plan. Standard uses focused tests and representative evidence. Audit retains the raw evidence and adds the measurements specified in the plan. The profile governs the work requested from the agents. Both profiles use the same contract rules for approval and required criteria. Existing records without a profile remain valid.
 
 New plans with the `separated-roles` policy designate a `playable_validation_unit` and a `final_validation_unit`. A short editor or development playthrough of one original stage unlocks later units once its evidence is recorded. The final unit depends on all units and runs one build followed by one executable test through `gems attempt run`. The plan references both with `"uses"`: the commands themselves live in `migration-environment.json`. The test can cover multiple approved scenarios on that candidate. When a saved diagnosis lacks an authored content inventory, replanning returns to diagnosis to record it.
 
@@ -143,13 +143,13 @@ The steps above cover identity and binding for new migrations. Plans recorded be
 
 `gems evidence bundle packaged-smoke --scenario "Play, pause, retry and restart" --revision r1 --candidate CANDIDATE --file results/smoke.json` writes `evidence-runs/packaged-smoke.json`. Reference that manifest from each criterion it supports. GEMS verifies its plan, candidate and file hashes in the final verification. For Standard, keep the summarized results and the raw evidence the approved criteria cite. Store intermediate captures in a scratch directory and retain raw captures as planned in Audit. Bundling preserves the referenced files.
 
-### Measure Codex token usage
+### Measure token usage
 
-In a Codex migration chat, GEMS associates the verified local thread automatically when a phase advances or an implementation attempt starts. To start tracking during a phase, run `gems usage track` from that chat, or specify its ID with `gems usage track --thread <id>` from the destination terminal. The recorded project directory must match the destination. `gems usage report` reads the tracked local counters and shows `by_phase` and the cumulative `total` while the migration runs. A phase filter keeps the cumulative total. Each successful `gems advance` also includes the closed phase and cumulative counts in `usage` and saves a checkpoint in `<output-folder>/metrics/phase-*.json`.
+GEMS reads token usage from the local session logs of assistants that keep them; each assistant integration declares its reader, and Codex is the one available today. In a migration chat of that assistant, GEMS associates the verified local session automatically when a phase advances or an implementation attempt starts. To start tracking during a phase, run `gems usage track` from that chat, or specify its ID with `gems usage track --thread <id>` from the destination terminal (add `--assistant codex` when the project is configured for another assistant). The recorded project directory must match the destination. `gems usage report` reads the tracked local counters and shows `by_phase` and the cumulative `total` while the migration runs. A phase filter keeps the cumulative total. Each successful `gems advance` also includes the closed phase and cumulative counts in `usage` and saves a checkpoint in `<output-folder>/metrics/phase-*.json`.
 
 Automatic counts are partial, based on recorded timestamps up to each GEMS transition. A closing response generated afterward can appear in the next phase. GEMS tracks the selected chat and excludes other conversations. Subagent logs can be imported separately when their usage is reported separately. If manual imports exist for an automatically tracked thread, the report uses its manual records and flags the omission of automatic counts for that thread. Saved phase checkpoints remain accessible in `metrics/` when local session logs are unavailable.
 
-For a controlled `codex exec` run, pipe its output to the importer or give it a saved Codex JSONL file.
+For a controlled `codex exec` run, pipe its output to the importer or give it a saved Codex JSONL file. `--source` names the stream type (`codex-exec` or `codex-session`); without it, GEMS takes the first type of the configured assistant.
 
 ~~~shell
 codex exec --json "Run the assigned verification scenario" | gems usage import - --phase verification --revision r1 --model MODEL --effort EFFORT

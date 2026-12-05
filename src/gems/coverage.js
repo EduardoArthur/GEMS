@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { engineAdapter, projectSkip } from './engine-adapters.js';
+import { isScript, languageOf } from './languages.js';
 import { toPosix } from './project-files.js';
 
 /**
@@ -8,26 +9,19 @@ import { toPosix } from './project-files.js';
  * `src: <source file>[:<symbol>]`. A port written from memory of the genre leaves source symbols uncovered.
  */
 export const coverageReportFile = 'coverage-report.json';
-const codeFiles = /\.(?:gd|cs|gml|cpp|h|hpp|js|ts|lua|py)$/i;
 const keywords = new Set(['if', 'for', 'foreach', 'while', 'switch', 'catch', 'using', 'return', 'new', 'lock', 'sizeof', 'typeof', 'nameof']);
 
+/** Declared functions of a script, by its language (languages.js); headers and unknown languages have none. */
 function symbolsOf(file, text, adapter) {
-  const names = new Set();
-  const collect = pattern => {
-    for (const match of text.matchAll(pattern)) {
-      const name = match.slice(1).filter(Boolean).join('::');
-      if (!keywords.has(match[match.length - 1])) names.add(name);
-    }
-  };
+  const language = languageOf(file);
+  if (!language) return [];
   // An event handler file (GameMaker) is one symbol, whatever it declares.
   if (adapter.eventScript?.(file)) return [null];
-  if (/\.gml$/i.test(file) || /\.(?:js|ts)$/i.test(file)) collect(/\bfunction\s+([A-Za-z_]\w*)\s*\(/g);
-  else if (/\.gd$/i.test(file)) collect(/^\s*(?:static\s+)?func\s+([A-Za-z_]\w*)\s*\(/gm);
-  else if (/\.cs$/i.test(file)) collect(/^\s*(?:(?:public|private|protected|internal|static|virtual|override|async|sealed|abstract|new|extern|unsafe)\s+)+[\w<>[\],.?\s]+?\s+([A-Za-z_]\w*)\s*\(/gm);
-  else if (/\.cpp$/i.test(file)) collect(/^[\w:<>*&\s]+?\b([A-Za-z_]\w*)::([A-Za-z_~]\w*)\s*\(/gm);
-  else if (/\.lua$/i.test(file)) collect(/\bfunction\s+(?:[\w.]+[.:])?([A-Za-z_]\w*)\s*\(/g);
-  else if (/\.py$/i.test(file)) collect(/^\s*def\s+([A-Za-z_]\w*)\s*\(/gm);
-  else return [];
+  const names = new Set();
+  for (const match of text.matchAll(language.declaration)) {
+    const name = match.slice(1).filter(Boolean).join('::');
+    if (!keywords.has(match[match.length - 1])) names.add(name);
+  }
   return names.size ? [...names] : [null];
 }
 
@@ -35,7 +29,7 @@ function symbolsOf(file, text, adapter) {
 export async function sourceSymbols(sourceRoot, scripts, engineId) {
   const adapter = engineAdapter(engineId);
   const symbols = [];
-  for (const file of scripts.filter(item => !/\.h(?:pp)?$/i.test(item))) {
+  for (const file of scripts) {
     const text = await readFile(join(sourceRoot, file), 'utf8').catch(() => '');
     for (const symbol of symbolsOf(file, text, adapter)) symbols.push({ file, symbol });
   }
@@ -54,7 +48,7 @@ export async function destinationAnnotations(projectRoot, outputFolder) {
         await visit(path);
         continue;
       }
-      if (!codeFiles.test(entry.name)) continue;
+      if (!isScript(entry.name)) continue;
       const text = await readFile(path, 'utf8').catch(() => '');
       for (const match of text.matchAll(/\bsrc:\s*([^\s:,;()]+\.[A-Za-z0-9]+)(?::([A-Za-z_~][\w:]*))?/g)) {
         if (!annotations.has(match[1])) annotations.set(match[1], { symbols: new Set(), files: new Set() });

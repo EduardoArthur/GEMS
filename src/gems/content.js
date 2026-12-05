@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, relative } from 'node:path';
 import { engineAdapter, projectSkip } from './engine-adapters.js';
+import { isScript } from './languages.js';
 import { toPosix } from './project-files.js';
 
 /**
@@ -86,7 +87,7 @@ export async function scanSource(sourceRoot, engineId) {
     totals: { files: files.length, authored: authored.length, unused: authored.filter(item => !item.used).length },
     authored_content: authored,
     files: hashes,
-    scripts: files.filter(file => /\.(?:gd|cs|gml|cpp|h|js|lua|py)$/i.test(file))
+    scripts: files.filter(isScript)
   };
 }
 

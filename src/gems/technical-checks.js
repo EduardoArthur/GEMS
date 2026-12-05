@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { open, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { engineAdapter } from './engine-adapters.js';
 import { classifyFailure } from './failure-classes.js';
 import { recordDirectory } from './output-records.js';
 
@@ -40,14 +41,14 @@ export function spawnPlan(command) {
   return { file: executable, args, shell: false };
 }
 
-async function failureDetails(path, run, executable) {
+async function failureDetails(path, run, executable, engineSignatures) {
   let log = '';
   try {
     log = await readFile(path, 'utf8');
   } catch {
     log = '';
   }
-  return classifyFailure(run, log.slice(-65536), executable);
+  return classifyFailure(run, log.slice(-65536), executable, engineSignatures);
 }
 
 export async function executeTechnicalCheck(artifacts, run, command, spawnChild = spawn, { directory = 'technical-checks', timeoutMs } = {}) {
@@ -82,6 +83,7 @@ export async function executeTechnicalCheck(artifacts, run, command, spawnChild 
   }
   const [evidence] = await artifacts.evidence([`${directory}/${name}`]);
   const outcome = result.exit_code === 0 ? 'passed' : 'failed';
-  const details = outcome === 'failed' ? await failureDetails(path, result, command[0]) : {};
+  const signatures = engineAdapter(artifacts.config?.target_engine).failureSignatures ?? [];
+  const details = outcome === 'failed' ? await failureDetails(path, result, command[0], signatures) : {};
   return { ...run, ...result, outcome, ...details, evidence };
 }

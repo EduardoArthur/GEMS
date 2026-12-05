@@ -75,7 +75,8 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.match(gems(['install', '--help']), /gamemaker-2026/);
     assert.match(gems(['reinstall', '--help']), /--profile/);
     gems(['reinstall', '--yes'], 1);
-    gems(['install', '--yes']);
+    gems(['install', '--yes'], 1);
+    gems(['install', '--yes', '--ide', 'codex']);
     const tokenStream = [
       { type: 'thread.started', thread_id: 'package-test' },
       { type: 'turn.started' },
@@ -113,7 +114,8 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     };
     const advance = (phase, exitCode) => json(['advance', '--phase', phase, '--actor', 'gems-orchestrator'], exitCode);
     await output('migration-setup.json', await fromTemplate('setup', {
-      source_path: source, source_version: '4.5.1', target_version: '5.8.4'
+      source_path: source, source_engine: 'godot-4', source_version: '4.5.1',
+      target_engine: 'unreal-5', target_version: '5.8.4', platform: 'Windows desktop'
     }));
     const sourceMap = 'levels/first.json';
     const map = '{"tiles":[1,2,3]}';

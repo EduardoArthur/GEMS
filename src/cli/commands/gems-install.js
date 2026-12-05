@@ -67,15 +67,19 @@ export async function installGems(options, targetDir = process.cwd(), ask = proc
     configure = mode === 'configure';
   }
 
-  let ide = options.ide ?? existing?.settings?.ide ?? 'codex';
-  if (interactive && configure && !options.ide) {
+  // No assistant is the default: a fresh installation asks, or takes --ide; a reinstall keeps the saved one.
+  let ide = options.ide ?? existing?.settings?.ide;
+  if (interactive && (configure || !ide) && !options.ide) {
     ({ ide } = await ask({
       type: 'list',
       name: 'ide',
       message: 'Assistant integration:',
       choices: ideChoices,
-      default: ideChoices.some(choice => choice.value === ide) ? ide : 'codex'
+      default: ideChoices.some(choice => choice.value === ide) ? ide : undefined
     }));
+  }
+  if (!ide) {
+    throw new Error(`Choose the assistant with --ide (${ideChoices.map(({ value }) => value).join(', ')}); use none to load the agents manually.`);
   }
   const integration = ideChoices.find(({ value }) => value === ide);
   if (!integration) {

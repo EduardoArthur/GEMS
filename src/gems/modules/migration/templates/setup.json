@@ -1,10 +1,10 @@
 {
   "kind": "setup",
   "source_path": "../source-project",
-  "source_engine": "godot-4",
-  "source_version": "4.x.y",
-  "target_engine": "unreal-5",
-  "target_version": "5.x.y",
-  "platform": "Windows desktop",
+  "source_engine": "source-engine-profile-id",
+  "source_version": "exact source editor and runtime version",
+  "target_engine": "destination-engine-profile-id",
+  "target_version": "exact destination editor version",
+  "platform": "target platform",
   "validation_profile": "standard"
 }

@@ -2,8 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { Option } from 'commander';
 import { Migration } from '../../gems/migration.js';
 import { nextPhase } from '../../gems/migration-contracts.js';
-import { importUsage } from '../../gems/token-usage.js';
-import { autoTrackCodexUsage, checkpointUsage, migrationUsageReport, trackCodexUsage } from '../../gems/automatic-usage.js';
+import { usageReaders } from '../../gems/assistants.js';
+import { importUsage, usageSources } from '../../gems/token-usage.js';
+import { autoTrackUsage, checkpointUsage, migrationUsageReport, trackUsage } from '../../gems/automatic-usage.js';
 import { bundleEvidence } from '../../gems/evidence-runs.js';
 import { renderPlanReview } from '../../gems/plan-review.js';
 
@@ -84,13 +85,13 @@ export function registerMigrationCommands(program) {
 
   program.command('project').description('Maintain destination project records')
     .command('register')
-    .description('Register new resources in the project records, for engines that keep a registry (GameMaker: .yyp and eventList)')
+    .description('Register new resources in the project records, for destination engines that keep a project registry')
     .option('--actor <name>', 'Person or agent registering the records', 'gems-engine-specialist')
     .action(async ({ actor }) => print(await (await Migration.load()).registerProject(actor)));
 
   program.command('assets').description('Move original content into the destination')
     .command('transfer')
-    .description('Copy the open attempt\'s mapped originals and run the engine\'s transfer step (Unity .meta files, Unreal import script)')
+    .description('Copy the open attempt\'s mapped originals and run the destination engine\'s transfer step')
     .requiredOption('--actor <name>', 'Implementer assigned to the open attempt')
     .action(async ({ actor }) => print(await (await Migration.load()).transferAssets(actor)));
 
@@ -114,8 +115,8 @@ export function registerMigrationCommands(program) {
 
   const usage = program.command('usage').description('Import and summarize model token usage');
   usage.command('import <file>')
-    .description('Import Codex JSONL from a file or from stdin (-)')
-    .addOption(new Option('--source <name>', 'Codex usage stream type').choices(['codex-exec', 'codex-session']).default('codex-exec'))
+    .description('Import an assistant usage stream from a file or from stdin (-)')
+    .addOption(new Option('--source <name>', 'Usage stream type (default: the first one of the configured assistant)').choices(usageSources.map(([source]) => source)))
     .addOption(new Option('--phase <phase>', 'GEMS phase for this run').choices(Object.keys(nextPhase)).makeOptionMandatory())
     .option('--attempt <id>', 'GEMS implementation attempt ID')
     .option('--revision <id>', 'Approved plan revision for this run')
@@ -126,8 +127,8 @@ export function registerMigrationCommands(program) {
       if (!Number.isSafeInteger(duration)) throw new Error('--duration must be a nonnegative integer.');
       return duration;
     })
-    .option('--from <time>', 'Inclusive ISO timestamp for a Codex session log')
-    .option('--to <time>', 'Exclusive ISO timestamp for a Codex session log')
+    .option('--from <time>', 'Inclusive ISO timestamp for a session log')
+    .option('--to <time>', 'Exclusive ISO timestamp for a session log')
     .action(async (file, options) => print(await importUsage(await Migration.load(), file, options)));
 
   usage.command('report')
@@ -136,9 +137,10 @@ export function registerMigrationCommands(program) {
     .action(async ({ phase }) => print(await migrationUsageReport(await Migration.load(), phase)));
 
   usage.command('track')
-    .description('Track the current Codex chat or a selected local Codex thread')
-    .option('--thread <id>', 'Codex thread ID for this destination project')
-    .action(async ({ thread }) => print(await trackCodexUsage((await Migration.load()).artifacts, thread)));
+    .description('Track the current assistant session, or a selected local session, for this migration')
+    .addOption(new Option('--assistant <id>', 'Assistant whose session to track (default: the configured one)').choices(usageReaders.map(({ id }) => id)))
+    .option('--thread <id>', 'Session (thread) ID for this destination project')
+    .action(async ({ assistant, thread }) => print(await trackUsage((await Migration.load()).artifacts, { assistant, session: thread })));
 
   const evidence = program.command('evidence').description('Manage reusable verification evidence');
   evidence.command('bundle <id>')
@@ -175,7 +177,7 @@ export function registerMigrationCommands(program) {
       const report = await migration.advance(actor, phase);
       if (report.passed && report.next) {
         try {
-          const warning = await autoTrackCodexUsage(migration.artifacts);
+          const warning = await autoTrackUsage(migration.artifacts);
           report.usage = await checkpointUsage(migration, report.phase, warning);
         } catch (error) {
           report.usage = { warning: error.message };
@@ -223,7 +225,7 @@ export function registerMigrationCommands(program) {
     .action(async ({ unit, actor }) => {
       const migration = await Migration.load();
       const record = await migration.start(unit, actor);
-      const warning = await autoTrackCodexUsage(migration.artifacts);
+      const warning = await autoTrackUsage(migration.artifacts);
       print(warning ? { ...record, usage_warning: warning } : record);
     });
 

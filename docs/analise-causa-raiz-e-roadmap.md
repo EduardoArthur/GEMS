@@ -328,7 +328,7 @@ flowchart TB
 
 Cada engine implementa a mesma interface. É a versão executável do perfil de engine atual.
 
-**Situação:** as Fases 1 a 5 implementaram estas operações espalhadas pelo núcleo, com comparações de ID de engine em `content.js`, `static-checks.js`, `migration.js` e no instalador, e um módulo próprio do GameMaker. Elas foram reunidas depois em `engine-profiles/<engine>/adapter.js`, junto do perfil e dos agentes ([arquitetura e fluxo, §6.4](arquitetura-e-fluxo.md#64-adaptadores-de-engine)). `probe`, `smoke`, `build` e `test` são comandos do registro de ambiente, orientados pelo perfil; `classify` usa padrões compartilhados por todas as engines.
+**Situação:** as Fases 1 a 5 implementaram estas operações espalhadas pelo núcleo, com comparações de ID de engine em `content.js`, `static-checks.js`, `migration.js` e no instalador, e um módulo próprio do GameMaker. Elas foram reunidas depois em `engine-profiles/<engine>/adapter.js`, junto do perfil e dos agentes ([arquitetura e fluxo, §6.4](arquitetura-e-fluxo.md#64-adaptadores-de-engine)). `probe`, `smoke`, `build` e `test` são comandos do registro de ambiente, orientados pelo perfil; `classify` usa padrões genéricos e as assinaturas de falha de cada adaptador.
 
 | Operação | Entrada | Saída para o agente | Exemplo Godot 4 |
 | --- | --- | --- | --- |

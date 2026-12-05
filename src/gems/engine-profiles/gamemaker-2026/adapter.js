@@ -7,6 +7,7 @@ const eventScript = /^objects\/[^/]+\/[A-Za-z]+_[^/]+\.gml$/i;
 
 export default {
   id: 'gamemaker-2026',
+  name: 'GameMaker 2026',
 
   detect: ({ rootFiles }) => rootFiles.some(file => file.endsWith('.yyp')),
 
@@ -17,6 +18,12 @@ export default {
     '# GameMaker local Asset Browser order and project exports',
     '/*.resource_order',
     '/*.yyz'
+  ],
+
+  /** Messages of Igor, the GameMaker command-line builder. */
+  failureSignatures: [
+    ['environment', /(?:could ?n[o']t|unable to|failed to) (?:find|locate) (?:the )?igor/i],
+    ['import', /cannot open file .*\.yyp?\b/i]
   ],
 
   /** Rooms, sequences and sprites with more than one frame are authored content; media is detected by extension. */

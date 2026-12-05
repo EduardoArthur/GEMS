@@ -9,6 +9,7 @@ const builtinGuid = guid => guid.startsWith('0000000000000000');
 
 export default {
   id: 'unity-6',
+  name: 'Unity 6',
 
   detect: ({ exists: present }) => present('ProjectSettings/ProjectVersion.txt'),
 
@@ -25,6 +26,13 @@ export default {
     '[Uu]ser[Ss]ettings/',
     'MemoryCaptures/',
     'Recordings/'
+  ],
+
+  /** Messages of the Unity editor in batch mode and of its asset database. */
+  failureSignatures: [
+    // Another editor holds the project, or the platform module is not installed.
+    ['environment', /cannot open the same project|build target (?:was |is )?unsupported|(?:could ?n[o']t|unable to|failed to) (?:find|locate) (?:the )?unity/i],
+    ['import', /broken text pptr|referenced script .{0,80}is missing|cannot open file .*\.(?:prefab|unity)\b/i]
   ],
 
   async contentKind(file) {

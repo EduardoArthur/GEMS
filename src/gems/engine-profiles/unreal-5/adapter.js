@@ -33,6 +33,7 @@ function importScript(tasks) {
 
 export default {
   id: 'unreal-5',
+  name: 'Unreal Engine 5',
 
   detect: ({ rootFiles }) => rootFiles.some(file => file.endsWith('.uproject')),
 
@@ -50,6 +51,14 @@ export default {
     '*.slnx',
     '*.suo',
     '*.xcodeproj'
+  ],
+
+  /** Messages of UnrealBuildTool, the header tool, the editor and AutomationTool. */
+  failureSignatures: [
+    // No C++ toolchain, the editor holds the modules, or the editor target was never built.
+    ['environment', /valid installation of visual studio|visual studio .{0,40}(?:not found|not installed|must be installed)|cannot be compiled while the engine is running|modules are missing or built with a different engine version|(?:could ?n[o']t|unable to|failed to) (?:find|locate) (?:the )?unreal/i],
+    ['import', /failed to load '\/game\/|cannot open file .*\.(?:uasset|umap)\b/i],
+    ['compile', /could ?n[o']t find parent type/i]
   ],
 
   async contentKind(file) {

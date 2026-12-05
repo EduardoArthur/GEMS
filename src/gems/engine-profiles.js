@@ -2,13 +2,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FileManager } from '../../tools/installer/lib/file-manager.js';
 import { getValidator } from '../../tools/validator/validator.js';
+import { engineAdapters } from './engine-adapters.js';
 
-export const supportedEngines = [
-  { id: 'unreal-5', name: 'Unreal Engine 5' },
-  { id: 'godot-4', name: 'Godot 4' },
-  { id: 'unity-6', name: 'Unity 6' },
-  { id: 'gamemaker-2026', name: 'GameMaker 2026' }
-];
+/** The supported engines are the engine folders with an adapter (engine-adapters.js). */
+export const supportedEngines = engineAdapters.map(({ id, name }) => ({ id, name }));
 
 const profilesDir = fileURLToPath(new URL('./engine-profiles/', import.meta.url));
 

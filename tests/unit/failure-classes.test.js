@@ -3,11 +3,13 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { locateExecutable, resolveCheck } from '../../src/gems/environment.js';
+import { engineAdapter } from '../../src/gems/engine-adapters.js';
 import { classifyFailure, outputLines } from '../../src/gems/failure-classes.js';
 import { spawnPlan } from '../../src/gems/technical-checks.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 const log = lines => [JSON.stringify({ id: 'run', command: ['x'] }), ...lines, JSON.stringify({ exit_code: 1 })].join('\n');
+const signatures = engine => engineAdapter(engine).failureSignatures ?? [];
 
 test('classifies launch errors as environment failures with a stable signature', () => {
   const missing = classifyFailure({ error_code: 'ENOENT', error: 'spawn godot ENOENT' }, '', 'C:/Tools/godot.exe');
@@ -28,27 +30,35 @@ test('classifies engine output by the first known signature', () => {
     ['AssertionError: expected 3 cells but got 2', 'test']
   ];
   for (const [line, expected] of cases) {
-    const result = classifyFailure({ exit_code: 1 }, log(['Godot Engine v4.3.stable', line]));
+    const result = classifyFailure({ exit_code: 1 }, log(['Godot Engine v4.3.stable', line]), 'godot', signatures('godot-4'));
     assert.equal(result.failure_class, expected, line);
     assert.equal(result.summary[0], line);
   }
 });
 
-test('routes Unity and Unreal machine problems as environment failures', () => {
+test('matches each engine\'s own messages through its adapter, and generic ones for every engine', () => {
   const cases = [
-    ['No valid Unity Editor license found. Please activate your license.', 'environment'],
-    ['Multiple Unity instances cannot open the same project.', 'environment'],
-    ['Error building player because build target was unsupported', 'environment'],
-    ['Unable to find valid installation of Visual Studio', 'environment'],
-    ['Engine modules are out of date, and cannot be compiled while the engine is running. Please build through your IDE.', 'environment'],
-    ['The following modules are missing or built with a different engine version:', 'environment'],
-    ['Broken text PPtr in file(Assets/Scenes/Main.unity). Local file identifier (1234) doesn\'t exist!', 'import'],
-    ['The referenced script on this Behaviour (Game Object \'Snake\') is missing!', 'import'],
-    ['LogUObjectGlobals: Warning: Failed to load \'/Game/Art/Head\': Can\'t find file.', 'import'],
-    ['Error: Couldn\'t find parent type for \'ASnake\' named \'APawnn\' in current module', 'compile'],
-    ['Snake.cpp.obj : error LNK2019: unresolved external symbol', 'compile']
+    ['unity-6', 'No valid Unity Editor license found. Please activate your license.', 'environment'],
+    ['unity-6', 'Multiple Unity instances cannot open the same project.', 'environment'],
+    ['unity-6', 'Error building player because build target was unsupported', 'environment'],
+    ['unity-6', 'Broken text PPtr in file(Assets/Scenes/Main.unity). Local file identifier (1234) doesn\'t exist!', 'import'],
+    ['unity-6', 'The referenced script on this Behaviour (Game Object \'Snake\') is missing!', 'import'],
+    ['unreal-5', 'Unable to find valid installation of Visual Studio', 'environment'],
+    ['unreal-5', 'Engine modules are out of date, and cannot be compiled while the engine is running. Please build through your IDE.', 'environment'],
+    ['unreal-5', 'The following modules are missing or built with a different engine version:', 'environment'],
+    ['unreal-5', 'LogUObjectGlobals: Warning: Failed to load \'/Game/Art/Head\': Can\'t find file.', 'import'],
+    ['unreal-5', 'Error: Couldn\'t find parent type for \'ASnake\' named \'APawnn\' in current module', 'compile'],
+    ['unreal-5', 'Snake.cpp.obj : error LNK2019: unresolved external symbol', 'compile'],
+    ['gamemaker-2026', 'Could not find Igor in the runtime folder', 'environment']
   ];
-  for (const [line, expected] of cases) assert.equal(classifyFailure({ exit_code: 1 }, log([line])).failure_class, expected, line);
+  for (const [engine, line, expected] of cases) {
+    assert.equal(classifyFailure({ exit_code: 1 }, log([line]), 'x', signatures(engine)).failure_class, expected, `${engine}: ${line}`);
+  }
+  // Another engine's messages are not recognized, while generic ones (licenses, SDKs, compilers) are.
+  assert.equal(classifyFailure({ exit_code: 1 }, log(['ERROR: No export template found']), 'x', signatures('unity-6')).failure_class, 'unknown');
+  assert.equal(classifyFailure({ exit_code: 1 }, log(['No valid Unity Editor license found.']), 'x', []).failure_class, 'environment');
+  // A machine problem outranks the errors it causes, whichever comes first in the log.
+  assert.equal(classifyFailure({ exit_code: 1 }, log(['Broken text PPtr in file(Assets/A.unity).', 'Multiple Unity instances cannot open the same project.']), 'x', signatures('unity-6')).failure_class, 'environment');
 });
 
 test('ignores digits and paths in signatures and summarizes unknown failures by their tail', () => {
