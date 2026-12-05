@@ -56,6 +56,12 @@ capabilities:
     - audiostreamplayer
     - audio-bus-system
 
+support:
+  level: L3
+  status: experimental
+  validated_versions: []
+  notes: "Static reference checks, asset transfer, quick and smoke checks and content binding through res:// paths. Not yet validated on a migration corpus."
+
 migration_guidance:
   source_diagnosis:
     - Inspect project settings, input actions, main scene, autoloads, scene instances, signal connections, scripts, and resources. Trace which behavior is authored in scenes and which is established at runtime.

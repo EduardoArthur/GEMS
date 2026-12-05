@@ -59,6 +59,12 @@ capabilities:
     - wwise-integration
     - fmod-integration
 
+support:
+  level: L3
+  status: experimental
+  validated_versions: []
+  notes: "Asset bindings are binary and report unknown; imports go through the generated Python script. Not yet validated on a migration corpus."
+
 migration_guidance:
   source_diagnosis:
     - Inventory maps, assets, native modules, Blueprint classes, input mappings, and plugins using the project files and read-only editor inspection where needed.

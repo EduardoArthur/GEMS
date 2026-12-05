@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { contentReportFile, contentSummary, inventoryFile, scanSource, transferContent } from './content.js';
 import { coverageReportFile, coverageSummary } from './coverage.js';
+import { registerProject } from './gamemaker.js';
 import { checkEnvironment, readEnvironment, resolveCheck } from './environment.js';
 import { reasonSignature } from './failure-classes.js';
 import { runQuickChecks } from './quick-checks.js';
@@ -248,6 +249,18 @@ export class Migration {
 
   /** Provenance and binding report, written to the output folder as evidence. */
   /** Symbol coverage report, written to the output folder as evidence. */
+  async registerProject(actor) {
+    if (this.artifacts.config.target_engine !== 'gamemaker-2026') {
+      return { registered_resources: [], registered_events: [], note: 'This destination engine discovers resources from the file system; nothing to register.' };
+    }
+    const result = await registerProject(this.artifacts.projectRoot);
+    const current = await this.state.current();
+    await this.state.commit(current, current.state, {
+      type: 'project-registered', actor, resources: result.registered_resources.length, events: result.registered_events.length
+    });
+    return result;
+  }
+
   async coverageCheck(actor) {
     const { state } = await this.state.current();
     const report = await this.contracts.coverageReport(state);

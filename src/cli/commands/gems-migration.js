@@ -82,6 +82,12 @@ export function registerMigrationCommands(program) {
     .option('--actor <name>', 'Person or agent running the scan', 'gems-source-analyst')
     .action(async ({ actor }) => print(await (await Migration.load()).scanSource(actor)));
 
+  program.command('project').description('Maintain destination project records')
+    .command('register')
+    .description('Register new GameMaker resources in the .yyp and new event files in their object\'s eventList')
+    .option('--actor <name>', 'Person or agent registering the records', 'gems-engine-specialist')
+    .action(async ({ actor }) => print(await (await Migration.load()).registerProject(actor)));
+
   program.command('assets').description('Move original content into the destination')
     .command('transfer')
     .description('Copy the open attempt\'s mapped originals, write Unity .meta files and stage Unreal imports')

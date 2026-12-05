@@ -42,12 +42,14 @@ capabilities:
     knowledge:
       - "`_gems/migration/recipes/<source>-to-gamemaker-2026.md` when present"
       - "`_gems/migration/knowledge/gamemaker-2026/project-format.md`"
+      - "`_gems/migration/knowledge/gamemaker-2026/error-catalog.md` when a check fails"
     steps:
       - "Run `gems attempt start --unit <id> --actor <your-registered-agent>`."
       - "Run `gems assets transfer --actor <your-registered-agent>`; write the `adapt` targets yourself from the originals, following `_gems/migration/knowledge/gamemaker-2026/`."
       - "Map each source callback to the object event that runs at the same point (Create, Begin/Step/End Step, Alarm, Draw, Collision, key events) and each helper to a script function."
-      - "Create resources by copying an existing record of the same type from the destination and editing it; register every new resource in the `.yyp`. Keep the version keys of the pinned IDE."
+      - "Create resources by copying an existing record of the same type from the destination and editing it. Keep the version keys of the pinned IDE."
       - "Write the event code in the event files named in `project-format.md`, preserving instance scope, inherited events (`event_inherited()`), object defaults and room overrides."
+      - "Run `gems project register` to add new resources to the `.yyp` and new event files to their object's `eventList`; include the `.yyp` and the object records in the unit's paths."
       - "Annotate every ported event or function with `// src: <source file>[:<symbol>]`."
       - "Run `gems check quick` and fix every error it reports in this attempt."
       - "In the playable unit, run its smoke check with `gems attempt run <attempt-id> --check <playable-check-id> --actor <your-registered-agent>` when the plan names one; run it again after any change."

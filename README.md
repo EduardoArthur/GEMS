@@ -6,6 +6,17 @@ GEMS installs migration agents and workflows in an existing destination game pro
 
 You need Node.js 20 or newer, npm, a project created in the destination engine, and access to the source project. GEMS includes profiles for GameMaker 2026 LTS, Godot 4, Unity 6, and Unreal Engine 5. The diagnosis evaluates coverage for the selected versions, platform, resources, and behaviors.
 
+Each engine profile declares how mature its support is, and the installer prints it:
+
+| Level | Meaning | Engines |
+| --- | --- | --- |
+| L1 | Agents and profile guidance | — |
+| L2 | Environment check and source inventory | — |
+| L3 | Content transfer, static and quick checks, content binding | GameMaker, Godot 4, Unity 6, Unreal 5 (experimental) |
+| L4 | Validated on a migration corpus with published metrics | none yet |
+
+For GameMaker, pin the exact IDE and runtime versions in setup: the record format changes between versions.
+
 1. Obtain the GEMS npm archive or run `npm install` and `npm pack` from the GEMS repository to build it.
 2. Open a terminal at the **destination project root** and run the installer with the absolute path to that archive.
 
@@ -158,6 +169,7 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 | `gems env check` | Verify `migration-environment.json`: executables, tool versions and preflight commands. Exit status 1 means a failure. |
 | `gems env show` | Show the environment record and whether its last check is current. |
 | `gems source scan` | Inventory the source into `source-inventory.json`: file hashes, authored content and references. |
+| `gems project register` | GameMaker: add new resources to the `.yyp` and new event files to their object's `eventList`, copying an entry the project already has. |
 | `gems assets transfer --actor <name>` | Copy the open attempt's mapped originals, write Unity `.meta` files and stage Unreal imports. |
 | `gems check content` | Report new media and unused originals, and write `content-report.json`. Exit status 1 means a blocker. |
 | `gems check coverage` | Report the source functions and events with a `src:` counterpart in the destination, and write `coverage-report.json`. |

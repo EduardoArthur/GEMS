@@ -65,6 +65,17 @@
         }
       }
     },
+    "support": {
+      "type": "object",
+      "required": ["level", "status"],
+      "description": "Maturity of GEMS support for this engine: L1 agents, L2 environment and inventory, L3 content and validation tools, L4 validated on a migration corpus",
+      "properties": {
+        "level": { "enum": ["L1", "L2", "L3", "L4"] },
+        "status": { "enum": ["experimental", "beta", "validated"] },
+        "validated_versions": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string" }
+      }
+    },
     "migration_guidance": {
       "type": "object",
       "additionalProperties": false,

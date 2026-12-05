@@ -588,6 +588,17 @@ O classificador por palavras-chave não separa uma regra de governança de um pa
 | R5.3 | Pacote de conhecimento GameMaker | M | — |
 | R5.4 | Corpus nas rotas com GameMaker | M | Marcar como experimental até atingir L4 |
 
+**Situação: implementado sem validação em engine**, a partir do commit `ea082e3`, por decisão do desenvolvedor, ainda sem commit.
+
+| Item | Como ficou |
+| --- | --- |
+| R5.1 | O perfil declara `support` (nível L3, experimental, sem versões validadas) e o instalador avisa. A versão exata do IDE e do runtime fica no setup de cada migração, como orientado no perfil e no README. |
+| R5.2 | `gems check quick` passa a apontar arquivos de evento ausentes da `eventList` do objeto (o IDE os ignora sem aviso) e entradas da `eventList` sem arquivo. `gems project register` registra recursos no `.yyp` e eventos na `eventList` copiando uma entrada que o projeto já tem, para seguir o formato da versão do IDE; o parser tolerante e a checagem de registro vêm da Fase 2. O wrapper do Igor continua como comando no registro de ambiente, orientado pelo perfil. |
+| R5.3 | Catálogo de erros do GameMaker (checagens, Igor e ambiente, compilação e execução) e receita Godot 4 → GameMaker, complementando o formato de projeto da Fase 4. |
+| R5.4 | Não executado: exige o GameMaker instalado. Os quatro perfis ficam marcados como experimentais até uma migração de referência (nível L4). |
+
+O que precisa de validação com o IDE: o formato das entradas novas quando o projeto não tem nenhuma para copiar (o GEMS avisa nesse caso), os nomes de eventos e arquivos do catálogo e da receita, e as mensagens de erro citadas.
+
 ### Fase 6 — Avaliação final
 
 Ablação incremental das configurações A (linha de base) a F (arquitetura completa), análise estatística e redação. A ordem das fases é deliberada: a Fase 0 vem primeiro porque sem linha de base não há como demonstrar melhoria; a Fase 1 ataca o custo que aparece agora.

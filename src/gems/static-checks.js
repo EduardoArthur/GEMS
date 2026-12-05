@@ -1,5 +1,8 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
+import { objectEvents, parseLenientJson } from './gamemaker.js';
+
+export { parseLenientJson };
 
 /**
  * Deterministic project checks that need no engine installation. They resolve the references the engine
@@ -58,10 +61,6 @@ async function references(root, file, text, pattern, resolvePath, rule) {
   return issues;
 }
 
-/** Strict JSON after removing the trailing commas GameMaker writes. */
-export function parseLenientJson(text) {
-  return JSON.parse(text.replace(/^﻿/, '').replace(/,(\s*[}\]])/g, '$1'));
-}
 
 const godotPath = value => (value.startsWith('res://') ? value.slice('res://'.length).split('::')[0] : null);
 
@@ -97,6 +96,20 @@ async function gameMaker(root, files) {
       continue;
     }
     issues.push(...await references(root, file, text, /"path"\s*:\s*"([^"]+\.yy)"/g, value => value, 'gamemaker-resource-path'));
+  }
+  const objects = new Set(files.map(file => /^objects\/([^/]+)\//.exec(file)?.[1]).filter(Boolean));
+  for (const name of objects) {
+    const events = await objectEvents(root, name);
+    if (!events || events.parseError) continue;
+    for (const file of events.unregistered) {
+      issues.push({
+        file: `objects/${name}/${file}`, severity: 'error', rule: 'gamemaker-event-unregistered',
+        message: 'Event file is not in the object\'s eventList, so GameMaker ignores it. Run gems project register.'
+      });
+    }
+    for (const file of events.missing) {
+      issues.push({ file: `objects/${name}/${name}.yy`, severity: 'error', rule: 'gamemaker-event-missing', message: `eventList names ${file}, which does not exist.` });
+    }
   }
   const touched = files.some(file => /\.yyp?$/i.test(file));
   const projects = touched ? await listFiles(root, root, name => name.endsWith('.yyp'), new Set(['.git', '_gems', ...gameMakerFolders])) : [];

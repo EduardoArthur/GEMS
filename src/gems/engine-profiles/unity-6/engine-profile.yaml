@@ -57,6 +57,12 @@ capabilities:
     - fmod-integration
     - wwise-integration
 
+support:
+  level: L3
+  status: experimental
+  validated_versions: []
+  notes: "Content binding through .meta GUIDs; references to package assets are warnings. Not yet validated on a migration corpus."
+
 migration_guidance:
   source_diagnosis:
     - Trace scene and prefab components, serialized references and overrides, ScriptableObjects, input settings, and project packages before treating C# code as the complete behavior.

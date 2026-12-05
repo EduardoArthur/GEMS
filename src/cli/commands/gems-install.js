@@ -119,6 +119,9 @@ export async function installGems(options, targetDir = process.cwd(), ask = proc
     installerVersion: version
   });
   await installer.install();
+  if (installer.support && installer.support.status !== 'validated') {
+    console.log(`${engine.name} support is ${installer.support.status} (${installer.support.level}): ${installer.support.notes ?? ''}`.trim());
+  }
 
   console.log(`GEMS ${version} ${installed ? 'reinstalled' : 'installed'}. ${selection}`);
   if (installed) console.log('The selected validation profile is the default for new migrations.');

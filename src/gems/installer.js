@@ -98,6 +98,7 @@ export class GemsInstaller {
       await this.files.writeYaml(join(profileDir, `${id}.yaml`), await profiles.load(id));
     }
     const profile = await profiles.load(this.config.targetEngine);
+    this.support = profile.support ?? null;
     return profile.migration_specialists;
   }
 

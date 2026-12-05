@@ -50,6 +50,12 @@ capabilities:
   audio:
     - gamemaker-audio
 
+support:
+  level: L3
+  status: experimental
+  validated_versions: []
+  notes: "Records are checked and registered without the IDE (gems project register); sprite and room records are adapted by copying existing ones. Pin the exact IDE and runtime versions in setup. Not yet validated on a migration corpus."
+
 migration_guidance:
   source_diagnosis:
     - Inspect the root .yyp and referenced .yy resources, including scripts, object events, source rooms, room order, instance overrides, and room or instance creation code. Check GML Visual where used and trace asset references before treating .gml files as the complete behavior.

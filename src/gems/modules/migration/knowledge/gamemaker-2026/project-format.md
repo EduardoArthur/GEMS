@@ -7,7 +7,7 @@ Load this file when GameMaker is the source or the destination. The record forma
 - `<Name>.yyp` lists every resource: `"resources": [{"id": {"name": "spr_head", "path": "sprites/spr_head/spr_head.yy"}}]`, plus `RoomOrderNodes` (room order) and folders.
 - Each resource lives in `<type folder>/<name>/<name>.yy`: `sprites`, `objects`, `rooms`, `scripts`, `sounds`, `fonts`, `tilesets`, `sequences`, `paths`, `shaders`, `timelines`, `notes`, `extensions`.
 - Records are JSON with trailing commas. Newer IDE versions add type headers such as `"$GMObject":""` and `"%Name"`; older 2.3 records only carry `resourceType` and `resourceVersion`.
-- As a destination, copy an existing record of the same type from the template project and edit it; register every new resource in the `.yyp`. `gems check quick` reports unregistered resources and missing paths.
+- As a destination, copy an existing record of the same type from the template project and edit it. `gems project register` adds new resources to the `.yyp` and new event files to their object's `eventList`, copying an entry the project already has so the format matches the IDE version. `gems check quick` reports unregistered resources, event files the IDE would ignore and missing paths.
 
 ## Objects
 
