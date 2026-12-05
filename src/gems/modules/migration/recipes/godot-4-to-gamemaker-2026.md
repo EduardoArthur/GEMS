@@ -1,6 +1,6 @@
 # Godot 4 to GameMaker recipe
 
-Load this file when planning or implementing the Godot 4 → GameMaker route, with `knowledge/godot-4/project-format.md` and `knowledge/gamemaker-2026/project-format.md`. Annotate every ported function or event with its source: `// src: scripts/player.gd:_physics_process`.
+Load this file when planning or implementing the Godot 4 → GameMaker route, with `knowledge/godot-4/project-format.md` for the source and the destination files in `knowledge/gamemaker-2026/`. Annotate every ported function or event with its source: `// src: scripts/player.gd:_physics_process`.
 
 ## Structure
 

@@ -44,9 +44,10 @@ actions:
 capabilities:
   assess-route:
     goal: State what the destination supports for each diagnosed behavior.
-    knowledge: ["`_gems/migration/recipes/<source>-to-<destination>.md`", "Destination profile `target_planning` and `consult_when`"]
+    knowledge: ["`_gems/migration/recipes/<source>-to-<destination>.md` when present", "`_gems/migration/templates/route-mapping.md` when no recipe exists", "Destination profile `target_planning` and `consult_when`"]
     steps:
-      - "Use the recipe's tables to map each source script, event and built-in to its destination counterpart."
+      - "When no recipe exists for the route, write `route-mapping.md` in the output folder from the template, from the source files and the destination knowledge, and reference it in the plan as `route_mapping` with its `file` and `sha256`; the developer approves it with the plan."
+      - "Use the recipe's tables, or the route mapping, to map each source script, event and built-in to its destination counterpart."
       - "Mark what is adapted, reimplemented, unsupported or unconfirmed; ask a consultation through the Orchestrator for a bounded engine question."
     done_when:
       - "Every coverage entry of the diagnosis has a destination decision."

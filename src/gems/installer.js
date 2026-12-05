@@ -1,4 +1,4 @@
-import { readdir, realpath } from 'node:fs/promises';
+import { readdir, realpath, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AgentCompiler } from '../../tools/installer/lib/agent-compiler.js';
@@ -63,9 +63,10 @@ export class GemsInstaller {
     this.outputFolder = await resolveOutputFolder(this.targetDir, this.outputFolder);
     await this.files.ensureDir(join(this.targetDir, this.outputFolder));
     await this.files.ensureDir(join(this.installDir, '_config'));
+    const previous = await this.previousArtifacts();
 
     for (const moduleName of modules) {
-      await this.moduleManager.installModule(moduleName, join(this.installDir, moduleName));
+      await this.moduleManager.installModule(moduleName, join(this.installDir, moduleName), path => this.distributes(path));
     }
     const engineSpecialists = await this.installEngineProfiles();
     await this.installEngineSpecialists(engineSpecialists);
@@ -88,7 +89,41 @@ export class GemsInstaller {
       join(sourceDir, 'ide-configs', 'instructions.md'),
       artifacts.filter(file => file.endsWith('.agent.yaml'))
     );
-    await this.writeManifest([...artifacts, ...ideArtifacts].sort());
+    const distributed = [...artifacts, ...ideArtifacts].sort();
+    await this.removeStale(previous, distributed);
+    await this.writeManifest(distributed);
+  }
+
+  /**
+   * Module files for this destination. The installation knows the destination engine, not yet the source:
+   * route recipes are installed only into the destination (`<source>-to-<destination>.md`), the destination's
+   * knowledge pack in full, and every other engine's project format, which the Source Analyst reads for
+   * whichever engine the setup names as the source.
+   */
+  distributes(path) {
+    const recipe = /^recipes\/.+-to-(.+)\.md$/.exec(path);
+    if (recipe) return recipe[1] === this.config.targetEngine;
+    const knowledge = /^knowledge\/([^/]+)\/(.+)$/.exec(path);
+    if (knowledge) return knowledge[1] === this.config.targetEngine || knowledge[2] === 'project-format.md';
+    return true;
+  }
+
+  async previousArtifacts() {
+    const manifestPath = join(this.installDir, '_config', 'manifest.yaml');
+    return await this.files.exists(manifestPath) ? (await this.files.readYaml(manifestPath))?.artifacts ?? [] : [];
+  }
+
+  /**
+   * On reinstall, delete what the previous installation distributed under `_gems/` and this one no longer does
+   * (a recipe for another route, a file renamed in a newer version). Configuration, state, integration files
+   * and anything GEMS did not list stay untouched.
+   */
+  async removeStale(previous, distributed) {
+    const keep = new Set(distributed);
+    for (const path of previous) {
+      if (keep.has(path) || !path.startsWith(`${installFolder}/`) || /^_gems\/_(?:config|state)\//.test(path) || path.includes('..')) continue;
+      await rm(join(this.targetDir, path), { force: true });
+    }
   }
 
   async installEngineProfiles() {
@@ -190,7 +225,8 @@ export class GemsInstaller {
         const root = join(this.moduleManager.getModulePath(name), folder);
         const entries = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => []);
         for (const entry of entries.filter(item => item.isFile())) {
-          files.add(`${modulePath}/${folder}/${relative(root, join(entry.parentPath ?? entry.path, entry.name)).split(sep).join('/')}`);
+          const path = `${folder}/${relative(root, join(entry.parentPath ?? entry.path, entry.name)).split(sep).join('/')}`;
+          if (this.distributes(path)) files.add(`${modulePath}/${path}`);
         }
       }
     }

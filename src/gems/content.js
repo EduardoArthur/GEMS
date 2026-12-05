@@ -60,10 +60,9 @@ async function contentKind(adapter, file, read) {
  * Inventory of the source: every file with its hash, the authored content (assets, maps, animations)
  * with the files that reference it, and a revision digest of the whole tree.
  */
-export async function scanSource(sourceRoot, engineId) {
-  const adapter = engineAdapter(engineId);
+export async function scanSource(sourceRoot, engineId, adapter = engineAdapter(engineId)) {
   const read = reader(sourceRoot);
-  const files = await walk(sourceRoot);
+  const files = await walk(sourceRoot, new Set(adapter.generatedFolders ?? []));
   const hashes = {};
   for (const file of files) hashes[file] = await fileDigest(join(sourceRoot, file));
   const graph = adapter.references ? await adapter.references(files, read) : new Map();
@@ -87,7 +86,7 @@ export async function scanSource(sourceRoot, engineId) {
     totals: { files: files.length, authored: authored.length, unused: authored.filter(item => !item.used).length },
     authored_content: authored,
     files: hashes,
-    scripts: files.filter(isScript)
+    scripts: files.filter(file => isScript(file) || Boolean(adapter.languageOf?.(file)))
   };
 }
 

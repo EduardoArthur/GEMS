@@ -1,6 +1,6 @@
 # Godot 4 to Unreal 5 recipe
 
-Load this file when planning or implementing the Godot 4 → Unreal 5 route, with `knowledge/godot-4/project-format.md` and `knowledge/godot-4/import-and-assets.md` for the source side. Annotate every ported function with its source: `// src: scripts/player.gd:_physics_process`.
+Load this file when planning or implementing the Godot 4 → Unreal 5 route, with `knowledge/godot-4/project-format.md` for the source and the destination files in `knowledge/unreal-5/`. Annotate every ported function with its source: `// src: scripts/player.gd:_physics_process`.
 
 ## Prepare the route
 

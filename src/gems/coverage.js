@@ -13,7 +13,7 @@ const keywords = new Set(['if', 'for', 'foreach', 'while', 'switch', 'catch', 'u
 
 /** Declared functions of a script, by its language (languages.js); headers and unknown languages have none. */
 function symbolsOf(file, text, adapter) {
-  const language = languageOf(file);
+  const language = adapter.languageOf?.(file) ?? languageOf(file);
   if (!language) return [];
   // An event handler file (GameMaker) is one symbol, whatever it declares.
   if (adapter.eventScript?.(file)) return [null];
@@ -26,8 +26,9 @@ function symbolsOf(file, text, adapter) {
 }
 
 /** Functions and events of the source scripts; a file without declarations counts as one symbol. */
-export async function sourceSymbols(sourceRoot, scripts, engineId) {
-  const adapter = engineAdapter(engineId);
+/** `engine` is an engine ID or an adapter, such as one built from a source description. */
+export async function sourceSymbols(sourceRoot, scripts, engine) {
+  const adapter = engine && typeof engine === 'object' ? engine : engineAdapter(engine);
   const symbols = [];
   for (const file of scripts) {
     const text = await readFile(join(sourceRoot, file), 'utf8').catch(() => '');

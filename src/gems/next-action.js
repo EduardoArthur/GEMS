@@ -5,7 +5,8 @@ import { passedAttempts } from './migration-contracts.js';
  * instead of re-reading every workflow to work out where the migration stands.
  *
  * @param facts { state, contract, setupExists, environment: { required, current, passed },
- *   inventory: { required, recorded }, diagnosisExists, plan: { data, error } | null, lead }
+ *   inventory: { required, recorded }, sourceDescription?: { required, recorded, engine, languages }, diagnosisExists,
+ *   routeMapping?: { required }, plan: { data, error } | null, lead }
  */
 export function nextAction(facts) {
   const { state, contract = {}, lead } = facts;
@@ -41,6 +42,11 @@ export function nextAction(facts) {
           command: '*init', capability: 'verify-environment', cli: ['gems env check']
         });
       }
+      if (facts.sourceDescription?.required && !facts.sourceDescription.recorded) {
+        return { role: 'Analista de Origem', agent: 'gems-source-analyst', command: '*diagnose', capability: 'describe-source',
+          action: `GEMS has no adapter for the source engine ${facts.sourceDescription.engine}: describe it in source-description.json from the template, then inventory the source. Languages GEMS reads: ${facts.sourceDescription.languages.join(', ')}; give a declaration pattern for any other.`,
+          cli: ['gems source scan'] };
+      }
       if (facts.inventory?.required && !facts.inventory.recorded) {
         return { role: 'Analista de Origem', agent: 'gems-source-analyst', command: '*diagnose', capability: 'inventory-source', action: 'Inventory the source.', cli: ['gems source scan'] };
       }
@@ -57,9 +63,11 @@ export function nextAction(facts) {
       const plan = facts.plan;
       const stale = plan?.data && plan.data.revision === state.replace_plan_revision;
       if (!plan?.data || stale) {
+        const mapping = facts.routeMapping?.required && !plan?.data?.route_mapping
+          ? ' No recipe exists for this route: write route-mapping.md from the template first and reference it in the plan as route_mapping.' : '';
         return {
-          role: 'Planejador de Migração', agent: 'gems-migration-planner', command: '*plan', capability: 'plan-units',
-          action: stale ? `Write a new plan revision; ${plan.data.revision} was replaced.` : plan?.error ? 'Fix the plan so gems plan review accepts it.' : 'Write migration-plan.json.',
+          role: 'Planejador de Migração', agent: 'gems-migration-planner', command: '*plan', capability: mapping ? 'assess-route' : 'plan-units',
+          action: (stale ? `Write a new plan revision; ${plan.data.revision} was replaced.` : plan?.error ? 'Fix the plan so gems plan review accepts it.' : 'Write migration-plan.json.') + mapping,
           ...(plan?.error && { blockers: [plan.error] })
         };
       }

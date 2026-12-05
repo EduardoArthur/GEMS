@@ -52,7 +52,7 @@ npm exec --package="<absolute path to the updated archive>" -- gems reinstall
 gems reinstall --yes --ide claude-code --profile audit
 ~~~
 
-Reinstallation refreshes the distributed agents, workflows, and managed instructions while preserving migration history, output artifacts, customized IDE agent definitions, and project instructions outside the managed block. The selected profile becomes the default for new migrations. Use `*status` to resume an existing migration. GEMS creates an engine-specific `.gitignore` when the destination lacks one. The Unreal rules ignore generated files such as `Intermediate/`, `DerivedDataCache/`, and `.slnx` while allowing source assets and prebuilt plugin binaries to be versioned.
+Reinstallation refreshes the distributed agents, workflows, and managed instructions while preserving migration history, output artifacts, customized IDE agent definitions, and project instructions outside the managed block. Files an earlier installation distributed under `_gems/` and this version no longer does are removed. The selected profile becomes the default for new migrations. Use `*status` to resume an existing migration. GEMS creates an engine-specific `.gitignore` when the destination lacks one. The Unreal rules ignore generated files such as `Intermediate/`, `DerivedDataCache/`, and `.slnx` while allowing source assets and prebuilt plugin binaries to be versioned.
 
 ## Run a migration with the agents
 
@@ -120,7 +120,7 @@ When a new revision is approved after `gems replan`, units whose definition did 
 
 The Verifier reviews the recorded results for the candidate and flags gaps as inconclusive. The CLI requires a matching report submission before it accepts delivery. These checks govern the GEMS command and record paths. The assistant host controls filesystem and terminal access. For research reporting, see the [Prometheus implementation deviations](docs/prometheus-implementation-deviations.md).
 
-Map source scripts to destination scripts or classes with equivalent responsibilities. Map engine-owned bindings and settings to the corresponding destination configuration. Derive acceptance criteria from reproducible behaviors in the approved source scope. A confirmed divergence outside the approved tolerance fails the criterion. Missing or unreliable evidence makes it inconclusive. Route recipes cover [GameMaker → Godot 4](src/gems/modules/migration/recipes/gamemaker-2026-to-godot-4.md), [Godot 4 → GameMaker](src/gems/modules/migration/recipes/godot-4-to-gamemaker-2026.md) and [Godot 4 → Unreal 5](src/gems/modules/migration/recipes/godot-4-to-unreal-5.md).
+Map source scripts to destination scripts or classes with equivalent responsibilities. Map engine-owned bindings and settings to the corresponding destination configuration. Derive acceptance criteria from reproducible behaviors in the approved source scope. A confirmed divergence outside the approved tolerance fails the criterion. Missing or unreliable evidence makes it inconclusive. [Route recipes](src/gems/modules/migration/recipes/) cover every ordered pair of the supported engines (12 routes); the installer copies the ones that end in the destination engine. Routes from Unreal explain how to read Blueprint logic and export assets stored in binary `.uasset` files, and routes into GameMaker record that a 3D source changes dimension.
 
 Original assets, maps and animations are preserved by default, and GEMS checks it without the model:
 
@@ -142,6 +142,10 @@ The steps above cover identity and binding for new migrations. Plans recorded be
 `copy` confirms the expected paths and byte identity. `import` and `adapt` record both hashes and check presence at the destination path. Use the playable and final scenarios to compare the authored data, resource bindings and playback.
 
 `gems evidence bundle packaged-smoke --scenario "Play, pause, retry and restart" --revision r1 --candidate CANDIDATE --file results/smoke.json` writes `evidence-runs/packaged-smoke.json`. Reference that manifest from each criterion it supports. GEMS verifies its plan, candidate and file hashes in the final verification. For Standard, keep the summarized results and the raw evidence the approved criteria cite. Store intermediate captures in a scratch directory and retain raw captures as planned in Audit. Bundling preserves the referenced files.
+
+### Source engines GEMS does not know
+
+The destination is always a supported engine; the source can be any engine. When GEMS has no adapter for the source engine named in setup, the Source Analyst first describes it in `source-description.json` (template in `_gems/migration/templates/`): the script extensions and their language (one GEMS reads, or a declaration pattern), globs for maps, animations and native assets, patterns for the references between files with the folder they resolve from (the project root, the referencing file's folder, or resource folders such as a Java classpath root), and the generated folders. A game written without an engine, such as Java with Swing, is described the same way. `gems source scan` uses that description, so the inventory, the use of each original and the symbol coverage stay as deterministic as for a supported engine. The diagnosis handoff is refused until the description exists, when it changed after the scan, or when a declared extension matches no file. A path built at run time, such as `"coin_" + frame + ".png"`, matches no pattern: the scan lists those originals as unused, for the Analyst to explain. When no recipe exists for the route, the planner writes `route-mapping.md` from its template and references it in the plan as `route_mapping` with its SHA-256: the plan review shows it, and approving the plan approves the mapping.
 
 ### Measure token usage
 
@@ -201,7 +205,7 @@ The delivery contract checks the plan and candidate identities, planned technica
 | --- | --- |
 | `_gems/_config/project-config.yaml` | Destination configuration and the CLI entry path. |
 | `_gems/_config/manifest.yaml` | Installed GEMS version, modules, and distributed artifact paths. |
-| `_gems/core/` and `_gems/migration/` | Agent definitions, compiled menus, workflows, templates, knowledge packs, route recipes, and engine profiles. |
+| `_gems/core/` and `_gems/migration/` | Agent definitions, compiled menus, workflows, templates, engine profiles, the route recipes into the destination engine, its knowledge pack, and the project format of every other engine for reading the source. |
 | `_gems/_state/history/` | Recorded phase, approval, attempts, and history. |
 | `_gems-output/` | Migration records, attempt reports, and evidence. |
 | Integration files | Project instructions and agent registrations for the selected assistant. |

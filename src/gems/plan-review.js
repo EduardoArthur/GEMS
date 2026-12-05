@@ -31,6 +31,9 @@ export function renderPlanReview({ plan, digest }) {
   if (plan.validation_profile) lines.push('', `**Validation profile** · ${inline(plan.validation_profile)}`);
   if (plan.playable_validation_unit) lines.push('', `**First playable observation** · ${inline(plan.playable_validation_unit)}`);
   if (plan.final_validation_unit) lines.push('', `**Final build and tests** · ${inline(plan.final_validation_unit)}`);
+  if (plan.route_mapping) {
+    lines.push('', `**Route mapping** · ${inline(plan.route_mapping.file)} (SHA-256 \`${plan.route_mapping.sha256}\`): no recipe exists for this route, so this mapping is part of what you approve. Read it before approving.`);
+  }
 
   if (plan.content_mappings) {
     const exceptions = plan.content_mappings.filter(mapping => mapping.mode === 'exception');

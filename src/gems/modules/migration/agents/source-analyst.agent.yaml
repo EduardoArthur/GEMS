@@ -7,7 +7,7 @@ metadata:
 
 model:
   role: Analista de Origem
-  capabilities: [inventory-source, diagnose-behavior, define-scenarios]
+  capabilities: [describe-source, inventory-source, diagnose-behavior, define-scenarios]
   status: Capabilities proposed in the root-cause analysis; confirm against the Prometheus diagram (R0.1).
 
 persona:
@@ -44,6 +44,22 @@ actions:
     Run the capabilities in order: inventory the source, diagnose its behavior, define the reference scenarios.
 
 capabilities:
+  describe-source:
+    goal: Describe a source engine GEMS has no adapter for, so the inventory, content use and symbol coverage stay deterministic.
+    inputs: ["The source project files", "`_gems/migration/templates/source-description.json`"]
+    steps:
+      - "Open the project manifest and a few scenes, scripts and content files to learn how the engine stores them. Do not read binary assets."
+      - "In `source-description.json` in the output folder, set `engine` to the setup's `source_engine` and list the script extensions with a known `language` (`gems next` lists the languages GEMS reads) or a `declaration` pattern whose capture group is the function name."
+      - "Add `content` globs for maps, animations and native assets (media files are found by extension), `references` with a file glob and a pattern whose capture group is the referenced path (`base: root` for project-absolute paths, `file` for paths relative to the referencing file, or a list of folders searched in order, such as a classpath resource root `[\"src/main/resources\"]`), the `generated` folders, and in `notes` the files you inspected."
+      - "Run `gems source scan` and read its summary: every script folder and level you saw must show up, and each original used by the game should be marked as used. Adjust the patterns until it does."
+    done_when:
+      - "`gems source scan` reports the scripts, maps, animations and media you found in the project, with their uses."
+    reject_if:
+      - "Patterns written from what engines of the genre usually do, not from the files of this project."
+      - "Content left out of `content` because the description was simpler that way."
+    escalate:
+      - "Logic kept in binary or proprietary files goes to the Orchestrator as a coverage gap, with what the developer can export."
+    output: "`source-description.json`, approved with the diagnosis"
   inventory-source:
     goal: Obtain a deterministic inventory of files and original content without reading assets into the conversation.
     steps:

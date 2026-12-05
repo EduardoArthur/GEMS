@@ -41,10 +41,12 @@ Add `src/gems/engine-profiles/<engine-id>/adapter.js`, exporting by default an o
 
 Scripting languages are shared between engines (C# serves Unity and Godot), so they have their own registry, [languages.js](../src/gems/languages.js): extensions, headers and the declaration pattern used by `gems source scan` and `gems check coverage`. Add an entry when the new engine brings another language. `tests/unit/generic-core.test.js` fails if an engine or assistant name appears in the core code or in the prompts every migration loads.
 
+An engine used only as a source does not need an adapter to be migrated: the Source Analyst describes it per migration in `source-description.json` (see the README), and GEMS builds an adapter from that description. Write an adapter when the engine should be a destination, or when its sources are common enough to describe once for every migration.
+
 ## Add knowledge and recipes
 
 - **Knowledge pack:** `src/gems/modules/migration/knowledge/<engine-id>/`, with `project-format.md`, `import-and-assets.md` and `error-catalog.md` (signature → failure class → fix) as the Godot 4 pack does. The installer copies the folder; the leads and roles load the files their capability names.
-- **Route recipe:** `src/gems/modules/migration/recipes/<source-id>-to-<destination-id>.md`, with the structure, lifecycle and built-in mappings, the content mapping modes and the verification hints for that pair. Base it on approved source behavior and the destination's supported capabilities.
+- **Route recipe:** `src/gems/modules/migration/recipes/<source-id>-to-<destination-id>.md`, with the structure, lifecycle and built-in mappings, the content mapping modes and the verification hints for that pair. Write one for each ordered pair with every supported engine, in both directions, and name the source's `project-format.md` and the destination's knowledge folder by path in the first paragraph; `tests/unit/engine-adapters.test.js` checks both. Base it on approved source behavior and the destination's supported capabilities.
 
 ## Verify the integration
 

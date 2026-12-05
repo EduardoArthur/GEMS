@@ -13,6 +13,12 @@ export const languages = [
     declaration: /^\s*(?:(?:public|private|protected|internal|static|virtual|override|async|sealed|abstract|new|extern|unsafe)\s+)+[\w<>[\],.?\s]+?\s+([A-Za-z_]\w*)\s*\(/gm
   },
   { id: 'cpp', extensions: ['.cpp'], headers: ['.h', '.hpp'], declaration: /^[\w:<>*&\s]+?\b([A-Za-z_]\w*)::([A-Za-z_~]\w*)\s*\(/gm },
+  {
+    // A method or constructor with a body: optional annotations, modifiers, type parameters and return type, then
+    // the parameters and `{`. Calls end with `;`, abstract methods have no body, and control statements are excluded.
+    id: 'java', extensions: ['.java'],
+    declaration: /^[ \t]*(?:@[\w.]+(?:\([^)]*\))?\s+)*(?:(?:public|protected|private|static|final|abstract|synchronized|native|default|strictfp)\s+)*(?:<[^>]+>\s+)?(?:(?!(?:new|return|else|throw|record)\b)[\w.$]+(?:<[^()]*?>)?(?:\[\])*\s+)?(?!(?:if|for|while|switch|catch|synchronized)\b)([A-Za-z_$][\w$]*)\s*\([^;{]*\)\s*(?:throws\s+[\w.,\s]+?)?\s*\{/gm
+  },
   { id: 'javascript', extensions: ['.js', '.ts'], declaration: /\bfunction\s+([A-Za-z_]\w*)\s*\(/g },
   { id: 'lua', extensions: ['.lua'], declaration: /\bfunction\s+(?:[\w.]+[.:])?([A-Za-z_]\w*)\s*\(/g },
   { id: 'python', extensions: ['.py'], declaration: /^\s*def\s+([A-Za-z_]\w*)\s*\(/gm }

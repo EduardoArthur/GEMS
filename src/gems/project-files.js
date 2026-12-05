@@ -56,6 +56,36 @@ export async function missingReferences(root, file, text, pattern, resolvePath, 
   return issues;
 }
 
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function globSource(glob) {
+  let source = '';
+  for (let index = 0; index < glob.length; index++) {
+    const char = glob[index];
+    if (char === '*' && glob[index + 1] === '*') {
+      const slash = glob[index + 2] === '/';
+      source += slash ? '(?:.*/)?' : '.*';
+      index += slash ? 2 : 1;
+    } else if (char === '*') {
+      source += '[^/]*';
+    } else if (char === '?') {
+      source += '[^/]';
+    } else if (char === '{' && glob.indexOf('}', index) > index) {
+      const end = glob.indexOf('}', index);
+      source += `(?:${glob.slice(index + 1, end).split(',').map(globSource).join('|')})`;
+      index = end;
+    } else {
+      source += escapeRegExp(char);
+    }
+  }
+  return source;
+}
+
+/** A project-relative glob as a case-insensitive regular expression: `**` crosses folders, `*` and `?` do not, `{a,b}` alternates. */
+export function globToRegExp(glob) {
+  return new RegExp(`^${globSource(glob)}$`, 'i');
+}
+
 /** Add an edge to a reference graph, Map(from -> Set(to)). */
 export function addReference(graph, from, to) {
   if (!graph.has(from)) graph.set(from, new Set());

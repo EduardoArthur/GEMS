@@ -3,7 +3,9 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { contentReportFile, contentSummary, inventoryFile, scanSource, transferContent } from './content.js';
 import { coverageReportFile, coverageSummary } from './coverage.js';
-import { engineAdapter } from './engine-adapters.js';
+import { engineAdapter, engineAdapters } from './engine-adapters.js';
+import { languages } from './languages.js';
+import { sourceDescriptionFile } from './source-description.js';
 import { checkEnvironment, readEnvironment, resolveCheck } from './environment.js';
 import { reasonSignature } from './failure-classes.js';
 import { runQuickChecks } from './quick-checks.js';
@@ -212,12 +214,16 @@ export class Migration {
   async scanSource(actor) {
     const setup = await this.artifacts.read('setup');
     const sourceRoot = await this.artifacts.verifySource(setup.data);
-    const inventory = await scanSource(sourceRoot, setup.data.source_engine);
+    const { adapter, description } = await this.contracts.sourceAdapter(setup.data.source_engine);
+    if (!adapter) {
+      throw new Error(`GEMS has no adapter for the source engine ${setup.data.source_engine}. Describe it in ${sourceDescriptionFile} (template: _gems/migration/templates/source-description.json), then run gems source scan.`);
+    }
+    const inventory = await scanSource(sourceRoot, setup.data.source_engine, adapter);
     const content = `${JSON.stringify(inventory, null, 2)}\n`;
     await writeFile(join(this.artifacts.outputRoot, inventoryFile), content);
     const digest = createHash('sha256').update(content).digest('hex');
     const current = await this.state.current();
-    const record = { digest, revision: inventory.source_revision, totals: inventory.totals };
+    const record = { digest, revision: inventory.source_revision, totals: inventory.totals, ...(description && { description: description.digest }) };
     await this.state.commit(current, { ...current.state, source_inventory: record }, { type: 'source-scanned', actor, inventory: record });
     const kinds = {};
     for (const item of inventory.authored_content) kinds[item.kind] = (kinds[item.kind] ?? 0) + 1;
@@ -301,6 +307,14 @@ export class Migration {
       const record = await readEnvironment(this.artifacts).catch(() => null);
       facts.environment = { required: true, current: Boolean(record) && state.environment_check?.digest === record.digest, passed: Boolean(state.environment_check?.passed) };
     }
+    // A source engine without an adapter is described first; a route without a recipe is mapped with the plan.
+    const setup = facts.setupExists ? await this.artifacts.read('setup').catch(() => null) : null;
+    if (state.phase === 'diagnosis' && setup && facts.inventory.required && !engineAdapters.some(adapter => adapter.id === setup.data.source_engine)) {
+      facts.sourceDescription = {
+        required: true, recorded: await exists(sourceDescriptionFile), engine: setup.data.source_engine, languages: languages.map(language => language.id)
+      };
+    }
+    if (state.phase === 'planning' && setup) facts.routeMapping = { required: !(await this.contracts.routeRecipe(setup.data.source_engine)) };
     if (state.phase === 'planning' || state.phase === 'implementation') {
       try {
         facts.plan = { data: (await this.contracts.plan(state, state.phase === 'implementation')).data };

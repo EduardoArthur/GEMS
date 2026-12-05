@@ -69,3 +69,22 @@ test('gives every supported engine a knowledge pack, and every cited knowledge o
     assert.ok(await stat(join(migration, path)).catch(() => null), `${path}, cited by ${citedBy}`);
   }
 });
+
+test('gives every ordered pair of supported engines a route recipe that loads both engines\' knowledge', async () => {
+  const recipes = new Set(await readdir(join(migration, 'recipes')));
+  const missing = [];
+  for (const { id: source } of supportedEngines) {
+    for (const { id: target } of supportedEngines.filter(engine => engine.id !== source)) {
+      const name = `${source}-to-${target}.md`;
+      if (!recipes.has(name)) {
+        missing.push(name);
+        continue;
+      }
+      const text = await readFile(join(migration, 'recipes', name), 'utf8');
+      assert.ok(text.includes(`\`knowledge/${source}/project-format.md\``), `${name} loads the source project format`);
+      assert.ok(text.includes(`\`knowledge/${target}/\``), `${name} points to the destination knowledge`);
+    }
+  }
+  assert.deepEqual(missing, []);
+  assert.equal(recipes.size, supportedEngines.length * (supportedEngines.length - 1));
+});

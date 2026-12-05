@@ -78,7 +78,7 @@ GEMS/
 │       │   ├── agents/         Analista de Origem, Planejador, Especialista de Engine, Verificador
 │       │   ├── workflows/      diagnosis, planning, implementation, verification (workflow.yaml + instructions.md)
 │       │   ├── templates/      modelos dos registros JSON e guia de roteamento de engine
-│       │   ├── knowledge/      pacotes de conhecimento por engine (Godot 4, GameMaker)
+│       │   ├── knowledge/      pacotes de conhecimento por engine
 │       │   └── recipes/        receitas por rota (origem-para-destino)
 │       └── engine-profiles/<engine>/  tudo o que é da engine: perfil YAML, agentes (líder + consultores)
 │                                    e adapter.js (código sem engine); GameMaker tem também project-records.js
@@ -96,7 +96,7 @@ GEMS/
 O desenvolvedor roda o instalador na raiz do projeto de destino, um projeto vazio da engine de destino.
 
 1. **Escolhas.** Cada adaptador reconhece os marcadores da sua engine (`.uproject`, `project.godot`, `ProjectSettings/ProjectVersion.txt`, `.yyp`); `--engine` escolhe explicitamente. Pergunta o assistente (`--ide`: codex, claude-code, cursor, vscode, windsurf, none) e o perfil de validação (`--profile`: standard ou audit). Não há assistente padrão: com `--yes`, uma instalação nova exige `--ide`, e uma reinstalação usa o salvo.
-2. **Módulos.** `ModuleManager` copia `core` e `migration` para `_gems/`, incluindo workflows, templates, knowledge e recipes.
+2. **Módulos.** `ModuleManager` copia `core` e `migration` para `_gems/`. A instalação conhece o destino, não a origem (que o setup nomeia depois), e `distributes` escolhe o que vai: as receitas que terminam no destino (`*-to-<destino>.md`), o pacote de conhecimento completo do destino e só o `project-format.md` das outras engines, que o Analista de Origem usa para ler a origem. Os perfis de todas as engines vão, porque o diagnóstico usa o perfil da origem.
 3. **Perfis e agentes da engine.** Os quatro perfis vão para `_gems/migration/engine-profiles/`; os agentes do perfil de destino (líder e consultores) vão para `_gems/migration/agents/`. O nível de suporte do perfil é impresso.
 4. **Compilação.** `AgentCompiler` transforma cada `*.agent.yaml` em Markdown (`*.md`): persona, contexto (`model`, `reads`, `never_read`), menu, ações e as capacidades como procedimentos.
 5. **Configuração.** `_gems/_config/project-config.yaml` recebe a engine, a lista `engine_specialists` e as políticas:
@@ -117,7 +117,7 @@ O desenvolvedor roda o instalador na raiz do projeto de destino, um projeto vazi
 7. **Estado inicial.** O instalador registra as mídias que o template já tem (`destination_baseline`) e grava o evento 1, `initialized`, na fase `diagnosis`.
 8. **Assistente e manifesto.** `installIdeConfig` escreve as instruções e os registros de agente conforme o descritor do assistante em `assistants.js`: arquivo de instruções, pasta de agentes e formato (TOML no Codex, Markdown com frontmatter nos outros). `_gems/_config/manifest.yaml` lista tudo o que foi distribuído.
 
-Reinstalar (`gems reinstall`) atualiza agentes, workflows e instruções gerenciadas e preserva histórico, registros e personalizações.
+Reinstalar (`gems reinstall`) atualiza agentes, workflows e instruções gerenciadas e preserva histórico, registros e personalizações. O que a instalação anterior distribuiu em `_gems/` e esta não distribui mais (uma receita de outra rota, um arquivo que mudou de lugar) é removido, conforme o manifesto anterior; configuração, estado e arquivos que o GEMS não listou ficam intactos.
 
 **O que fica no destino:**
 
@@ -131,8 +131,8 @@ Reinstalar (`gems reinstall`) atualiza agentes, workflows e instruções gerenci
 │       ├── agents/          papéis + líder e consultores da engine (.agent.yaml + .md)
 │       ├── workflows/       diagnosis, planning, implementation, verification
 │       ├── templates/       setup, environment, diagnosis, plan, implementation, verification, engine-specialists.md
-│       ├── knowledge/       gamemaker-2026/, godot-4/, unity-6/, unreal-5/
-│       ├── recipes/         gamemaker-2026-to-godot-4.md, godot-4-to-gamemaker-2026.md, godot-4-to-unreal-5.md
+│       ├── knowledge/       <destino>/ completo; nas outras engines, só project-format.md
+│       ├── recipes/         só as rotas que terminam no destino (por exemplo, num projeto Godot: gamemaker-2026-to-godot-4.md)
 │       └── engine-profiles/ <engine>.yaml
 ├── _gems-output/            registros da migração (§8)
 └── AGENTS.md / CLAUDE.md / .cursor / .github / .windsurf   conforme o assistente
@@ -222,14 +222,14 @@ Cada perfil traz, além do líder, consultores somente leitura acionados por `us
 
 - **Perfis de engine** (`engine-profile.yaml`): orientação por fase (`source_diagnosis`, `target_planning`, `target_implementation`, `target_verification`), `consult_when`, `environment` (ferramenta, preflight, build, teste, quick, smoke) e `support` (nível L1–L4).
 - **Pacotes de conhecimento** (`knowledge/<engine>/`): formato de projeto, importação de assets e catálogo de erros (assinatura → classe → correção). Existem para as quatro engines, com os mesmos três arquivos.
-- **Receitas** (`recipes/<origem>-to-<destino>.md`): tabelas de estrutura, ciclo de vida, variáveis embutidas, modos de mapeamento de conteúdo e dicas de verificação. Existem para GameMaker → Godot 4, Godot 4 → GameMaker e Godot 4 → Unreal 5.
+- **Receitas** (`recipes/<origem>-to-<destino>.md`): tabelas de estrutura, ciclo de vida, variáveis embutidas, modos de mapeamento de conteúdo e dicas de verificação. Existem para cada par ordenado das engines suportadas (12 rotas), e a instalação copia as que terminam no destino. As rotas que partem do Unreal explicam como ler a lógica de Blueprint e exportar os assets guardados em `.uasset` binários; as que chegam ao GameMaker registram a mudança de dimensão quando a origem é 3D.
 - **Templates** (`templates/`): o formato de cada registro JSON e o guia de roteamento `engine-specialists.md`.
 
 Uma capacidade nomeia os arquivos que carrega; o resto não entra no contexto.
 
 ### 6.4 Adaptadores de engine
 
-O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica em `engine-profiles/<engine>/adapter.js`, junto do perfil e dos agentes, e o registro descobre os adaptadores pelas pastas: adicionar uma engine é adicionar uma pasta. O adaptador traz marcadores de detecção, pastas geradas e `.gitignore`, quais registros são conteúdo autoral, o grafo de referências do projeto, as checagens estáticas, as mensagens de falha das ferramentas da engine, o passo extra da transferência (`.meta` do Unity, script de importação do Unreal), o registro de projeto (GameMaker) e os arquivos de evento. Uma engine sem adaptador recebe o genérico: só mídia é conteúdo, vínculos ficam `unknown` e só a checagem de JSON roda.
+O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica em `engine-profiles/<engine>/adapter.js`, junto do perfil e dos agentes, e o registro descobre os adaptadores pelas pastas: adicionar uma engine é adicionar uma pasta. O adaptador traz marcadores de detecção, pastas geradas e `.gitignore`, quais registros são conteúdo autoral, o grafo de referências do projeto, as checagens estáticas, as mensagens de falha das ferramentas da engine, o passo extra da transferência (`.meta` do Unity, script de importação do Unreal), o registro de projeto (GameMaker) e os arquivos de evento. Uma engine sem adaptador recebe o genérico: só mídia é conteúdo, vínculos ficam `unknown` e só a checagem de JSON roda. Como origem, uma engine sem adaptador é descrita como dados em `source-description.json` (linguagens, padrões de conteúdo, padrões de referência com a pasta de onde resolvem e pastas geradas); um jogo sem engine, como Java com Swing, é descrito da mesma forma, e `source-description.js` constrói dela um adaptador com a mesma interface; o diagnóstico só passa com essa descrição.
 
 | Engine | Grafo de referências | Passo extra na transferência | Registro de projeto |
 | --- | --- | --- | --- |
@@ -248,13 +248,14 @@ O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica 
 
 ### 7.2 Diagnóstico (`*diagnose`, Analista de Origem)
 
+0. Se o GEMS não tem adaptador para a engine de origem, o Analista primeiro a descreve em `source-description.json` (capacidade `describe-source`, que o `gems next` indica). A varredura usa essa descrição, e o handoff é recusado sem ela, se ela mudou depois da varredura ou se uma extensão declarada não corresponde a nenhum arquivo.
 1. `gems source scan` calcula o hash de todo arquivo da origem, classifica o conteúdo autoral (assets, mapas, animações) e lista quem referencia cada item → `source-inventory.json`, evento `source-scanned`. Nenhum arquivo entra na conversa.
 2. O Analista lê os scripts e a configuração em escopo e escreve `migration-diagnosis.json`: revisão da origem, inventário de comportamentos, `excluded_content` (com motivo), cenários de referência, cobertura da rota e bloqueios.
 3. `gems handoff` / `gems advance --phase diagnosis`: o contrato exige ambiente aprovado, inventário, cenários e todo original coberto ou excluído com motivo.
 
 ### 7.3 Planejamento (`*plan`, Planejador; `*review` e `*approve`, Orquestrador)
 
-1. O Planejador usa a receita da rota e a orientação do perfil e escreve `migration-plan.json`:
+1. O Planejador usa a receita da rota e a orientação do perfil e escreve `migration-plan.json`. Sem receita para a rota (origem desconhecida), ele preenche `route-mapping.md` a partir do template e o referencia no plano como `route_mapping` com o SHA-256; a revisão do plano mostra o mapeamento, e aprovar o plano aprova o mapeamento. O plano tem:
    - `units` com `depends_on`, `paths` e `technical_checks`;
    - `playable_validation_unit`, a primeira fase jogável do jogo original, com checagem jogável que usa o smoke (`"uses": "<id>"`) quando a engine roda sem janela;
    - `final_validation_unit`, que depende de todas e tem exatamente um build e um teste, por `uses`;
@@ -335,7 +336,9 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 | `migration-setup.json` | Orquestrador | Origem, engines, versões, plataforma, perfil |
 | `migration-environment.json` | Orquestrador | Ferramentas e checagens desta máquina |
 | `environment-checks/` | CLI | Logs de `gems env check` |
+| `source-description.json` | Analista | Descrição de uma engine de origem sem adaptador: linguagens, padrões de conteúdo e de referência |
 | `source-inventory.json` | CLI | Hashes, conteúdo autoral e referências da origem |
+| `route-mapping.md` | Planejador | Mapeamento de uma rota sem receita, aprovado com o plano |
 | `migration-diagnosis.json` | Analista | Comportamentos, exclusões, cenários, cobertura, bloqueios |
 | `migration-plan.json` | Planejador | Unidades, checagens, mapeamento de conteúdo, critérios |
 | `attempts/<id>.json` | Líder | Resultado da tentativa e checagens técnicas |
@@ -443,6 +446,7 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 
 - Nenhuma rota foi validada com as engines instaladas: os quatro perfis estão em L3, experimental.
 - Os pacotes de conhecimento foram escritos sem as engines instaladas; nomes de campos, mensagens de erro e comandos precisam ser conferidos na primeira migração de cada rota.
+- Uma origem desconhecida é tão confiável quanto a sua descrição: o CLI confere que ela é válida, que não mudou depois da varredura e que cada extensão declarada existe na origem, mas não que os padrões de conteúdo e de referência estão completos. Um vínculo que a descrição não declara, ou um caminho montado em tempo de execução (`"coin_" + frame + ".png"`), aparece como original sem uso, e o mapeamento da rota só é conferido pela leitura do desenvolvedor na aprovação do plano.
 - Os consultores por engine ainda não são procedimentos e não estão no modelo de cinco papéis.
 - As capacidades dos papéis seguem a proposta da análise e precisam ser conferidas com o diagrama Prometheus (R0.1).
 - O efeito das Fases 4 e 5 sobre qualidade e custo só pode ser medido com execuções com LLM.

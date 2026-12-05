@@ -1,6 +1,6 @@
 # GameMaker to Godot 4 recipe
 
-Load this file when planning or implementing the GameMaker → Godot 4 route, with `knowledge/gamemaker-2026/project-format.md` and the Godot 4 knowledge files. Annotate every ported function or event with its source: `## src: objects/obj_snake/Step_0.gml`.
+Load this file when planning or implementing the GameMaker → Godot 4 route, with `knowledge/gamemaker-2026/project-format.md` for the source and the destination files in `knowledge/godot-4/`. Annotate every ported function or event with its source: `## src: objects/obj_snake/Step_0.gml`.
 
 ## Structure
 

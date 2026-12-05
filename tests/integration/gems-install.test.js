@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import yaml from 'js-yaml';
@@ -352,3 +352,42 @@ for (const { ide, instructions, agents, extension, header } of [
     }, `gems-${ide}`);
   });
 }
+
+test('installs only the routes into the destination engine and removes what an earlier version distributed', async () => {
+  await withSandbox(async ({ path }) => {
+    const read = file => readFile(join(path, file), 'utf8');
+    await writeFile(join(path, 'project.godot'), 'config_version=5\n');
+    await installGems({ yes: true, ide: 'none' }, path);
+    const manifest = yaml.load(await read(manifestPath));
+
+    // The destination is known at installation; the source is named later, in setup.
+    // Every route that ends in the destination, from each other engine; none that starts in it.
+    assert.deepEqual((await readdir(join(path, '_gems/migration/recipes'))).sort(), ['gamemaker-2026-to-godot-4.md', 'unity-6-to-godot-4.md', 'unreal-5-to-godot-4.md']);
+    assert.deepEqual(manifest.artifacts.filter(file => file.includes('/recipes/')), ['gamemaker-2026-to-godot-4.md', 'unity-6-to-godot-4.md', 'unreal-5-to-godot-4.md'].map(name => `_gems/migration/recipes/${name}`));
+    assert.deepEqual((await readdir(join(path, '_gems/migration/knowledge/godot-4'))).sort(), ['error-catalog.md', 'import-and-assets.md', 'project-format.md']);
+    for (const engine of ['gamemaker-2026', 'unity-6', 'unreal-5']) {
+      assert.deepEqual(await readdir(join(path, `_gems/migration/knowledge/${engine}`)), ['project-format.md'], engine);
+    }
+    assert.deepEqual(manifest.artifacts.filter(file => file.includes('/knowledge/')).length, 6);
+
+    // An earlier version left a recipe for another route and a file at an old location; a local note is not GEMS's.
+    const stale = ['_gems/migration/recipes/godot-4-to-unreal-5.md', '_gems/migration/templates/godot-to-unreal.md'];
+    for (const file of stale) await writeFile(join(path, file), 'old');
+    await writeFile(join(path, '_gems/migration/notes.md'), 'mine');
+    await writeFile(join(path, '_gems/_config/legacy.yaml'), 'kept');
+    await writeFile(join(path, manifestPath), yaml.dump({ ...manifest, artifacts: [...manifest.artifacts, ...stale, '_gems/_config/legacy.yaml', '../outside.md'] }));
+    await writeFile(join(path, '..', 'outside.md'), 'outside');
+    await installGems({ yes: true }, path);
+    for (const file of stale) await assert.rejects(read(file), /ENOENT/);
+    assert.equal(await read('_gems/migration/notes.md'), 'mine');
+    assert.equal(await read('_gems/_config/legacy.yaml'), 'kept');
+    assert.equal(await readFile(join(path, '..', 'outside.md'), 'utf8'), 'outside');
+    await rm(join(path, '..', 'outside.md'));
+    assert.deepEqual((await readdir(join(path, '_gems/migration/recipes'))).sort(), ['gamemaker-2026-to-godot-4.md', 'unity-6-to-godot-4.md', 'unreal-5-to-godot-4.md']);
+  }, 'gems-install-routes');
+  await withSandbox(async ({ path }) => {
+    await writeFile(join(path, 'Game.uproject'), '{}\n');
+    await installGems({ yes: true, ide: 'none' }, path);
+    assert.deepEqual((await readdir(join(path, '_gems/migration/recipes'))).sort(), ['gamemaker-2026-to-unreal-5.md', 'godot-4-to-unreal-5.md', 'unity-6-to-unreal-5.md']);
+  }, 'gems-install-routes-unreal');
+});

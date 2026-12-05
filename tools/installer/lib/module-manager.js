@@ -17,14 +17,15 @@ export class ModuleManager {
     return this.files.readYaml(join(this.getModulePath(moduleName), 'module.yaml'));
   }
 
-  async installModule(moduleName, targetDir) {
+  /** Copy a module; `include` receives each module-relative path (for example `recipes/a-to-b.md`). */
+  async installModule(moduleName, targetDir, include = () => true) {
     const sourceDir = this.getModulePath(moduleName);
     await this.files.copy(join(sourceDir, 'module.yaml'), join(targetDir, 'module.yaml'));
 
     for (const directory of ['agents', 'workflows', 'templates', 'knowledge', 'recipes']) {
       const source = join(sourceDir, directory);
       if (await this.files.exists(source)) {
-        await this.files.copyDir(source, join(targetDir, directory));
+        await this.files.copyDir(source, join(targetDir, directory), include, directory);
       }
     }
   }

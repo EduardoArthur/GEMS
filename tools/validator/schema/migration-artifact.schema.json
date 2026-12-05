@@ -4,11 +4,12 @@
   "type": "object",
   "required": ["kind"],
   "properties": {
-    "kind": { "enum": ["setup", "environment", "diagnosis", "plan", "implementation", "verification"] }
+    "kind": { "enum": ["setup", "environment", "source-description", "diagnosis", "plan", "implementation", "verification"] }
   },
   "allOf": [
     { "if": { "properties": { "kind": { "const": "setup" } } }, "then": { "$ref": "#/$defs/setup" } },
     { "if": { "properties": { "kind": { "const": "environment" } } }, "then": { "$ref": "#/$defs/environment" } },
+    { "if": { "properties": { "kind": { "const": "source-description" } } }, "then": { "$ref": "#/$defs/sourceDescription" } },
     { "if": { "properties": { "kind": { "const": "diagnosis" } } }, "then": { "$ref": "#/$defs/diagnosis" } },
     { "if": { "properties": { "kind": { "const": "plan" } } }, "then": { "$ref": "#/$defs/plan" } },
     { "if": { "properties": { "kind": { "const": "implementation" } } }, "then": { "$ref": "#/$defs/implementation" } },
@@ -114,10 +115,57 @@
         }
       }
     },
+    "sourceDescription": {
+      "required": ["engine", "languages", "content", "references"],
+      "properties": {
+        "kind": { "const": "source-description" },
+        "engine": { "$ref": "#/$defs/id" },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["extensions"],
+            "properties": {
+              "extensions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^\\.[A-Za-z0-9_.-]+$" } },
+              "language": { "$ref": "#/$defs/id" },
+              "declaration": { "$ref": "#/$defs/text" }
+            },
+            "oneOf": [{ "required": ["language"] }, { "required": ["declaration"] }]
+          }
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pattern", "kind"],
+            "properties": { "pattern": { "$ref": "#/$defs/text" }, "kind": { "enum": ["asset", "map", "animation"] } }
+          }
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["files", "pattern"],
+            "properties": {
+              "files": { "$ref": "#/$defs/text" },
+              "pattern": { "$ref": "#/$defs/text" },
+              "base": { "oneOf": [{ "enum": ["root", "file"] }, { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }] }
+            }
+          }
+        },
+        "generated": { "$ref": "#/$defs/texts" },
+        "notes": { "$ref": "#/$defs/text" }
+      }
+    },
     "plan": {
       "required": ["revision", "strategy", "units", "criteria"],
       "properties": {
         "kind": { "const": "plan" },
+        "route_mapping": {
+          "type": "object",
+          "required": ["file", "sha256"],
+          "properties": { "file": { "$ref": "#/$defs/text" }, "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+        },
         "revision": { "$ref": "#/$defs/id" },
         "strategy": { "$ref": "#/$defs/text" },
         "validation_profile": { "$ref": "#/$defs/validationProfile" },

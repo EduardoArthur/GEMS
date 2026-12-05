@@ -90,18 +90,19 @@ export class FileManager {
   /**
    * Copy a directory recursively
    */
-  async copyDir(source, target) {
+  async copyDir(source, target, include = () => true, prefix = '') {
     await this.ensureDir(target);
-    
+
     const entries = await readdir(source, { withFileTypes: true });
-    
+
     for (const entry of entries) {
       const sourcePath = join(source, entry.name);
       const targetPath = join(target, entry.name);
-      
+      const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
+
       if (entry.isDirectory()) {
-        await this.copyDir(sourcePath, targetPath);
-      } else {
+        await this.copyDir(sourcePath, targetPath, include, relativePath);
+      } else if (include(relativePath)) {
         await this.copy(sourcePath, targetPath);
       }
     }

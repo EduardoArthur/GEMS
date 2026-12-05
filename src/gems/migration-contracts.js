@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { relative, sep } from 'node:path';
+import { readFile, stat } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
 import { contentReport, contentSummary, inventoryFile } from './content.js';
 import { coverageReport, coverageSummary, destinationAnnotations, sourceSymbols } from './coverage.js';
+import { engineAdapter, engineAdapters } from './engine-adapters.js';
+import { describedAdapter, sourceDescriptionFile } from './source-description.js';
 import { separateEnvironment, separatedExecution, technicalKinds } from './technical-checks.js';
 
 export const verifiedContent = 'verified';
@@ -231,8 +233,61 @@ export class MigrationContracts {
     const setup = await this.artifacts.read('setup');
     const sourceRoot = await this.artifacts.verifySource(setup.data);
     const outputFolder = relative(this.artifacts.projectRoot, this.artifacts.outputRoot).split(sep).join('/');
-    const symbols = await sourceSymbols(sourceRoot, inventory.scripts ?? [], inventory.source_engine ?? setup.data.source_engine);
+    const { adapter } = await this.sourceAdapter(setup.data.source_engine).catch(() => ({ adapter: null }));
+    const symbols = await sourceSymbols(sourceRoot, inventory.scripts ?? [], adapter ?? inventory.source_engine ?? setup.data.source_engine);
     return coverageReport(symbols, await destinationAnnotations(this.artifacts.projectRoot, outputFolder));
+  }
+
+  /**
+   * The adapter for the source engine: the built-in one, or one built from ${sourceDescriptionFile} for an
+   * engine GEMS has no adapter for. `adapter` is null while such an engine is not described yet.
+   */
+  async sourceAdapter(engineId) {
+    if (engineAdapters.some(adapter => adapter.id === engineId)) return { adapter: engineAdapter(engineId), description: null };
+    let description;
+    try {
+      description = await this.artifacts.read('source-description', sourceDescriptionFile);
+    } catch (error) {
+      if (/Missing output artifact/.test(error.message)) return { adapter: null, description: null };
+      throw error;
+    }
+    if (description.data.engine !== engineId) {
+      throw new Error(`${sourceDescriptionFile} describes ${description.data.engine}, but the setup names ${engineId} as the source engine.`);
+    }
+    return { adapter: describedAdapter(description.data), description };
+  }
+
+  /** A source engine without an adapter must be described, and the inventory must come from that description. */
+  async describedSource(state, setup) {
+    const { adapter, description } = await this.sourceAdapter(setup.source_engine);
+    if (!adapter) {
+      throw new Error(`GEMS has no adapter for the source engine ${setup.source_engine}. Describe it in ${sourceDescriptionFile} (template: _gems/migration/templates/source-description.json), then run gems source scan.`);
+    }
+    if (!description) return;
+    if (state.source_inventory?.description !== description.digest) {
+      throw new Error(`${sourceDescriptionFile} changed after the source scan, or the scan did not use it. Run gems source scan again.`);
+    }
+    // Each declared language must match some source file: a wrong extension would hide scripts from coverage.
+    const { data: inventory } = await this.inventory(state);
+    const extensions = new Set(Object.keys(inventory.files ?? {}).map(file => /\.[^./\\]+$/.exec(file)?.[0].toLowerCase()));
+    const unmatched = description.data.languages.flatMap(entry => entry.extensions).filter(extension => !extensions.has(extension.toLowerCase()));
+    if (unmatched.length) {
+      throw new Error(`No source file has the extensions declared in ${sourceDescriptionFile}: ${unmatched.join(', ')}. Fix them, or remove the language; a game without text scripts declares no languages and explains why in notes.`);
+    }
+  }
+
+  /** True when the destination has a recipe for this route (the installer copies the routes into the destination). */
+  async routeRecipe(sourceEngine) {
+    const file = join(this.artifacts.projectRoot, '_gems', 'migration', 'recipes', `${sourceEngine}-to-${this.artifacts.config.target_engine}.md`);
+    return Boolean(await stat(file).catch(() => null));
+  }
+
+  /** The route mapping a plan references must still be the content the plan recorded. */
+  async verifyRouteMapping(mapping) {
+    const content = await readFile(await this.artifacts.outputFile(mapping.file));
+    if (createHash('sha256').update(content).digest('hex') !== mapping.sha256) {
+      throw new Error(`${mapping.file} changed after the plan referenced it. Record its new sha256 in route_mapping, in a new plan revision.`);
+    }
   }
 
   async inventory(state) {
@@ -284,6 +339,7 @@ export class MigrationContracts {
     if (!state.diagnosis && !diagnosis.data.reference_scenarios?.length) {
       throw new Error('Record at least one reproducible reference scenario before handing off the diagnosis.');
     }
+    if (!state.diagnosis && this.usesInventory(state)) await this.describedSource(state, setup.data);
     const content = this.usesInventory(state) ? await this.authoredContent(state, diagnosis.data) : null;
     if (!state.diagnosis && !content && this.artifacts.config.execution_policy === separatedExecution && !diagnosis.data.authored_content) {
       throw new Error('Record authored_content in diagnosis. Use an empty array only when no authored content is in scope.');
@@ -323,6 +379,14 @@ export class MigrationContracts {
       environment = (await this.artifacts.read('environment')).data;
     }
     validateUnits(plan.data, this.artifacts, strict, newPlan, environment);
+    if (plan.data.route_mapping) {
+      await this.verifyRouteMapping(plan.data.route_mapping);
+    } else if (newPlan) {
+      const sourceEngine = (await this.artifacts.read('setup')).data.source_engine;
+      if (!(await this.routeRecipe(sourceEngine))) {
+        throw new Error(`No recipe exists for the route from ${sourceEngine}. Write the route mapping from _gems/migration/templates/route-mapping.md into the output folder and reference it in the plan as route_mapping with its file and sha256.`);
+      }
+    }
     const criteria = indexBy(plan.data.criteria, 'id', 'criterion');
     if (newPlan || plan.data.playable_validation_unit || plan.data.content_mappings) {
       const { authored } = await this.authoredContent(state);
