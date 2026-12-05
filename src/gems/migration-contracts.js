@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { contentReport, contentSummary, inventoryFile } from './content.js';
 import { separateEnvironment, separatedExecution, technicalKinds } from './technical-checks.js';
+
+export const verifiedContent = 'verified';
 
 export const handoffs = {
   diagnosis: {
@@ -204,6 +208,62 @@ export class MigrationContracts {
     this.artifacts = artifacts;
   }
 
+  /** The approved plan's content policy, or the installed one before approval. */
+  usesInventory(state) {
+    const policy = state.approval ? state.approval.content_policy : this.artifacts.config.content_policy;
+    return policy === verifiedContent;
+  }
+
+  /** Provenance and binding of the original content in the destination, for the plan's mappings. */
+  async contentReport(state, planData) {
+    const { authored, excluded } = await this.authoredContent(state);
+    return contentReport({
+      artifacts: this.artifacts, engineId: this.artifacts.config.target_engine, authored, excluded,
+      mappings: planData.content_mappings ?? [], baseline: state.destination_baseline ?? null
+    });
+  }
+
+  async inventory(state) {
+    if (!state.source_inventory) throw new Error('Run gems source scan to inventory the original content before handing off the diagnosis.');
+    let raw;
+    try {
+      raw = await readFile(await this.artifacts.outputFile(inventoryFile));
+    } catch {
+      throw new Error(`${inventoryFile} is missing. Run gems source scan.`);
+    }
+    const digest = createHash('sha256').update(raw).digest('hex');
+    if (digest !== state.source_inventory.digest) throw new Error(`${inventoryFile} changed after the scan. Run gems source scan again.`);
+    return { data: JSON.parse(raw.toString('utf8')), digest };
+  }
+
+  /**
+   * Authored content in scope. With the content policy, the source inventory is the reference: the diagnosis
+   * may omit authored_content to take every scanned item, and anything left out must be in excluded_content.
+   */
+  async authoredContent(state, diagnosisData) {
+    const data = diagnosisData ?? (await this.artifacts.read('diagnosis')).data;
+    if (!this.usesInventory(state)) return { authored: data.authored_content, excluded: [] };
+    const { data: inventory, digest } = await this.inventory(state);
+    const excluded = data.excluded_content ?? [];
+    const listed = data.authored_content ?? inventory.authored_content.map(({ id, kind, path, sha256 }) => ({ id, kind, path, sha256 }));
+    for (const item of listed) {
+      if (inventory.files?.[item.path] !== item.sha256) {
+        throw new Error(`Authored content ${item.id} does not match the scanned source file ${item.path}.`);
+      }
+    }
+    const known = new Set([...listed, ...inventory.authored_content].map(item => item.id));
+    const unknown = excluded.filter(item => !known.has(item.id)).map(item => item.id);
+    if (unknown.length) throw new Error(`Unknown excluded content: ${unknown.join(', ')}.`);
+    const excludedIds = new Set(excluded.map(item => item.id));
+    const listedIds = new Set(listed.map(item => item.id));
+    const uncovered = inventory.authored_content.filter(item => !listedIds.has(item.id) && !excludedIds.has(item.id)).map(item => item.id);
+    if (uncovered.length) {
+      const more = uncovered.length > 10 ? ` and ${uncovered.length - 10} more` : '';
+      throw new Error(`Scanned original content is neither in authored_content nor in excluded_content: ${uncovered.slice(0, 10).join(', ')}${more}.`);
+    }
+    return { authored: listed.filter(item => !excludedIds.has(item.id)), excluded, inventory: digest };
+  }
+
   async diagnosis(state) {
     const setup = await this.artifacts.read('setup');
     await this.artifacts.verifySource(setup.data);
@@ -212,7 +272,8 @@ export class MigrationContracts {
     if (!state.diagnosis && !diagnosis.data.reference_scenarios?.length) {
       throw new Error('Record at least one reproducible reference scenario before handing off the diagnosis.');
     }
-    if (!state.diagnosis && this.artifacts.config.execution_policy === separatedExecution && !diagnosis.data.authored_content) {
+    const content = this.usesInventory(state) ? await this.authoredContent(state, diagnosis.data) : null;
+    if (!state.diagnosis && !content && this.artifacts.config.execution_policy === separatedExecution && !diagnosis.data.authored_content) {
       throw new Error('Record authored_content in diagnosis. Use an empty array only when no authored content is in scope.');
     }
     if (!state.diagnosis && this.artifacts.config.environment_policy === separateEnvironment) {
@@ -227,7 +288,9 @@ export class MigrationContracts {
     }
     const input = { setup: setup.digest, diagnosis: diagnosis.digest, source_revision: diagnosis.data.source_revision };
     if (setup.data.validation_profile) input.validation_profile = setup.data.validation_profile;
-    if (state.diagnosis && (input.setup !== state.diagnosis.setup || input.diagnosis !== state.diagnosis.diagnosis)) {
+    if (content) input.inventory = content.inventory;
+    if (state.diagnosis && (input.setup !== state.diagnosis.setup || input.diagnosis !== state.diagnosis.diagnosis ||
+        (state.diagnosis.inventory && input.inventory !== state.diagnosis.inventory))) {
       throw new Error('Setup or diagnosis changed. Run gems replan to review the new inputs.');
     }
     return input;
@@ -250,8 +313,8 @@ export class MigrationContracts {
     validateUnits(plan.data, this.artifacts, strict, newPlan, environment);
     const criteria = indexBy(plan.data.criteria, 'id', 'criterion');
     if (newPlan || plan.data.playable_validation_unit || plan.data.content_mappings) {
-      const { data } = await this.artifacts.read('diagnosis');
-      validateContent(plan.data, data.authored_content, criteria, this.artifacts);
+      const { authored } = await this.authoredContent(state);
+      validateContent(plan.data, authored, criteria, this.artifacts);
       if (approved && plan.data.content_mappings.some(item => item.mode === 'exception') &&
           !state.approval?.content_exceptions_accepted) {
         throw new Error('The developer must explicitly approve the authored content exceptions.');
@@ -291,7 +354,15 @@ export class MigrationContracts {
     const changed = changedPaths(expected, await this.artifacts.fingerprints(Object.keys(expected)));
     if (changed.length) throw new Error(`Candidate files changed after implementation: ${changed.join(', ')}.`);
     const last = attempts.at(-1);
-    return { plan, candidate: { attempt_id: last.id, revision: last.candidate_revision } };
+    const candidate = { attempt_id: last.id, revision: last.candidate_revision };
+    if (!this.usesInventory(state)) return { plan, candidate };
+    const content = await this.contentReport(state, plan.data);
+    const blockers = [];
+    if (content.baseline_known && content.new_media) blockers.push(`New media not mapped from the original: ${content.new_media_paths.join(', ')}.`);
+    if (content.missing) blockers.push(`Mapped original content is missing: ${content.missing_targets.join(', ')}.`);
+    if (content.unbound) blockers.push(`Original content is copied but nothing uses it: ${content.unbound_targets.join(', ')}.`);
+    if (blockers.length) throw new Error(blockers.join('\n'));
+    return { plan, candidate, content: contentSummary(content) };
   }
 
   async verificationReport(state) {
@@ -359,7 +430,10 @@ export class MigrationContracts {
       let details;
       if (phase === 'diagnosis') details = { diagnosis: await this.diagnosis(state) };
       if (phase === 'planning') await this.plan(state);
-      if (phase === 'implementation') details = { candidate: (await this.implementation(state)).candidate };
+      if (phase === 'implementation') {
+        const { candidate, content } = await this.implementation(state);
+        details = { candidate, ...(content && { content_report: content }) };
+      }
       if (phase === 'verification') details = await this.verification(state);
       if (!nextPhase[phase]) throw new Error(`Unknown migration phase: ${phase}.`);
       return { phase, next: nextPhase[phase], passed: true, blockers: [], details };

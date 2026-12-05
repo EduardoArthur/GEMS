@@ -121,8 +121,11 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     await writeFile(join(source, sourceMap), map);
     await output('migration-diagnosis.json', await fromTemplate('diagnosis', {
       source_revision: 'fixture-1',
-      authored_content: [{ id: 'first-map', kind: 'map', path: sourceMap, sha256: createHash('sha256').update(map).digest('hex') }]
+      authored_content: [{ id: 'first-map', kind: 'map', path: sourceMap, sha256: createHash('sha256').update(map).digest('hex') }],
+      excluded_content: []
     }));
+    assert.match(json(['handoff', '--format', 'json'], 1).blockers.join(), /Run gems source scan/);
+    assert.equal(json(['source', 'scan']).totals.files, 2);
     assert.match(json(['handoff', '--format', 'json'], 1).blockers.join(), /Missing output artifact: migration-environment\.json/);
     const simulated = [process.execPath, '-e', 'console.log("Simulated packaged command")'];
     const environment = await fromTemplate('environment', {});
@@ -133,7 +136,7 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     const readyHandoff = json(['handoff', '--format', 'json']);
     assert.equal(readyHandoff.passed, true);
     assert.equal(readyHandoff.recipient, 'Migration Planner');
-    assert.equal(readyHandoff.sequence, 2);
+    assert.equal(readyHandoff.sequence, 3);
     const diagnosisAdvance = advance('diagnosis');
     assert.equal(diagnosisAdvance.next, 'planning');
     assert.equal(diagnosisAdvance.usage.phase_total.observed_tokens.total_tokens, 30);
@@ -166,6 +169,7 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     await mkdir(dirname(destinationMap), { recursive: true });
     await writeFile(destinationMap, map);
     assert.deepEqual(json(['resume']).changed_paths, unit.paths);
+    assert.deepEqual(json(['assets', 'transfer', '--actor', implementer]).counts, { identical: 1 });
     assert.equal(json(['check', 'quick', '--actor', implementer]).passed, true);
     for (const check of unit.technical_checks.filter(item => item.uses)) {
       assert.equal(json(['attempt', 'run', attempt.id, '--check', check.id, '--actor', implementer]).outcome, 'passed');

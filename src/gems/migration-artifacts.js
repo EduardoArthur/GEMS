@@ -111,11 +111,11 @@ export class MigrationArtifacts {
     return { passed: assets.every(asset => ['present', 'identical'].includes(asset.result)), assets };
   }
 
-  async verifyContent(plan, units) {
+  async verifyContent(plan, units, authored) {
     const mappings = plan.content_mappings?.filter(mapping => mapping.target && units.has(mapping.unit_id));
     if (!mappings?.length) return;
-    const { data } = await this.read('diagnosis');
-    const originals = new Map(data.authored_content.map(item => [item.id, item]));
+    const content = authored ?? (await this.read('diagnosis')).data.authored_content;
+    const originals = new Map(content.map(item => [item.id, item]));
     const entries = mappings.map(({ source_id, target, mode }) => ({
       source: originals.get(source_id).path, target, mode: mode === 'exception' ? 'adapt' : mode
     }));

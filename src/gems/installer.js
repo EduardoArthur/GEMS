@@ -6,6 +6,7 @@ import { installIdeConfig } from '../../tools/installer/lib/ide-config.js';
 import { FileManager } from '../../tools/installer/lib/file-manager.js';
 import { GitignoreGenerator } from '../../tools/installer/lib/gitignore-generator.js';
 import { ModuleManager } from '../../tools/installer/lib/module-manager.js';
+import { destinationMedia } from './content.js';
 import { EngineProfileManager, supportedEngines } from './engine-profiles.js';
 import { MigrationState } from './migration-state.js';
 import { separateEnvironment, separatedExecution } from './technical-checks.js';
@@ -76,7 +77,9 @@ export class GemsInstaller {
       outputFolder: this.outputFolder
     });
     await this.files.writeNewFile(join(this.targetDir, '.gitignore'), gitignore);
-    await new MigrationState(this.targetDir).initialize();
+    // Media present before the migration starts is the template's, not new content made by the agents.
+    const baseline = await destinationMedia(this.targetDir, this.outputFolder);
+    await new MigrationState(this.targetDir).initialize({ destination_baseline: baseline });
 
     const artifacts = await this.listArtifacts(engineSpecialists);
     const ideArtifacts = await installIdeConfig(
@@ -121,6 +124,7 @@ export class GemsInstaller {
       max_replans: existing?.max_replans ?? 2,
       validation_policy: 'incremental',
       smoke_budget: existing?.smoke_budget ?? 3,
+      content_policy: 'verified',
       runtime: runtimeEntry ? { entry: runtimeEntry } : existing?.runtime,
       settings: {
         ...existing?.settings,

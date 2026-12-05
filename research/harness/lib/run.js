@@ -3,7 +3,7 @@ import { homedir, platform, release } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { prepareGems } from './gems-version.js';
 import { observe } from './gems-probe.js';
-import { compareManifests, contentMetrics, readHistory, summarizeHistory, summarizeTurns, sweepCodexSessions } from './metrics.js';
+import { compareManifests, contentMetrics, godotReferences, readHistory, summarizeHistory, summarizeTurns, sweepCodexSessions } from './metrics.js';
 import { decide, initialMessage, setupFacts } from './policy.js';
 import { childEnvironment, runProcess } from './process.js';
 import { createRunner } from './runners/index.js';
@@ -146,7 +146,10 @@ export async function runOnce(spec, repetition, { log = console.log, prepareOnly
     outcome: { reason, completed: reason === 'completed', final_phase: historySummary.final_phase },
     tokens: tokensRecord,
     process: historySummary,
-    content: contentMetrics({ sourceManifest: workspace.sourceManifest, baselineFiles: workspace.baselineFiles, finalFiles, mediaExtensions: spec.mediaExtensions }),
+    content: contentMetrics({
+      sourceManifest: workspace.sourceManifest, baselineFiles: workspace.baselineFiles, finalFiles, mediaExtensions: spec.mediaExtensions,
+      references: spec.target.engine === 'godot-4' ? await godotReferences(targetDir, [...targetCaches, outputFolder]) : null
+    }),
     source_integrity: compareManifests(workspace.sourceManifest, sourceAfter),
     destination: await destinationDiff(targetDir, workspace.baseline, outputFolder)
   });

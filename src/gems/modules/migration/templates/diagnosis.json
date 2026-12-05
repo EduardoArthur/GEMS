@@ -2,7 +2,7 @@
   "kind": "diagnosis",
   "source_revision": "replace-with-source-revision",
   "inventory": ["Identify the in-scope scenes, scripts, and assets"],
-  "authored_content": [],
+  "excluded_content": [{ "id": "replace-with-an-inventory-id-outside-this-migration", "reason": "State why this original is out of scope" }],
   "reference_scenarios": ["Describe reproducible inputs and observed source behavior"],
   "coverage": [{ "item": "Describe the operation or behavior", "status": "unknown", "notes": "Record the basis for the status" }],
   "blockers": []

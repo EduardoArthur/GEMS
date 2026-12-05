@@ -51,8 +51,18 @@ export function registerMigrationCommands(program) {
       print(result);
       if (!result.passed) process.exitCode = 1;
     });
-  program.command('check').description('Run cheap checks while implementing')
-    .command('quick [files...]')
+  const check = program.command('check').description('Run cheap checks while implementing');
+  check
+    .command('content')
+    .description('Report new media and whether every preserved original is used, and write content-report.json')
+    .option('--actor <name>', 'Person or agent running the check', 'gems-orchestrator')
+    .action(async ({ actor }) => {
+      const result = await (await Migration.load()).contentCheck(actor);
+      print(result);
+      if (!result.passed) process.exitCode = 1;
+    });
+
+  check.command('quick [files...]')
     .description('Static project checks and quick commands for the open attempt\'s paths or the given files')
     .option('--actor <name>', 'Person or agent running the check', 'gems-engine-specialist')
     .action(async (files, { actor }) => {
@@ -60,6 +70,18 @@ export function registerMigrationCommands(program) {
       print(result);
       if (!result.passed) process.exitCode = 1;
     });
+
+  program.command('source').description('Inspect the source project')
+    .command('scan')
+    .description('Inventory the source files, authored content and references into source-inventory.json')
+    .option('--actor <name>', 'Person or agent running the scan', 'gems-source-analyst')
+    .action(async ({ actor }) => print(await (await Migration.load()).scanSource(actor)));
+
+  program.command('assets').description('Move original content into the destination')
+    .command('transfer')
+    .description('Copy the open attempt\'s mapped originals, write Unity .meta files and stage Unreal imports')
+    .requiredOption('--actor <name>', 'Implementer assigned to the open attempt')
+    .action(async ({ actor }) => print(await (await Migration.load()).transferAssets(actor)));
 
   env.command('show')
     .description('Show the environment record and the last recorded check')

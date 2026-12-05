@@ -28,6 +28,7 @@ async function fixture(root, { separated = false, environment = false } = {}) {
   if (!environment) {
     delete config.environment_policy;
     delete config.validation_policy;
+    delete config.content_policy;
   }
   await writeFile(configPath, yaml.dump(config));
   const put = async (name, value) => {
@@ -635,9 +636,10 @@ test('walks the installed workflows, preserves approval across reloads and valid
     assert.equal((await migration.handoff()).passed, false);
     const updated = await Migration.load(destination);
     assert.deepEqual(await updated.replan('Inventory the original stage after upgrading.', 'gems-orchestrator'), { phase: 'diagnosis' });
-    assert.match((await updated.validate()).blockers.join(), /Record authored_content in diagnosis/);
+    // The reinstall enabled the source inventory and the environment record for the new diagnosis.
+    assert.match((await updated.validate()).blockers.join(), /Run gems source scan/);
+    assert.equal((await updated.scanSource('gems-source-analyst')).totals.authored, 0);
     await put('migration-diagnosis.json', { ...diagnosis, authored_content: [] });
-    // The reinstall enabled the environment record, so the new diagnosis needs a passing environment check.
     assert.match((await updated.validate()).blockers.join(), /Missing output artifact: migration-environment.json/);
     await put('migration-environment.json', {
       kind: 'environment', tools: [{ id: 'node', command: [process.execPath], version_args: ['--version'] }], checks: []

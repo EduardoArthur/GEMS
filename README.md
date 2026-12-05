@@ -111,7 +111,13 @@ The Verifier reviews the recorded results for the candidate and flags gaps as in
 
 Map source scripts to destination scripts or classes with equivalent responsibilities. Map engine-owned bindings and settings to the corresponding destination configuration. Derive acceptance criteria from reproducible behaviors in the approved source scope. A confirmed divergence outside the approved tolerance fails the criterion. Missing or unreliable evidence makes it inconclusive. The [Godot 4 → Unreal 5 recipe](src/gems/modules/migration/templates/godot-to-unreal.md) is installed with the migration templates.
 
-Original assets, maps and animations are preserved by default. Record their paths and hashes in diagnosis under `authored_content` and map each ID in the plan under `content_mappings`. Use `copy` for byte identity, `import` for native assets, or `adapt` for a format conversion that preserves authored data. Confirm that the game actually uses the mapped assets, map layout and animation frames. Substitutions and exclusions are listed in the review and require `--accept-content-exceptions` with the reviewed digest after the developer explicitly accepts them.
+Original assets, maps and animations are preserved by default, and GEMS checks it without the model:
+
+1. `gems source scan` hashes every source file and writes `source-inventory.json` with the authored content (assets, maps, animations) and the files that reference each item. The diagnosis can omit `authored_content` to take every scanned item; anything out of scope goes to `excluded_content` with a reason, and a diagnosis that silently leaves an original out is refused.
+2. `gems assets transfer` copies the open attempt's mapped originals into the destination, writes Unity `.meta` files with stable GUIDs and stages Unreal imports in `unreal-import.py` for the editor's Python commandlet. `adapt` mappings stay with the implementer.
+3. `gems check content` writes `content-report.json`: new media that is neither an original nor in the install baseline, and whether each preserved original is referenced by a scene, resource, script or project record (Unreal assets are binary and report `unknown`). `gems attempt finish` refuses new media, and the handoff to verification refuses originals that are missing or unused. The handoff records the report as `content_report`, with the reuse rate `arr`.
+
+Map each in-scope ID in the plan under `content_mappings`. Use `copy` for byte identity, `import` for native assets, or `adapt` for a format conversion that preserves authored data. Confirm that the game actually uses the mapped assets, map layout and animation frames. Substitutions and exclusions are listed in the review and require `--accept-content-exceptions` with the reviewed digest after the developer explicitly accepts them.
 
 Use `gems evidence assets asset-map.json` with a mapping saved inside the migration output folder. For example:
 
@@ -150,6 +156,9 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 | `gems status [--full]` | Show the phase, candidate, attempt IDs, environment and repair blocks, and contract blockers. `--full` prints the complete state with file fingerprints and evidence. |
 | `gems env check` | Verify `migration-environment.json`: executables, tool versions and preflight commands. Exit status 1 means a failure. |
 | `gems env show` | Show the environment record and whether its last check is current. |
+| `gems source scan` | Inventory the source into `source-inventory.json`: file hashes, authored content and references. |
+| `gems assets transfer --actor <name>` | Copy the open attempt's mapped originals, write Unity `.meta` files and stage Unreal imports. |
+| `gems check content` | Report new media and unused originals, and write `content-report.json`. Exit status 1 means a blocker. |
 | `gems check quick [files...]` | Run the static project checks and the quick commands for the open attempt's paths or the given files. Exit status 1 means an error. |
 | `gems history [--phase <phase>]` | Read recorded events, optionally by phase. |
 | `gems validate` | Check the current contract. Exit status 1 means the transition has blockers. |

@@ -1,4 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { contentReportFile, contentSummary, inventoryFile, scanSource, transferContent } from './content.js';
 import { checkEnvironment, readEnvironment, resolveCheck } from './environment.js';
 import { reasonSignature } from './failure-classes.js';
 import { runQuickChecks } from './quick-checks.js';
@@ -15,6 +18,8 @@ const separatesRoles = state => state.approval?.execution_policy === separatedEx
 const separatesEnvironment = state => state.approval?.environment_policy === separateEnvironment;
 const incrementalValidation = 'incremental';
 const validatesIncrementally = state => state.approval?.validation_policy === incrementalValidation;
+const verifiedContent = 'verified';
+const verifiesContent = state => state.approval?.content_policy === verifiedContent;
 const defaultSmokeBudget = 3;
 const maxFailedAttempts = 3;
 
@@ -195,6 +200,61 @@ export class Migration {
     return { passed: result.passed, failures, results: result.results, ...(cleared && { cleared_block: cleared.check_id ?? cleared.unit_id }) };
   }
 
+  async verifyContent(state, planData, units) {
+    const { authored } = await this.contracts.authoredContent(state);
+    return this.artifacts.verifyContent(planData, units, authored);
+  }
+
+  /** Inventory the source deterministically and record the inventory digest. */
+  async scanSource(actor) {
+    const setup = await this.artifacts.read('setup');
+    const sourceRoot = await this.artifacts.verifySource(setup.data);
+    const inventory = await scanSource(sourceRoot, setup.data.source_engine);
+    const content = `${JSON.stringify(inventory, null, 2)}\n`;
+    await writeFile(join(this.artifacts.outputRoot, inventoryFile), content);
+    const digest = createHash('sha256').update(content).digest('hex');
+    const current = await this.state.current();
+    const record = { digest, revision: inventory.source_revision, totals: inventory.totals };
+    await this.state.commit(current, { ...current.state, source_inventory: record }, { type: 'source-scanned', actor, inventory: record });
+    const kinds = {};
+    for (const item of inventory.authored_content) kinds[item.kind] = (kinds[item.kind] ?? 0) + 1;
+    return {
+      inventory: inventoryFile, source_revision: inventory.source_revision, totals: inventory.totals, kinds,
+      unused: inventory.authored_content.filter(item => !item.used).map(item => item.path).slice(0, 20)
+    };
+  }
+
+  /** Copy the open attempt's mapped originals into the destination. */
+  async transferAssets(actor) {
+    const { state } = await this.state.current();
+    const open = state.attempts.find(attempt => attempt.status === 'started');
+    if (!open) throw new Error('Open the attempt of the unit that owns the content first.');
+    if (separatesRoles(state)) requireActor(actor, open.actor);
+    const plan = await this.contracts.plan(state);
+    const { authored } = await this.contracts.authoredContent(state);
+    const setup = await this.artifacts.read('setup');
+    const sourceRoot = await this.artifacts.verifySource(setup.data);
+    const mappings = (plan.data.content_mappings ?? []).filter(mapping => mapping.unit_id === open.unit_id && mapping.mode !== 'exception' && mapping.target);
+    const result = await transferContent({
+      artifacts: this.artifacts, engineId: this.artifacts.config.target_engine, sourceRoot, mappings,
+      originals: new Map(authored.map(item => [item.id, item]))
+    });
+    const latest = await this.state.current();
+    await this.state.commit(latest, latest.state, { type: 'assets-transferred', actor, attempt_id: open.id, counts: result.counts });
+    return result;
+  }
+
+  /** Provenance and binding report, written to the output folder as evidence. */
+  async contentCheck(actor) {
+    const { state } = await this.state.current();
+    const plan = await this.contracts.plan(state, state.phase !== 'planning');
+    const report = await this.contracts.contentReport(state, plan.data);
+    await writeFile(join(this.artifacts.outputRoot, contentReportFile), `${JSON.stringify(report, null, 2)}\n`);
+    const latest = await this.state.current();
+    await this.state.commit(latest, latest.state, { type: 'content-checked', actor, trigger: 'command', ...contentSummary(report) });
+    return { ...report, report: contentReportFile, passed: !(report.baseline_known && report.new_media) && !report.unbound && !report.missing };
+  }
+
   async optionalEnvironment() {
     try {
       return (await readEnvironment(this.artifacts)).data;
@@ -257,6 +317,7 @@ export class Migration {
     if (policy === separatedExecution) approval.execution_policy = policy;
     if (environmentPolicy === separateEnvironment) approval.environment_policy = environmentPolicy;
     if (this.artifacts.config.validation_policy === incrementalValidation) approval.validation_policy = incrementalValidation;
+    if (this.artifacts.config.content_policy === verifiedContent) approval.content_policy = verifiedContent;
     approval.unit_digests = unitDigests(plan.data);
     const carried = carryAttempts(current.state.carryover, plan, approval.unit_digests);
     const attempts = current.state.carryover ? carried : current.state.attempts;
@@ -285,12 +346,17 @@ export class Migration {
     let diagnosis;
     try {
       diagnosis = await this.contracts.diagnosis(state);
-      if (this.artifacts.config.execution_policy === separatedExecution) {
+      // The next plan follows the installed content policy: it needs a current source inventory.
+      const next = { ...state, approval: null };
+      if (this.contracts.usesInventory(next)) {
+        await this.contracts.authoredContent(next);
+      } else if (this.artifacts.config.execution_policy === separatedExecution) {
         const { data } = await this.artifacts.read('diagnosis');
         if (!data.authored_content) diagnosis = undefined;
       }
     } catch {
       // Changed or missing inputs require a new diagnosis before a new plan can be approved.
+      diagnosis = undefined;
     }
     const next = diagnosis ? 'planning' : 'diagnosis';
     const replace_plan_revision = state.replan_request ? state.approval.revision : state.replace_plan_revision;
@@ -302,6 +368,7 @@ export class Migration {
     await this.state.commit(current, {
       phase: next, attempts: [], approval: null, diagnosis, replace_plan_revision, repair_counts: state.repair_counts,
       failure_signatures: state.failure_signatures, environment_check: state.environment_check,
+      source_inventory: state.source_inventory, destination_baseline: state.destination_baseline,
       replan_count: count + 1, carryover
     }, {
       type: 'replanned', actor, reason, next, request: state.replan_request,
@@ -383,7 +450,7 @@ export class Migration {
   async reviewValidation(id) {
     const { state } = await this.state.current();
     const { attempt, plan, unit, checks } = await this.validationAttempt(state, id);
-    await this.artifacts.verifyContent(plan.data, unitScope(plan.data.units, unit.id));
+    await this.verifyContent(state, plan.data, unitScope(plan.data.units, unit.id));
     const { digest } = await this.validationSnapshot(attempt, plan, checks);
     return {
       attempt_id: id, unit_id: unit.id, implementer: attempt.actor, plan_revision: plan.data.revision, digest,
@@ -444,7 +511,7 @@ export class Migration {
     if (attempt.validation_approval?.digest !== digest) {
       throw new Error('Build and tests require explicit approval of this attempt and candidate. Run gems attempt review-validation.');
     }
-    if (!runs.length) await this.artifacts.verifyContent(plan.data, unitScope(plan.data.units, unit.id));
+    if (!runs.length) await this.verifyContent(state, plan.data, unitScope(plan.data.units, unit.id));
     const run = { id: randomUUID(), check_id: checkId, kind: check.kind, actor, outcome: 'running' };
     const started = { ...attempt, check_runs: [...runs, run], validation_inputs: inputs };
     return this.executeRun(current, started, run, check.command, actor);
@@ -557,6 +624,13 @@ export class Migration {
           }
         }
       }
+      if (verifiesContent(state) && state.destination_baseline) {
+        const content = await this.contracts.contentReport(state, plan.data);
+        if (content.new_media) {
+          await this.state.commit(current, state, { type: 'content-checked', actor, attempt_id: id, trigger: 'finish', ...contentSummary(content) });
+          throw new Error(`New media that is not an original: ${content.new_media_paths.join(', ')}.\nUse the mapped originals (gems assets transfer) and delete the new files, or ask the developer for an approved exception.`);
+        }
+      }
       if (validatesIncrementally(state) && !final) {
         const quick = await this.runQuick(unit.paths);
         if (!quick.passed) {
@@ -568,7 +642,7 @@ export class Migration {
           throw new Error(`Quick checks failed for ${unit.id}:\n${lines.join('\n')}\nFix them in this attempt; run gems check quick for the full list.`);
         }
       }
-      await this.artifacts.verifyContent(plan.data, final || playable ? unitScope(plan.data.units, unit.id) : new Set([unit.id]));
+      await this.verifyContent(state, plan.data, final || playable ? unitScope(plan.data.units, unit.id) : new Set([unit.id]));
     }
     const runs = [...currentRuns(attempt).values()];
     const permissionDenied = runs.some(launchWasDenied);

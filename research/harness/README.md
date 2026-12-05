@@ -104,6 +104,7 @@ runs/.gems-cache/<sha>/   GEMS extraído por commit
 | Tentativas e falhas | Eventos `attempt-started` e `attempt-finished` com status diferente de `passed`, com a ação `autofix` ou `replan` | Histórico |
 | Falhas de checagem | `technical-check-finished` sem sucesso, por `failure_kind` (`launch`, `launch-permission`, `exit-code`) | Histórico |
 | ARR (bytes) | Mídias da origem com cópia byte a byte no destino, dividido pelo total de mídias da origem | Hashes |
+| ARR (usado) | Mídias da origem cuja cópia no destino é referenciada por `res://` em cena, recurso, script ou projeto (destino Godot) | Hashes e referências |
 | Mídia nova | Mídias do destino ausentes do template e sem correspondência byte a byte na origem | Hashes |
 | Integridade da origem | Arquivos da origem alterados, criados ou removidos durante a execução | Manifestos |
 | Mudanças no destino | Arquivos e linhas alterados desde o baseline, fora de `_gems` e da pasta de saída | git |
@@ -141,5 +142,6 @@ Quando o GEMS registra um `environment_block`, o desenvolvedor roteirizado encer
 | `happy` | Nada | Fluxo completo | Fluxo completo, com checagem rápida e smoke |
 | `env-failure` | Executável de build inexistente | Comando no plano, falha no build final, replanejamento | Comando no registro de ambiente, `gems env check` falha na configuração |
 | `broken-reference` | Cena aponta `res://scripts/snak.gd` | Erro só no teste final, autocorreção reabre a unidade jogável e pede nova aprovação | `gems check quick` acusa dentro da unidade, corrigido na mesma tentativa |
+| `substituted-asset` | O agente desenha um sprite em `assets/generated/` e o referencia no lugar do original | A migração termina com o substituto | `gems attempt finish` recusa a mídia nova e o original volta a ser usado |
 
 `report` recalcula as medidas de processo a partir do histórico do GEMS preservado em cada `target/`, então definições novas de métricas valem também para execuções antigas.

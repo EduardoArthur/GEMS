@@ -31,7 +31,7 @@ actions:
     Start with the in-scope scripts and the project configuration. Identify which scripts own each behavior
     and which engine configuration connects, enables, or overrides it. Cite the source paths and relevant
     symbols, bindings, or properties. Record the original assets, maps, and animation data with their file
-    hashes in authored_content. Trace indirect references and capture the first playable source stage. Derive compact reference scenarios
+    hashes from `gems source scan`; take authored content from its inventory and justify every exclusion. Trace indirect references and capture the first playable source stage. Derive compact reference scenarios
     from the behavior the source actually uses. When inspection leaves a material uncertainty, record it
     and give the Orchestrator the smallest observation that can resolve it.
     Return the findings for `migration-diagnosis.json`, including the source revision, scope, inventory,

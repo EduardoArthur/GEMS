@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import yaml from 'js-yaml';
 import { installGems } from '../../src/cli/commands/gems-install.js';
 import { Migration } from '../../src/gems/migration.js';
 import { withSandbox } from '../helpers/sandbox.js';
@@ -54,6 +55,11 @@ async function migrationInDiagnosis(root) {
   await writeFile(join(source, 'art', 'hero.png'), 'hero sprite bytes');
   await writeFile(join(destination, 'project.godot'), 'config_version=5\n');
   await installGems({ yes: true, ide: 'none' }, destination);
+  // Content verification has its own tests; these focus on the environment and validation levels.
+  const configPath = join(destination, '_gems', '_config', 'project-config.yaml');
+  const config = yaml.load(await readFile(configPath, 'utf8'));
+  delete config.content_policy;
+  await writeFile(configPath, yaml.dump(config));
   const put = async (name, value) => {
     const path = join(destination, '_gems-output', name);
     await mkdir(dirname(path), { recursive: true });

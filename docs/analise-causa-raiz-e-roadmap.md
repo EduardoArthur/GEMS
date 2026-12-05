@@ -528,6 +528,27 @@ O caminho sem falha não ganhou turnos nem tentativas com os novos níveis de va
 | R3.3 | `check provenance` e `check bindings` | M | Detecção de substituições plantadas: 100 % |
 | R3.4 | ARR e NAC no relatório de verificação | P | — |
 
+**Situação: R3.1 a R3.4 implementados** a partir do commit `fd14d5e`, ainda sem commit.
+
+| Item | Como ficou |
+| --- | --- |
+| R3.1 | `gems source scan` grava `source-inventory.json`: hash de cada arquivo, conteúdo autoral (assets, mapas, animações) com as regras de cada engine de origem e os arquivos que o referenciam. O diagnóstico pode omitir `authored_content` e herdar o inventário; o que ficar de fora vai para `excluded_content` com motivo, e um diagnóstico que deixa um original de fora em silêncio é recusado. Isso também elimina a transcrição de listas de assets pelo LLM. |
+| R3.2 | `gems assets transfer` copia os originais mapeados da unidade aberta, grava `.meta` com GUID estável no Unity e prepara importações do Unreal em `unreal-import.py` para o commandlet de Python do editor. Mapeamentos `adapt` continuam com o implementador. |
+| R3.3 | Na instalação, o GEMS registra a mídia do template como linha de base. `gems check content` aponta mídia nova (nem original, nem template, nem exceção aprovada) e verifica se cada original preservado é referenciado por cena, recurso, script ou registro do projeto (Godot por `res://`, GameMaker por caminhos `.yy`, Unity por GUID; Unreal fica como `unknown`). `gems attempt finish` recusa mídia nova; a passagem para verificação recusa originais ausentes ou sem uso. |
+| R3.4 | O handoff para verificação grava `content_report` com a taxa de reaproveitamento (`arr`), mídia nova, excluídos e exceções, e `content-report.json` serve de evidência para o Verificador. |
+
+**Medição no harness, sem modelo (cenário `substituted-asset`: o agente desenha um sprite e o referencia no lugar do original):**
+
+| Métrica | GEMS `0809196` | Fases 1 a 3 |
+| --- | ---: | ---: |
+| Migração concluída | Sim | Sim |
+| ARR por bytes (cópia existe) | 1,00 | 1,00 |
+| ARR por uso (cópia referenciada) | 0,67 | 1,00 |
+| Mídia nova | 1 | 0 |
+| Turnos | 11 | 11 |
+
+A linha do ARR por bytes mostra por que a verificação antiga não percebia o problema: o original é copiado, mas o jogo usa o substituto. É o sintoma relatado na migração para Godot. A medida "ARR por uso" é calculada pelo harness de forma independente do código do GEMS. Nos outros três cenários, as Fases 1 a 3 mantêm os resultados das fases anteriores.
+
 ### Fase 4 — Reestruturação dos agentes
 
 | ID | Entrega | Tam. | Hipótese e métrica |

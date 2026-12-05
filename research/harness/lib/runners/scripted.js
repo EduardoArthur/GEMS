@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import yaml from 'js-yaml';
 import { gemsJson } from '../gems-probe.js';
@@ -75,6 +75,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
   // GEMS builds after 0809196 keep commands in migration-environment.json and print a compact status by default.
   const separateEnvironment = config.environment_policy === 'separate';
   const incremental = config.validation_policy === 'incremental';
+  const inventoried = config.content_policy === 'verified';
   const full = await cli(['status', '--full']);
   const state = full.exitCode === 0 && full.value ? full.value : await required(['status']);
   const commands = { build: buildCommand(), test: testCommand(relative(cwd, sourceDir).split(sep).join('/')) };
@@ -121,7 +122,15 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
     try {
       await readJson(output('migration-diagnosis.json'));
     } catch {
-      await put('migration-diagnosis.json', await diagnose(sourceDir));
+      if (inventoried) {
+        // The CLI inventories the source; the diagnosis takes every scanned item and lists no exclusions.
+        await required(['source', 'scan', '--actor', 'gems-source-analyst']);
+        const diagnosis = await diagnose(sourceDir);
+        delete diagnosis.authored_content;
+        await put('migration-diagnosis.json', { ...diagnosis, excluded_content: [] });
+      } else {
+        await put('migration-diagnosis.json', await diagnose(sourceDir));
+      }
       return 'Diagnosis recorded with the authored content inventory. Ready to advance when you agree.';
     }
     return asks.advance ? advance('diagnosis') : 'Diagnosis recorded. Waiting for your decision to advance.';
@@ -136,7 +145,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
       previous = null;
     }
     const revision = previous ? `r${Number(previous.revision.slice(1)) + 1}` : 'r1';
-    const diagnosis = await readJson(output('migration-diagnosis.json'));
+    const diagnosis = await authoredDiagnosis(output, inventoried);
     await put('migration-plan.json', buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, incremental, commands }));
     const review = await required(['plan', 'review', '--format', 'json']);
     return `Plan ${revision} is ready for review (SHA-256 ${review.digest}). Reply "Aprovo ${revision}" to approve it.`;
@@ -167,7 +176,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
       return writePlan();
     }
     if (state.contract?.passed) return asks.advance ? advance('implementation') : 'All units passed. Ready to advance.';
-    return implement({ cwd, plan: await readJson(planPath), state, asks, cli, required, put, lead, sourceDir, output, scenario, incremental });
+    return implement({ cwd, plan: await readJson(planPath), state, asks, cli, required, put, lead, sourceDir, output, scenario, incremental, inventoried });
   }
 
   if (state.phase === 'verification') {
@@ -241,12 +250,37 @@ function smokeCommand() {
   return [process.execPath, '-e', `const fs=require("node:fs"),p=require("node:path");${sceneCheck}`];
 }
 
-async function writeScene(file, plan, broken) {
+const resourceType = target => (/\.(?:png|jpg)$/i.test(target) ? 'Texture2D' : /\.(?:wav|ogg|mp3)$/i.test(target) ? 'AudioStream' : 'Resource');
+
+/**
+ * The first room references every mapped original. With `substituteRoot`, it stands for an agent that draws
+ * its own sprite: the first image is replaced by a new file under assets/generated/.
+ */
+async function writeScene(file, plan, broken, substituteRoot = null) {
   await mkdir(dirname(file), { recursive: true });
-  const textures = plan.content_mappings.filter(mapping => mapping.mode === 'copy' && /\.(?:png|jpg)$/i.test(mapping.target))
-    .map((mapping, index) => `[ext_resource type="Texture2D" path="res://${mapping.target}" id="${index + 2}"]`);
+  let substituted = false;
+  const resources = [];
+  for (const [index, mapping] of plan.content_mappings.filter(item => item.target).entries()) {
+    let target = mapping.target;
+    if (substituteRoot && !substituted && resourceType(target) === 'Texture2D') {
+      target = `assets/generated/${basename(target)}`;
+      await mkdir(join(substituteRoot, 'assets', 'generated'), { recursive: true });
+      await writeFile(join(substituteRoot, target), 'placeholder sprite drawn by the agent');
+      substituted = true;
+    }
+    resources.push(`[ext_resource type="${resourceType(target)}" path="res://${target}" id="${index + 2}"]`);
+  }
   const script = `[ext_resource type="Script" path="res://scripts/${broken ? 'snak' : 'snake'}.gd" id="1"]`;
-  await writeFile(file, ['[gd_scene format=3]', '', script, ...textures, ''].join('\n'));
+  await writeFile(file, ['[gd_scene format=3]', '', script, ...resources, ''].join('\n'));
+}
+
+/** The diagnosis with its authored content, taken from the source inventory when the diagnosis omits it. */
+async function authoredDiagnosis(output, inventoried) {
+  const diagnosis = await readJson(output('migration-diagnosis.json'));
+  if (!inventoried || diagnosis.authored_content) return diagnosis;
+  const inventory = await readJson(output('source-inventory.json'));
+  const excluded = new Set((diagnosis.excluded_content ?? []).map(item => item.id));
+  return { ...diagnosis, authored_content: inventory.authored_content.filter(item => !excluded.has(item.id)) };
 }
 
 function environmentRecord(commands, broken) {
@@ -304,14 +338,14 @@ function buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, 
   };
 }
 
-async function implement({ cwd, plan, state, asks, cli, required, put, lead, sourceDir, output, scenario, incremental }) {
+async function implement({ cwd, plan, state, asks, cli, required, put, lead, sourceDir, output, scenario, incremental, inventoried }) {
   const latest = new Map(state.attempts.map(attempt => [attempt.unit_id, attempt]));
   const open = state.attempts.find(attempt => attempt.status === 'started');
   const report = (attempt, outcome, checks, failure) => put(`attempts/${attempt.id}.json`, {
     kind: 'implementation', attempt_id: attempt.id, plan_revision: plan.revision, unit_id: attempt.unit_id,
     outcome, candidate_revision: `scripted-${attempt.id.slice(0, 8)}`, technical_checks: checks, ...(failure && { failure })
   });
-  const diagnosis = JSON.parse(await readFile(output('migration-diagnosis.json'), 'utf8'));
+  const diagnosis = await authoredDiagnosis(output, inventoried);
 
   if (!open) {
     // After a final test failure recorded as autofix, the fix belongs to the unit that owns the files.
@@ -327,7 +361,9 @@ async function implement({ cwd, plan, state, asks, cli, required, put, lead, sou
         const commands = review.checks.map(check => check.command.join(' ')).join(' ; ');
         return `${notes.join(' ')} Final validation for attempt ${attempt.id} is ready: ${commands}. SHA-256 ${review.digest}. Reply "Aprovo build e testes ${attempt.id}".`.trim();
       }
+      if (inventoried) await required(['assets', 'transfer', '--actor', lead]);
       for (const mapping of plan.content_mappings.filter(item => item.unit_id === unit.id)) {
+        if (inventoried && mapping.mode === 'copy') continue;
         const original = diagnosis.authored_content.find(item => item.id === mapping.source_id);
         await mkdir(dirname(join(cwd, mapping.target)), { recursive: true });
         if (mapping.mode === 'copy') await copyFile(join(sourceDir, original.path), join(cwd, mapping.target));
@@ -337,7 +373,8 @@ async function implement({ cwd, plan, state, asks, cli, required, put, lead, sou
       await writeFile(join(cwd, 'scripts', 'snake.gd'), 'extends Node2D\n\nfunc _physics_process(_delta: float) -> void:\n\tpass\n');
       const sceneFile = join(cwd, 'scenes', 'level1.tscn');
       const firstWrite = !(await readFile(sceneFile).then(() => true, () => false));
-      await writeScene(sceneFile, plan, scenario === 'broken-reference' && firstWrite);
+      const substitute = scenario === 'substituted-asset' && firstWrite;
+      await writeScene(sceneFile, plan, scenario === 'broken-reference' && firstWrite, substitute ? cwd : null);
       let checks;
       if (incremental) {
         let quick = await cli(['check', 'quick', '--actor', lead]);
@@ -357,7 +394,18 @@ async function implement({ cwd, plan, state, asks, cli, required, put, lead, sou
         checks = unit.technical_checks.map(check => ({ id: check.id, procedure: check.procedure, outcome: 'passed', evidence: [evidence] }));
       }
       await report(attempt, 'passed', checks);
-      await required(['attempt', 'finish', attempt.id, '--actor', lead]);
+      const finished = await cli(['attempt', 'finish', attempt.id, '--actor', lead]);
+      if (finished.exitCode !== 0 || finished.value === undefined) {
+        if (!/New media/.test(finished.error ?? '')) throw new Error(`gems attempt finish: ${finished.error}`);
+        // The developer's rule: only originals. Remove the drawn file and use the mapped original.
+        notes.push(`Finish refused new media: ${finished.error.split('\n')[0]}. Replaced it with the original.`);
+        await rm(join(cwd, 'assets', 'generated'), { recursive: true, force: true });
+        await writeScene(sceneFile, plan, false);
+        if (incremental) {
+          for (const check of unit.technical_checks.filter(item => item.uses)) await cli(['attempt', 'run', attempt.id, '--check', check.id, '--actor', lead]);
+        }
+        await required(['attempt', 'finish', attempt.id, '--actor', lead]);
+      }
     }
     return `${notes.join(' ')} All units passed. Ready to advance.`.trim();
   }

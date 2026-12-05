@@ -126,7 +126,7 @@ export function compareManifests(before, after) {
  * source file counts as new. Native imports (for example Unreal .uasset) are not byte-identical, so read
  * these numbers per route.
  */
-export function contentMetrics({ sourceManifest, baselineFiles, finalFiles, mediaExtensions }) {
+export function contentMetrics({ sourceManifest, baselineFiles, finalFiles, mediaExtensions, references = null }) {
   const media = path => mediaExtensions.includes(extname(path).toLowerCase());
   const sourceMedia = Object.entries(sourceManifest).filter(([path]) => media(path));
   const sourceHashes = new Set(sourceMedia.map(([, digest]) => digest));
@@ -141,8 +141,40 @@ export function contentMetrics({ sourceManifest, baselineFiles, finalFiles, medi
     arr_bytes: sourceMedia.length ? reused.length / sourceMedia.length : null,
     not_reused: sourceMedia.map(([path]) => path).filter(path => !reused.includes(path)),
     new_media: created.length,
-    new_media_paths: created
+    new_media_paths: created,
+    ...(references && boundMetrics(sourceMedia, finalFiles, media, references))
   };
+}
+
+/** Reused originals whose destination copy is referenced by a scene, resource, script or the project. */
+function boundMetrics(sourceMedia, finalFiles, media, references) {
+  const copies = new Map();
+  for (const [path, digest] of Object.entries(finalFiles).filter(([path]) => media(path))) {
+    copies.set(digest, [...(copies.get(digest) ?? []), path]);
+  }
+  const bound = sourceMedia.filter(([, digest]) => (copies.get(digest) ?? []).some(path => references.has(path))).map(([path]) => path);
+  return { bound_reused: bound.length, arr_bound: sourceMedia.length ? bound.length / sourceMedia.length : null };
+}
+
+/**
+ * Godot paths referenced by res:// in scenes, resources, scripts and project settings. Independent of the
+ * GEMS checks on purpose: the instrument must not reuse the code under evaluation.
+ */
+export async function godotReferences(targetDir, exclude) {
+  const references = new Set();
+  const names = new Set(exclude);
+  async function visit(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
+      if (names.has(entry.name)) continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await visit(path);
+      else if (/\.(?:tscn|tres|gd|cs|godot)$/i.test(entry.name)) {
+        for (const match of (await readFile(path, 'utf8')).matchAll(/res:\/\/([^"'\s:]+)/g)) references.add(match[1]);
+      }
+    }
+  }
+  await visit(targetDir);
+  return references;
 }
 
 const comparable = path => {

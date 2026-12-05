@@ -55,7 +55,8 @@ export const columns = [
   ['smoke_runs', run => run.process.smoke_runs ?? null],
   ['developer_continue', run => run.tokens.turns.by_rule.continue ?? 0],
   ['developer_decisions', run => run.tokens.turns.count - (run.tokens.turns.by_rule.continue ?? 0)],
-  ['source_media', run => run.content.source_media], ['arr_bytes', run => run.content.arr_bytes], ['new_media', run => run.content.new_media],
+  ['source_media', run => run.content.source_media], ['arr_bytes', run => run.content.arr_bytes], ['arr_bound', run => run.content.arr_bound ?? null],
+  ['new_media', run => run.content.new_media],
   ['source_files_changed', run => run.source_integrity.changed.length + run.source_integrity.removed.length + run.source_integrity.added.length],
   ['dest_files_changed', run => run.destination.files_changed], ['dest_insertions', run => run.destination.insertions]
 ];
@@ -103,8 +104,8 @@ export function summaryMarkdown(runs) {
   const lines = [
     '# Harness summary', '',
     'Median [Q1–Q3] per configuration. Success is reaching `complete`; the interval is Wilson 95 %.', '',
-    '| Configuration | Route | n | Success | Tokens | Wall min | Turns | Replans | Failed attempts | ARR (bytes) | New media |',
-    '| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |'
+    '| Configuration | Route | n | Success | Tokens | Wall min | Turns | Replans | Failed attempts | ARR (bytes) | ARR (used) | New media |',
+    '| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
   ];
   for (const [key, items] of groups) {
     const [label, route] = key.split('|');
@@ -113,7 +114,7 @@ export function summaryMarkdown(runs) {
     const get = name => items.map(run => columns.find(([column]) => column === name)[1](run));
     lines.push(`| ${label} | ${route} | ${items.length} | ${successes}/${items.length} (${interval.map(value => value.toFixed(2)).join('–')}) | ` +
       `${spread(get('tokens_total'))} | ${spread(get('wall_min'))} | ${spread(get('turns'))} | ${spread(get('replans'))} | ` +
-      `${spread(get('attempts_failed'))} | ${spread(get('arr_bytes'))} | ${spread(get('new_media'))} |`);
+      `${spread(get('attempts_failed'))} | ${spread(get('arr_bytes'))} | ${spread(get('arr_bound'))} | ${spread(get('new_media'))} |`);
   }
   const reasons = {};
   for (const run of runs) reasons[run.outcome.reason] = (reasons[run.outcome.reason] ?? 0) + 1;

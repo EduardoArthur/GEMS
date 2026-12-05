@@ -93,6 +93,13 @@
           }
         },
         "reference_scenarios": { "$ref": "#/$defs/texts" },
+        "excluded_content": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["id", "reason"],
+            "properties": { "id": { "$ref": "#/$defs/id" }, "reason": { "$ref": "#/$defs/text" } }
+          }
+        },
         "blockers": { "$ref": "#/$defs/texts" },
         "coverage": {
           "type": "array", "minItems": 1,
