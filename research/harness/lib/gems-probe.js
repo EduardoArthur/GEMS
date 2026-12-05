@@ -18,7 +18,9 @@ export async function gemsJson(entry, cwd, args) {
  * whether setup exists. It depends only on GEMS records, never on the agent's wording.
  */
 export async function observe({ entry, cwd, outputFolder }) {
-  const status = await gemsJson(entry, cwd, ['status']);
+  // Newer GEMS prints a compact status by default; --full is the complete state. 0809196 rejects --full.
+  let status = await gemsJson(entry, cwd, ['status', '--full']);
+  if (status.exitCode !== 0 || !status.value) status = await gemsJson(entry, cwd, ['status']);
   const state = status.value ?? null;
   let plan = null;
   let planError = null;

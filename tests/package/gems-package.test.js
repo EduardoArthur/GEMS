@@ -123,10 +123,17 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
       source_revision: 'fixture-1',
       authored_content: [{ id: 'first-map', kind: 'map', path: sourceMap, sha256: createHash('sha256').update(map).digest('hex') }]
     }));
+    assert.match(json(['handoff', '--format', 'json'], 1).blockers.join(), /Missing output artifact: migration-environment\.json/);
+    const simulated = [process.execPath, '-e', 'console.log("Simulated packaged command")'];
+    const environment = await fromTemplate('environment', {});
+    environment.tools = [{ id: 'engine', command: [process.execPath], version_args: ['--version'] }];
+    environment.checks = environment.checks.map(check => ({ ...check, command: simulated }));
+    await output('migration-environment.json', environment);
+    assert.equal(json(['env', 'check']).passed, true);
     const readyHandoff = json(['handoff', '--format', 'json']);
     assert.equal(readyHandoff.passed, true);
     assert.equal(readyHandoff.recipient, 'Migration Planner');
-    assert.equal(readyHandoff.sequence, 1);
+    assert.equal(readyHandoff.sequence, 2);
     const diagnosisAdvance = advance('diagnosis');
     assert.equal(diagnosisAdvance.next, 'planning');
     assert.equal(diagnosisAdvance.usage.phase_total.observed_tokens.total_tokens, 30);
@@ -135,9 +142,7 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     const plan = await fromTemplate('plan', {});
     const playableUnit = plan.units.find(unit => unit.id === plan.playable_validation_unit);
     const finalUnit = plan.units.find(unit => unit.id === plan.final_validation_unit);
-    for (const check of finalUnit.technical_checks) {
-      check.command = [process.execPath, '-e', 'console.log("Simulated packaged command")'];
-    }
+    assert.ok(finalUnit.technical_checks.every(check => check.uses && !check.command));
     await output('migration-plan.json', plan);
     assert.equal(advance('planning', 1).passed, false);
     const review = gems(['plan', 'review']);

@@ -63,5 +63,10 @@ migration_guidance:
     - Keep .yyp resource registrations and .yy references consistent with the destination GML and asset files. Use the normal editor run action for the first playable observation. Run the approved build and test with the selected runtime and target in final validation.
   target_verification:
     - Record build output and observed behavior for the approved room, instance, or transition. Include the IDE and runtime versions, platform, and output mode so the evidence can be reproduced.
+  environment:
+    - "Tool: Igor, the command-line builder inside the runtime that matches the IDE version, used with the user folder that holds the login and license. Confirm its flags with its help output for the pinned runtime."
+    - "Preflight: compile the empty destination once with Igor for the target platform to confirm the runtime, SDK and license before planning."
+    - "Build: Igor with the project file, runtime path, user folder and target, for example `--project=<yyp> --rp=<runtime> --uf=<user folder> -- Windows PackageZip`."
+    - "Test: a run of a test room or build that exits with a status code, or an approved scripted scenario against the packaged build."
   consult_when:
     - Equivalence depends on initialization or event order, persistent instances, room layers, collision masks or physics, resource bindings, or a runtime or platform limitation.

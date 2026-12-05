@@ -44,6 +44,7 @@ export const columns = [
   ['check_failures', run => Object.values(run.process.check_failures).reduce((sum, value) => sum + value, 0)],
   ['launch_failures', run => (run.process.check_failures.launch ?? 0) + (run.process.check_failures['launch-permission'] ?? 0)],
   ['repair_blocks', run => run.process.repair_blocks], ['advance_blocked', run => run.process.advance_blocked],
+  ['env_checks_failed', run => run.process.environment_checks_failed ?? null], ['environment_blocks', run => run.process.environment_blocks ?? null],
   ['developer_continue', run => run.tokens.turns.by_rule.continue ?? 0],
   ['developer_decisions', run => run.tokens.turns.count - (run.tokens.turns.by_rule.continue ?? 0)],
   ['source_media', run => run.content.source_media], ['arr_bytes', run => run.content.arr_bytes], ['new_media', run => run.content.new_media],

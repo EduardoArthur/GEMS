@@ -121,3 +121,15 @@ runs/.gems-cache/<sha>/   GEMS extraído por commit
 - **R0.2** corpus: jogos e templates de destino com roteiro de entrada e oráculo de traço.
 - **R0.4** linha de base: N ≥ 3 execuções por célula com `gems.ref: 0809196`.
 - **R0.5** codificação de falhas sobre `turns.jsonl` e `agent-logs/`.
+
+## Comparação entre versões do GEMS
+
+O agente roteirizado opera tanto a CLI de `0809196` quanto a versão com o registro de ambiente (Fase 1): ele detecta `environment_policy` na configuração instalada e usa `gems status --full` quando disponível. As especificações `example-scripted-baseline.json` e `example-scripted-env-failure-baseline.json` rodam os mesmos cenários contra `0809196`; rode as quatro e gere o relatório para comparar:
+
+```shell
+node research/harness/bin/gems-harness.js run research/experiments/example-scripted-env-failure-baseline.json
+node research/harness/bin/gems-harness.js run research/experiments/example-scripted-env-failure.json
+node research/harness/bin/gems-harness.js report research/experiments/runs
+```
+
+Quando o GEMS registra um `environment_block`, o desenvolvedor roteirizado encerra a execução com `environment-block`: corrigir a máquina é tarefa de uma pessoa.

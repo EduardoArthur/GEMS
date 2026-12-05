@@ -27,8 +27,8 @@
       "depends_on": ["first-playable"],
       "paths": [],
       "technical_checks": [
-        { "id": "build", "kind": "build", "procedure": "Build and package the approved platform configuration and record the candidate identity", "command": ["replace-with-build-executable", "replace-with-build-argument"] },
-        { "id": "candidate-smoke", "kind": "test", "procedure": "Run the approved reference scenarios on the packaged candidate and record the observations", "command": ["replace-with-test-executable", "replace-with-test-argument"] }
+        { "id": "build", "kind": "build", "procedure": "Build and package the approved platform configuration and record the candidate identity", "uses": "release-build" },
+        { "id": "candidate-smoke", "kind": "test", "procedure": "Run the approved reference scenarios on the packaged candidate and record the observations", "uses": "scenario-test" }
       ]
     }
   ],

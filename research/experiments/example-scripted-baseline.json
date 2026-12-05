@@ -1,0 +1,38 @@
+{
+  "id": "example-scripted-baseline",
+  "label": "happy@0809196",
+  "description": "Same scripted run against the GEMS build before Phase 1 (commit 0809196).",
+  "game": "mini-snake",
+  "repetitions": 1,
+  "outputDir": "runs",
+  "gems": {
+    "ref": "0809196"
+  },
+  "source": {
+    "path": "fixtures/mini-snake/source",
+    "engine": "gamemaker-2026",
+    "version": "2024.13"
+  },
+  "target": {
+    "engine": "godot-4",
+    "version": "4.3",
+    "platform": "Windows desktop",
+    "template": "fixtures/mini-snake/template"
+  },
+  "agent": {
+    "runtime": "scripted"
+  },
+  "scripted": {
+    "scenario": "happy"
+  },
+  "install": {
+    "profile": "standard"
+  },
+  "policy": {
+    "language": "pt"
+  },
+  "budget": {
+    "maxTurns": 30,
+    "maxMinutes": 10
+  }
+}

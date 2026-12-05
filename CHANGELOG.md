@@ -10,3 +10,5 @@
 - Reinstall from an npm archive while keeping migration history, output artifacts, existing agent definitions, and local project instructions.
 - Generate an engine-specific `.gitignore` when the destination lacks one. The Unreal rules cover generated Visual Studio solutions and allow prebuilt plugin binaries to be versioned.
 - Keep the CLI, engine extension guide, npm release instructions, and architecture records focused on the GEMS migration workflow.
+- Keep build, test and preflight commands in `migration-environment.json`, verify them with `gems env check` before planning, and route environment failures without replanning. Plans reference those commands with `uses`.
+- Classify failed checks (`environment`, `import`, `compile`, `test`, `unknown`) with a log summary, stop a failure that repeats after a correction, keep unchanged units after a replan, and bound replanning with `max_replans`. Run Windows `.cmd` and `.bat` commands through the shell. `gems status` is compact by default (`--full` for the complete state).

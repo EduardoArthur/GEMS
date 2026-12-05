@@ -83,9 +83,14 @@ actions:
     Present the collected setup with options to confirm, edit, or cancel. After confirmation, record the
     paths, engines, versions, and platform in `migration-setup.json` under the configured output folder.
     Use `_gems/migration/templates/setup.json`. Reuse confirmed values from any existing setup and
-    confirm changes before editing it. Recommend the diagnosis workflow next.
+    confirm changes before editing it.
+    Then ask for the absolute path of the destination engine executable and of any build tool the platform needs.
+    Record them, with the build, test and preflight commands the destination profile's `environment` guidance
+    describes, in `migration-environment.json` using `_gems/migration/templates/environment.json`. Run `gems env check`
+    and show each failure's summary. The developer fixes the machine or the paths; run the check again until it passes.
+    Recommend the diagnosis workflow next.
   status: |
-    Run `gems status --summary` and report the current phase, approval, attempts, and blockers. Use `gems history`
+    Run `gems status` and report the current phase, approval, attempts, and blockers. Use `gems history`
     when the developer asks for past decisions or transitions. If setup is missing, suggest `*init`.
   handoff: |
     Run `gems handoff`. Present the receiving role, records and blockers. For a ready handoff,
@@ -132,8 +137,10 @@ actions:
     Follow the implementation workflow and its `instructions.md`. Dispatch the approved unit to the
     assigned Engine Specialist, who opens and submits their attempt and applies changes. When the final validation attempt
     is prepared, invoke `review-validation` and wait for separate approval before dispatching its checks.
-    Require the first playable observation before expanding scope. For a launch denial, report the environment blocker
-    and keep the existing build and approval. Stop when the launch retry or correction limit is reached. Advance to verification
+    Require the first playable observation before expanding scope. When GEMS reports an `environment_block`, show the
+    developer its summary, have the machine or `migration-environment.json` corrected, run `gems env check`, and then
+    dispatch a new final attempt. An environment failure never needs a new plan. When GEMS reports a repeated failure or
+    a `repair_block`, present the summary and wait for the developer's decision. Advance to verification
     as `gems-orchestrator` only after the handoff contract passes.
   verify: |
     Follow the verification workflow and its `instructions.md`. Give the Equivalence Verifier the

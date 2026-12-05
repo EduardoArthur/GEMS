@@ -2,7 +2,7 @@
 
 ## Prepare the route
 
-1. Record both engine versions, the installed Unreal editor/build locations, the destination `.uproject`, the target platform, and whether the source can be observed in a read-only snapshot. Reuse existing source tests as reference material. Resolve missing executables and export capabilities before approving the plan.
+1. Record both engine versions, the destination `.uproject`, the target platform, and whether the source can be observed in a read-only snapshot. Put the Unreal editor and `RunUAT` locations and the build and test commands in `migration-environment.json` and run `gems env check` before planning. Reuse existing source tests as reference material.
 2. Map the relevant `.gd` or C# scripts to Unreal scripts or C++ classes with equivalent responsibilities. Map engine-owned settings and bindings from `project.godot`, scenes, and resources to the corresponding Unreal configuration. List portable files separately.
 3. Derive reference scenarios from the mapped source behavior. Use matched inputs and state for comparison. For criteria that measure timing, establish the precision of the observation method before approving a tolerance.
 
@@ -18,4 +18,4 @@
 
 ## Handoff
 
-Use `gems status --summary` to get the current candidate and attempt IDs. Capture one compact result per execution. Keep only the observations needed for the approved criteria in Standard and retain the requested raw files in Audit. Use `gems evidence bundle` to reference the same run from multiple criteria. The independent Verifier reviews the final candidate's recorded evidence and flags differences and missing observations.
+Use `gems status` to get the current candidate and attempt IDs. Capture one compact result per execution. Keep only the observations needed for the approved criteria in Standard and retain the requested raw files in Audit. Use `gems evidence bundle` to reference the same run from multiple criteria. The independent Verifier reviews the final candidate's recorded evidence and flags differences and missing observations.

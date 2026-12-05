@@ -47,7 +47,7 @@ Reinstallation refreshes the distributed agents, workflows, and managed instruct
 
 | Command | Role | What happens |
 | --- | --- | --- |
-| `*init` | Orchestrator | Confirm the source path, engine versions, and target platform. |
+| `*init` | Orchestrator | Confirm the source path, engine versions, and target platform. Record the destination executables and commands in `migration-environment.json` and run `gems env check`. |
 | `*diagnose` | Source Analyst | Record the source revision, inventory, scenarios, and gaps in route coverage. |
 | `*plan` | Migration Planner | Propose a versioned strategy, units, technical checks, and equivalence criteria. |
 | `*review` | Orchestrator | Show the current plan in chat so the developer can review it at their pace. |
@@ -65,7 +65,7 @@ After `*plan` or `*review`, the Orchestrator presents the strategy, units, check
 
 | Transition | CLI checks | Review with the receiving role |
 | --- | --- | --- |
-| Diagnosis → planning | Required records, valid source directory, reference scenarios for new diagnoses, and declared blockers. | Check whether the planner can reproduce the source scenarios and distinguish unknown behavior from supported behavior. |
+| Diagnosis → planning | Required records, a passing check of the current environment record, valid source directory, reference scenarios for new diagnoses, and declared blockers. | Check whether the planner can reproduce the source scenarios and distinguish unknown behavior from supported behavior. |
 | Planning → implementation | Accepted diagnosis, valid units and dependencies, a mandatory equivalence criterion, and approval of the exact plan content. | Check that the plan covers the reference scenarios and names who owns each engine-specific boundary. |
 | Implementation → verification | Passing current attempts for every unit, matching files, and integrity of recorded technical evidence. | Check whether the verifier can identify the candidate and repeat the required procedures with the available evidence. |
 | Verification → complete | Matching candidate and plan, a result for every criterion, and evidence for passing results. | Review the observations that support the reported equivalence and explain any unresolved divergence. |
@@ -82,11 +82,17 @@ The CLI reads structured JSON for setup, diagnosis, plan approval, attempts, ver
 
 Choose the starting profile in the installer or with `gems install --yes --profile standard` or `--profile audit`. Confirm it in `*init` and carry it into the approved plan. Standard uses focused tests and representative evidence. Audit retains the raw evidence and adds the measurements specified in the plan. The profile governs the work requested from the agents. Both profiles use the same contract rules for approval and required criteria. Existing records without a profile remain valid.
 
-New plans with the `separated-roles` policy designate a `playable_validation_unit` and a `final_validation_unit`. A short editor or development playthrough of one original stage unlocks later units once its evidence is recorded. The final unit depends on all units and runs one build followed by one executable test through `gems attempt run`. The test can cover multiple approved scenarios on that candidate. When a saved diagnosis lacks an authored content inventory, replanning returns to diagnosis to record it.
+New plans with the `separated-roles` policy designate a `playable_validation_unit` and a `final_validation_unit`. A short editor or development playthrough of one original stage unlocks later units once its evidence is recorded. The final unit depends on all units and runs one build followed by one executable test through `gems attempt run`. The plan references both with `"uses"`: the commands themselves live in `migration-environment.json`. The test can cover multiple approved scenarios on that candidate. When a saved diagnosis lacks an authored content inventory, replanning returns to diagnosis to record it.
 
 Before the final build and test, the Orchestrator presents the commands for separate approval in chat. The approval binds the attempt ID, approved plan content, and candidate file hashes. A new attempt or changed inputs require a new review. Collect any display or audio observations planned for delivery during this validation.
 
-After three unsuccessful attempts at the same unit, GEMS records a repair block. Review the evidence and use `gems attempt allow-retry` after the developer authorizes another correction. A launch permission error such as `spawn EPERM` means the check never started. Keep the current approval and successful build. After resolving the execution environment, use `gems attempt run … --retry-launch` once on the same check.
+### Environment record and failure routing
+
+`migration-environment.json` lists the tool executables and the exact build, test and preflight commands for this machine. Use `_gems/migration/templates/environment.json` and the destination profile's `environment` guidance. `gems env check` locates every executable, checks tool versions, runs the preflight commands (for example a headless project import) and prints a short summary of each failure. The diagnosis cannot be handed off until the current record passes. Correcting a path or an interpreter changes only this record: run the check again and approve the validation again, and the plan stays approved. Windows `.cmd` and `.bat` commands run through the shell automatically.
+
+Every failed build, test or preflight carries a `failure_class` (`environment`, `import`, `compile`, `test` or `unknown`), a signature and a summary of the log lines that matter. GEMS routes `environment` failures itself: the attempt closes with an `environment_block`, replanning is refused, and the next final attempt waits for a passing `gems env check`. Other failures follow the implementer's `autofix` or `replan` decision. The same failure signature after a correction, or three unsuccessful attempts at one unit, records a repair block; use `gems attempt allow-retry` after the developer authorizes another correction.
+
+When a new revision is approved after `gems replan`, units whose definition did not change keep their passed attempts (`carried_units`); the others are implemented again. `max_replans` in the project configuration (2 by default) limits replanning until the developer explicitly decides to continue with `--override-budget`.
 
 The Verifier reviews the recorded results for the candidate and flags gaps as inconclusive. The CLI requires a matching report submission before it accepts delivery. These checks govern the GEMS command and record paths. The assistant host controls filesystem and terminal access. For research reporting, see the [Prometheus implementation deviations](docs/prometheus-implementation-deviations.md).
 
@@ -128,8 +134,9 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 
 | Command | Purpose |
 | --- | --- |
-| `gems status` | Show the current phase, approval, attempts, and contract blockers. |
-| `gems status --summary` | Show the phase, candidate, attempt IDs and blockers without file fingerprints or evidence lists. |
+| `gems status [--full]` | Show the phase, candidate, attempt IDs, environment and repair blocks, and contract blockers. `--full` prints the complete state with file fingerprints and evidence. |
+| `gems env check` | Verify `migration-environment.json`: executables, tool versions and preflight commands. Exit status 1 means a failure. |
+| `gems env show` | Show the environment record and whether its last check is current. |
 | `gems history [--phase <phase>]` | Read recorded events, optionally by phase. |
 | `gems validate` | Check the current contract. Exit status 1 means the transition has blockers. |
 | `gems handoff [--format json]` | Preview the current transition, receiving role, records, and blockers. Default output is Markdown. Exit status 1 means the handoff is blocked. |
@@ -139,13 +146,13 @@ For an existing local Codex session, provide a selected log and explicit bounds,
 | `gems attempt start --unit <id> --actor <name>` | Open an attempt and record the planned files before editing. |
 | `gems attempt review-validation <id>` | Show the final build and test commands and approval hash. |
 | `gems attempt approve-validation <id> --digest <sha256> --actor <name>` | Record the developer's approval of that attempt's final checks. |
-| `gems attempt run <id> --check <id> --actor <name>` | Execute an approved build or test and record its result. Use `--retry-launch` after resolving a denied launch. |
+| `gems attempt run <id> --check <id> --actor <name>` | Execute an approved build or test and record its result, failure class and log summary. Legacy plans with inline commands can use `--retry-launch` after resolving a denied launch. |
 | `gems attempt allow-retry --reason <text> --actor <name>` | Record the developer's decision to continue after a repair block. |
 | `gems attempt finish <id> --actor <name>` | Register the outcome from `attempts/<id>.json` in the output folder. |
 | `gems verification submit --actor gems-equivalence-verifier` | Register the Verifier's report for the exact candidate. |
 | `gems resume` | Find any open attempt and inspect changes to its planned files. |
 | `gems attempt abandon <id> --reason <text> --actor <name>` | Close an incomplete attempt and preserve the files. If partial files changed, review them and then pass `--reconciled`. |
-| `gems replan --reason <text> --actor <name>` | Return to planning, or diagnosis if its inputs changed. |
+| `gems replan --reason <text> --actor <name> [--override-budget]` | Return to planning, or diagnosis if its inputs changed. Unchanged units keep their passed attempts once the new revision is approved. |
 
 Run commands from the destination root. If `gems` is off PATH after installation through `npm exec`, use `node "<runtime.entry>" <command>` with the entry in `_gems/_config/project-config.yaml`. If that package location moved, rerun the installer with the archive to refresh it.
 

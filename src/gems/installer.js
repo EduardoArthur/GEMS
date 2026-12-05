@@ -8,7 +8,7 @@ import { GitignoreGenerator } from '../../tools/installer/lib/gitignore-generato
 import { ModuleManager } from '../../tools/installer/lib/module-manager.js';
 import { EngineProfileManager, supportedEngines } from './engine-profiles.js';
 import { MigrationState } from './migration-state.js';
-import { separatedExecution } from './technical-checks.js';
+import { separateEnvironment, separatedExecution } from './technical-checks.js';
 
 const sourceDir = fileURLToPath(new URL('./', import.meta.url));
 const installFolder = '_gems';
@@ -117,6 +117,8 @@ export class GemsInstaller {
       target_engine: targetEngine,
       engine_specialists: engineSpecialists,
       execution_policy: separatedExecution,
+      environment_policy: separateEnvironment,
+      max_replans: existing?.max_replans ?? 2,
       runtime: runtimeEntry ? { entry: runtimeEntry } : existing?.runtime,
       settings: {
         ...existing?.settings,

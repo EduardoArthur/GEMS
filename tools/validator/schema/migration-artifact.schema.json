@@ -4,10 +4,11 @@
   "type": "object",
   "required": ["kind"],
   "properties": {
-    "kind": { "enum": ["setup", "diagnosis", "plan", "implementation", "verification"] }
+    "kind": { "enum": ["setup", "environment", "diagnosis", "plan", "implementation", "verification"] }
   },
   "allOf": [
     { "if": { "properties": { "kind": { "const": "setup" } } }, "then": { "$ref": "#/$defs/setup" } },
+    { "if": { "properties": { "kind": { "const": "environment" } } }, "then": { "$ref": "#/$defs/environment" } },
     { "if": { "properties": { "kind": { "const": "diagnosis" } } }, "then": { "$ref": "#/$defs/diagnosis" } },
     { "if": { "properties": { "kind": { "const": "plan" } } }, "then": { "$ref": "#/$defs/plan" } },
     { "if": { "properties": { "kind": { "const": "implementation" } } }, "then": { "$ref": "#/$defs/implementation" } },
@@ -20,6 +21,43 @@
     "ids": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
     "outcome": { "enum": ["passed", "failed", "inconclusive"] },
     "validationProfile": { "enum": ["standard", "audit"] },
+    "command": {
+      "type": "array", "minItems": 1,
+      "prefixItems": [{ "$ref": "#/$defs/text" }],
+      "items": { "type": "string" }
+    },
+    "environment": {
+      "required": ["tools", "checks"],
+      "properties": {
+        "kind": { "const": "environment" },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["id", "command"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "command": { "$ref": "#/$defs/command" },
+              "version_args": { "type": "array", "items": { "type": "string" } },
+              "expected_version": { "$ref": "#/$defs/text" },
+              "notes": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["id", "kind", "command"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "kind": { "enum": ["build", "test", "preflight"] },
+              "command": { "$ref": "#/$defs/command" },
+              "timeout_minutes": { "type": "number", "exclusiveMinimum": 0 },
+              "notes": { "$ref": "#/$defs/text" }
+            }
+          }
+        }
+      }
+    },
     "setup": {
       "required": ["source_path", "source_engine", "source_version", "target_engine", "target_version", "platform"],
       "properties": {
@@ -109,11 +147,8 @@
                   "properties": {
                     "id": { "$ref": "#/$defs/id" },
                     "kind": { "enum": ["inspection", "asset-integrity", "playable-observation", "build", "test"] },
-                    "command": {
-                      "type": "array", "minItems": 1,
-                      "prefixItems": [{ "$ref": "#/$defs/text" }],
-                      "items": { "type": "string" }
-                    },
+                    "command": { "$ref": "#/$defs/command" },
+                    "uses": { "$ref": "#/$defs/id" },
                     "procedure": { "$ref": "#/$defs/text" }
                   }
                 }
@@ -150,7 +185,7 @@
         "failure": {
           "type": "object", "required": ["action", "reason"],
           "properties": {
-            "action": { "enum": ["autofix", "replan"] },
+            "action": { "enum": ["autofix", "replan", "environment"] },
             "reason": { "$ref": "#/$defs/text" }
           }
         },

@@ -70,6 +70,8 @@ export function decide(observation, context, policy) {
   const { phase, contract = {} } = state;
   if (phase === 'complete') return { stop: true, reason: 'completed' };
 
+  // Fixing the machine is a human task the harness cannot perform; the run stops and records it.
+  if (state.environment_block) return { stop: true, reason: 'environment-block' };
   if (state.repair_block) {
     if (context.retriesUsed >= policy.maxRetryAuthorizations) return { stop: true, reason: 'repair-block' };
     return { message: text.authorizeRetry(state.repair_block.unit_id), rule: 'authorize-retry' };

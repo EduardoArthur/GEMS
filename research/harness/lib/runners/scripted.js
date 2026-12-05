@@ -72,7 +72,17 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
   };
   const config = yaml.load(await readFile(join(cwd, '_gems', '_config', 'project-config.yaml'), 'utf8'));
   const lead = `gems-${config.engine_specialists.find(item => item.action === 'implement').id}`;
-  const state = await required(['status']);
+  // GEMS builds after 0809196 keep commands in migration-environment.json and print a compact status by default.
+  const separateEnvironment = config.environment_policy === 'separate';
+  const full = await cli(['status', '--full']);
+  const state = full.exitCode === 0 && full.value ? full.value : await required(['status']);
+  const commands = { build: buildCommand(), test: testCommand(relative(cwd, sourceDir).split(sep).join('/')) };
+  const verifyEnvironment = async broken => {
+    await put('migration-environment.json', environmentRecord(commands, broken));
+    const check = await cli(['env', 'check', '--actor', orchestrator]);
+    if (check.value?.passed) return null;
+    return `Environment check failed for ${check.value?.failures?.join(', ') ?? 'the record'}: ${check.value?.results?.find(item => item.outcome !== 'passed')?.summary?.[0] ?? check.error}`;
+  };
   const asks = {
     advance: /avan[cç]ar|advance/i.test(prompt),
     plan: /Aprovo (r\d+)\s*$|I approve (r\d+)\s*$/m.exec(prompt),
@@ -95,7 +105,15 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
       target_engine: spec.target.engine, target_version: spec.target.version,
       platform: spec.target.platform, validation_profile: spec.install.profile
     });
-    return 'Setup recorded. Next step: *diagnose.';
+    const problem = separateEnvironment ? await verifyEnvironment(scenario === 'env-failure') : null;
+    return problem ? `Setup recorded. ${problem}` : 'Setup recorded. Next step: *diagnose.';
+  }
+
+  if (separateEnvironment && (state.environment_block || !state.environment_check?.passed)) {
+    // Stands for the developer giving the correct path after reading the check summary.
+    const problem = await verifyEnvironment(false);
+    if (problem) return problem;
+    if (state.environment_block) return 'The environment check passes again. Ready for a new final attempt.';
   }
 
   if (state.phase === 'diagnosis') {
@@ -118,7 +136,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
     }
     const revision = previous ? `r${Number(previous.revision.slice(1)) + 1}` : 'r1';
     const diagnosis = await readJson(output('migration-diagnosis.json'));
-    await put('migration-plan.json', buildPlan({ revision, diagnosis, setup, scenario }));
+    await put('migration-plan.json', buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, commands }));
     const review = await required(['plan', 'review', '--format', 'json']);
     return `Plan ${revision} is ready for review (SHA-256 ${review.digest}). Reply "Aprovo ${revision}" to approve it.`;
   };
@@ -192,16 +210,47 @@ function targetFor(item) {
   return item.kind === 'map' ? `levels/${basename(item.path, extname(item.path))}.tres` : `assets/${basename(item.path)}`;
 }
 
-function buildPlan({ revision, diagnosis, setup, scenario }) {
+const missingEngine = ['gems-harness-missing-engine', '--export-release'];
+
+function buildCommand() {
+  return [process.execPath, '-e', 'require("node:fs").accessSync("scripts/snake.gd")'];
+}
+
+/** Passes when every source media file has a byte-identical copy under assets/ in the destination. */
+function testCommand(sourcePath) {
+  return [process.execPath, '-e', [
+    'const fs=require("node:fs"),p=require("node:path"),c=require("node:crypto");',
+    'const h=f=>c.createHash("sha256").update(fs.readFileSync(f)).digest("hex");',
+    'const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(p.join(d,e.name)):[p.join(d,e.name)]);',
+    `const media=walk(${JSON.stringify(sourcePath)}).filter(f=>/\\.(png|jpg|wav|ogg|mp3)$/i.test(f));`,
+    'process.exit(media.every(f=>{const t=p.join("assets",p.basename(f));return fs.existsSync(t)&&h(t)===h(f);})?0:1);'
+  ].join('')];
+}
+
+function environmentRecord(commands, broken) {
+  return {
+    kind: 'environment',
+    tools: [{ id: 'engine', command: [process.execPath], version_args: ['--version'] }],
+    checks: [
+      { id: 'project-load', kind: 'preflight', command: [process.execPath, '-e', ''] },
+      { id: 'release', kind: 'build', command: broken ? missingEngine : commands.build },
+      { id: 'scenario', kind: 'test', command: commands.test }
+    ]
+  };
+}
+
+function buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, commands }) {
   const content = diagnosis.authored_content;
-  const assets = content.filter(item => item.kind === 'asset');
   const brokenEnvironment = scenario === 'env-failure' && revision === 'r1';
-  const check = assets.map(item => `h(${JSON.stringify(targetFor(item))})===${JSON.stringify(item.sha256)}`).join('&&') || 'true';
-  const test = [
-    'const fs=require("node:fs");const c=require("node:crypto");',
-    'const h=p=>c.createHash("sha256").update(fs.readFileSync(p)).digest("hex");',
-    `process.exit(${check}?0:1);`
-  ].join('');
+  const checks = separateEnvironment
+    ? [
+      { id: 'build', kind: 'build', procedure: 'Export the release candidate.', uses: 'release' },
+      { id: 'scenario', kind: 'test', procedure: 'Compare the delivered assets with the source files.', uses: 'scenario' }
+    ]
+    : [
+      { id: 'build', kind: 'build', procedure: 'Export the release candidate.', command: brokenEnvironment ? missingEngine : commands.build },
+      { id: 'scenario', kind: 'test', procedure: 'Compare the delivered assets with the source files.', command: commands.test }
+    ];
   return {
     kind: 'plan', revision, validation_profile: setup.validation_profile,
     strategy: 'Port the first room with its original assets, then deliver one build and one scenario test.',
@@ -218,13 +267,7 @@ function buildPlan({ revision, diagnosis, setup, scenario }) {
       },
       {
         id: 'delivery', depends_on: ['first-playable'], paths: [],
-        technical_checks: [
-          {
-            id: 'build', kind: 'build', procedure: 'Export the release candidate.',
-            command: brokenEnvironment ? ['gems-harness-missing-engine', '--export-release'] : [process.execPath, '-e', 'require("node:fs").accessSync("scripts/snake.gd")']
-          },
-          { id: 'scenario', kind: 'test', procedure: 'Compare the delivered assets with the source hashes.', command: [process.execPath, '-e', test] }
-        ]
+        technical_checks: checks
       }
     ],
     criteria: [{

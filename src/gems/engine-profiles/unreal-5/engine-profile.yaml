@@ -72,5 +72,10 @@ migration_guidance:
     - Edit native assets through supported editor workflows where needed. Use Play In Editor for the first playable observation and record the Unreal target and build configuration for final validation.
   target_verification:
     - Verify the scoped runtime behavior and any Unreal configuration the approved scenario exercises. Record the tested build target, editor or packaged context, and observations.
+  environment:
+    - "Tools: `Engine/Binaries/Win64/UnrealEditor-Cmd.exe` and `Engine/Build/BatchFiles/RunUAT.bat` of the installed engine; the version is in `Engine/Build/Build.version`. GEMS runs `.bat` files through the Windows shell."
+    - "Preflight: build the editor target once (`Engine/Build/BatchFiles/Build.bat <Project>Editor Win64 Development -Project=<uproject> -WaitMutex`) to confirm the C++ toolchain before planning."
+    - "Build: `RunUAT.bat BuildCookRun -project=<uproject> -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -archive -archivedirectory=<dir> -unattended`."
+    - "Test: automation tests through `UnrealEditor-Cmd.exe <uproject> -ExecCmds=\"Automation RunTests <filter>;Quit\" -unattended -nullrhi`, or a packaged smoke test that exits with a status code."
   consult_when:
     - An approved unit crosses native and Blueprint behavior, depends on a plugin or replication, or requires editor actions that cannot be verified from the source files.

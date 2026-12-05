@@ -11,7 +11,7 @@ import { withSandbox } from '../helpers/sandbox.js';
 const repository = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const fixtures = join(repository, 'research', 'experiments', 'fixtures', 'mini-snake');
 
-test('runs a scripted migration end to end and records the replanning caused by a missing executable', { timeout: 300000 }, async () => {
+test('runs a scripted migration end to end and catches a missing executable before planning', { timeout: 300000 }, async () => {
   await withSandbox(async ({ path }) => {
     const specFile = join(path, 'spec.json');
     await writeFile(specFile, JSON.stringify({
@@ -24,12 +24,13 @@ test('runs a scripted migration end to end and records the replanning caused by 
 
     assert.equal(record.outcome.reason, 'completed');
     assert.equal(record.process.final_phase, 'complete');
-    assert.equal(record.process.replans, 1);
-    assert.match(record.process.replan_reasons[0], /ENOENT/);
-    assert.deepEqual(record.process.check_failures, { launch: 1 });
-    assert.deepEqual(record.process.attempts_by_unit, { 'first-playable': 2, delivery: 2 });
-    assert.equal(record.process.plan_approvals, 2);
-    assert.equal(record.tokens.turns.by_rule['accept-replan'], 1);
+    // The executable is in migration-environment.json, so gems env check catches it during setup.
+    assert.equal(record.process.replans, 0);
+    assert.equal(record.process.environment_checks_failed, 1);
+    assert.deepEqual(record.process.check_failures, {});
+    assert.deepEqual(record.process.attempts_by_unit, { 'first-playable': 1, delivery: 1 });
+    assert.equal(record.process.plan_approvals, 1);
+    assert.equal(record.tokens.turns.by_rule['accept-replan'], undefined);
     assert.ok(record.tokens.turns.total_tokens > 0);
     assert.deepEqual(record.tokens.turns.by_phase.planning.turns > 0, true);
     assert.equal(record.content.source_media, 3);

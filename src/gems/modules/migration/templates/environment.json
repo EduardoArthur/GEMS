@@ -1,0 +1,31 @@
+{
+  "kind": "environment",
+  "tools": [
+    {
+      "id": "engine",
+      "command": ["replace-with-absolute-path-to-the-destination-engine-executable"],
+      "version_args": ["--version"],
+      "expected_version": "replace-with-the-version-confirmed-in-setup",
+      "notes": "Use the console or command-line build of the editor where the engine ships one."
+    }
+  ],
+  "checks": [
+    {
+      "id": "project-load",
+      "kind": "preflight",
+      "command": ["replace-with-absolute-path-to-the-destination-engine-executable", "replace-with-headless-load-arguments"],
+      "timeout_minutes": 10,
+      "notes": "Open the destination once without a window, importing its resources. Use the destination profile's environment guidance."
+    },
+    {
+      "id": "release-build",
+      "kind": "build",
+      "command": ["replace-with-absolute-path-to-the-build-executable", "replace-with-build-argument"]
+    },
+    {
+      "id": "scenario-test",
+      "kind": "test",
+      "command": ["replace-with-absolute-path-to-the-test-executable", "replace-with-test-argument"]
+    }
+  ]
+}

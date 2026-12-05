@@ -1,10 +1,11 @@
-import { separatedExecution, technicalKinds } from './technical-checks.js';
+import { createHash } from 'node:crypto';
+import { separateEnvironment, separatedExecution, technicalKinds } from './technical-checks.js';
 
 export const handoffs = {
   diagnosis: {
     next: 'planning', recipient: 'Migration Planner',
-    artifacts: ['migration-setup.json', 'migration-diagnosis.json'],
-    checks: 'Project setup, source directory, diagnosis coverage, reference scenarios, and unresolved blockers.'
+    artifacts: ['migration-setup.json', 'migration-environment.json', 'migration-diagnosis.json'],
+    checks: 'Project setup, a passing environment check, source directory, diagnosis coverage, reference scenarios, and unresolved blockers.'
   },
   planning: {
     next: 'implementation', recipient: 'Engine Specialist',
@@ -65,7 +66,34 @@ export function unitScope(units, unitId) {
   return scope;
 }
 
-function validateUnits({ units, final_validation_unit: finalId, playable_validation_unit: playableId }, artifacts, separateRoles, newPlan) {
+/**
+ * Digest of everything that defines a unit's work. A replanned unit with the same digest and carried
+ * dependencies keeps its passed attempt.
+ */
+export function unitDigests(plan) {
+  return Object.fromEntries(plan.units.map(unit => {
+    const mappings = (plan.content_mappings ?? []).filter(mapping => mapping.unit_id === unit.id)
+      .sort((a, b) => a.source_id.localeCompare(b.source_id));
+    const body = {
+      id: unit.id, description: unit.description ?? null, depends_on: [...unit.depends_on].sort(), paths: [...unit.paths].sort(),
+      technical_checks: unit.technical_checks, content_mappings: mappings,
+      playable: unit.id === plan.playable_validation_unit, final: unit.id === plan.final_validation_unit
+    };
+    return [unit.id, createHash('sha256').update(JSON.stringify(body)).digest('hex')];
+  }));
+}
+
+function validateEnvironmentReference(check, environment, unitId) {
+  if (check.command) {
+    throw new Error(`Check ${check.id} in unit ${unitId} declares a command. Put the command in migration-environment.json and reference it with "uses", so environment fixes do not require a new plan.`);
+  }
+  if (!check.uses) throw new Error(`Reference an environment ${check.kind} check with "uses" in check ${check.id} of unit ${unitId}.`);
+  const entry = environment?.checks.find(item => item.id === check.uses);
+  if (!entry) throw new Error(`Check ${check.id} uses ${check.uses}, which is missing from migration-environment.json.`);
+  if (entry.kind !== check.kind) throw new Error(`Check ${check.id} is a ${check.kind} check but uses the ${entry.kind} check ${check.uses}.`);
+}
+
+function validateUnits({ units, final_validation_unit: finalId, playable_validation_unit: playableId }, artifacts, separateRoles, newPlan, environment) {
   const indexed = indexBy(units, 'id', 'unit');
   const active = new Set();
   const visited = new Set();
@@ -119,7 +147,9 @@ function validateUnits({ units, final_validation_unit: finalId, playable_validat
       if (check.kind === 'playable-observation' && (unit.id !== playableId || check.command)) {
         throw new Error('The playable observation belongs to the first playable unit and uses no executable check command.');
       }
-      if (separateRoles && technical && !check.command) throw new Error(`Give validation check ${check.id} an executable command.`);
+      if (!technical && check.uses) throw new Error(`Only build and test checks may use environment checks: ${check.id}.`);
+      if (technical && environment !== undefined) validateEnvironmentReference(check, environment, unit.id);
+      if (separateRoles && technical && !check.command && !check.uses) throw new Error(`Give validation check ${check.id} an executable command.`);
       if (separateRoles && !technical && check.command) throw new Error(`Only build and test checks may declare commands: ${check.id}.`);
     }
     if (unit.id === playableId && unit.technical_checks.filter(check => check.kind === 'playable-observation').length !== 1) {
@@ -181,6 +211,16 @@ export class MigrationContracts {
     if (!state.diagnosis && this.artifacts.config.execution_policy === separatedExecution && !diagnosis.data.authored_content) {
       throw new Error('Record authored_content in diagnosis. Use an empty array only when no authored content is in scope.');
     }
+    if (!state.diagnosis && this.artifacts.config.environment_policy === separateEnvironment) {
+      const environment = await this.artifacts.read('environment');
+      const check = state.environment_check;
+      if (check?.digest !== environment.digest) {
+        throw new Error('Run gems env check for the current migration-environment.json before planning.');
+      }
+      if (!check.passed) {
+        throw new Error(`The environment check failed for ${check.failures.join(', ')}. Fix the machine or migration-environment.json and run gems env check again.`);
+      }
+    }
     const input = { setup: setup.digest, diagnosis: diagnosis.digest, source_revision: diagnosis.data.source_revision };
     if (setup.data.validation_profile) input.validation_profile = setup.data.validation_profile;
     if (state.diagnosis && (input.setup !== state.diagnosis.setup || input.diagnosis !== state.diagnosis.diagnosis)) {
@@ -199,7 +239,11 @@ export class MigrationContracts {
     const policy = approved ? state.approval?.execution_policy : this.artifacts.config.execution_policy;
     const strict = policy === separatedExecution;
     const newPlan = !approved && strict && (state.phase === 'planning' || state.approval?.digest !== plan.digest);
-    validateUnits(plan.data, this.artifacts, strict, newPlan);
+    let environment;
+    if (newPlan && this.artifacts.config.environment_policy === separateEnvironment) {
+      environment = (await this.artifacts.read('environment')).data;
+    }
+    validateUnits(plan.data, this.artifacts, strict, newPlan, environment);
     const criteria = indexBy(plan.data.criteria, 'id', 'criterion');
     if (newPlan || plan.data.playable_validation_unit || plan.data.content_mappings) {
       const { data } = await this.artifacts.read('diagnosis');

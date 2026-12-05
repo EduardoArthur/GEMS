@@ -1,6 +1,6 @@
 # Verify equivalence
 
-1. The Orchestrator identifies the candidate with `gems status --summary` and dispatches verification with the approved criteria, source reference, package and existing technical evidence. Use a separate Verifier session where supported.
+1. The Orchestrator identifies the candidate with `gems status` and dispatches verification with the approved criteria, source reference, package and existing technical evidence. Use a separate Verifier session where supported.
 2. The Equivalence Verifier evaluates the evidence from final validation for this exact candidate. Record every criterion in `migration-verification.json` using `../../templates/verification.json`. Use `passed` for a match within tolerance, `failed` for a reliably observed divergence, and `inconclusive` for insufficient evidence. Include the candidate context, inputs, method, and evidence paths. Submit with `gems verification submit --actor gems-equivalence-verifier`.
 3. The Orchestrator presents the submitted findings and records the delivery decision through `gems handoff` and `gems advance --phase verification --actor gems-orchestrator`. A mandatory failure or evidence gap blocks delivery. Present the specific cause to the developer before opening a new approved cycle. Use `gems replan --reason <reason> --actor gems-orchestrator` when the strategy or scope needs revision.
 

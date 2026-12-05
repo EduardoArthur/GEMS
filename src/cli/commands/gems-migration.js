@@ -37,9 +37,28 @@ function printHandoff(report, format) {
 
 export function registerMigrationCommands(program) {
   program.command('status')
-    .description('Show the current migration phase, approval, and blockers')
-    .option('--summary', 'Show a compact status without attempt evidence or file hashes')
-    .action(async ({ summary }) => print(await (await Migration.load()).status(summary)));
+    .description('Show the current migration phase, approval, attempts, and blockers')
+    .option('--full', 'Include the complete recorded state with file fingerprints and evidence')
+    .addOption(new Option('--summary', 'Compact status (the default)').hideHelp())
+    .action(async ({ full }) => print(await (await Migration.load()).status(!full)));
+
+  const env = program.command('env').description('Record and verify how this machine builds and tests the destination');
+  env.command('check')
+    .description('Locate every executable, check tool versions and run preflight commands from migration-environment.json')
+    .option('--actor <name>', 'Person or agent recording the check', 'gems-orchestrator')
+    .action(async ({ actor }) => {
+      const result = await (await Migration.load()).checkEnvironment(actor);
+      print(result);
+      if (!result.passed) process.exitCode = 1;
+    });
+  env.command('show')
+    .description('Show the environment record and the last recorded check')
+    .action(async () => {
+      const migration = await Migration.load();
+      const { data, digest } = await migration.artifacts.read('environment');
+      const { state } = await migration.state.current();
+      print({ environment: data, digest, last_check: state.environment_check ?? null, current: state.environment_check?.digest === digest });
+    });
 
   program.command('history')
     .description('Show recorded migration events in sequence')
@@ -145,7 +164,8 @@ export function registerMigrationCommands(program) {
     .description('Return to planning or diagnosis and require a new approval')
     .requiredOption('--reason <text>', 'Reason for returning to an earlier phase')
     .requiredOption('--actor <name>', 'Person or agent recording the decision')
-    .action(async ({ reason, actor }) => print(await (await Migration.load()).replan(reason, actor)));
+    .option('--override-budget', 'Record the developer’s explicit decision to replan beyond the configured budget')
+    .action(async ({ reason, actor, overrideBudget }) => print(await (await Migration.load()).replan(reason, actor, Boolean(overrideBudget))));
 
   const attempt = program.command('attempt').description('Register implementation attempts');
 

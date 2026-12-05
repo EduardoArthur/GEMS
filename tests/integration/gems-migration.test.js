@@ -13,7 +13,7 @@ import { collectUsage, importUsage, summarizeUsage } from '../../src/gems/token-
 import { checkpointUsage, migrationUsageReport, trackCodexUsage } from '../../src/gems/automatic-usage.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
-async function fixture(root, { separated = false } = {}) {
+async function fixture(root, { separated = false, environment = false } = {}) {
   const destination = join(root, 'destination');
   const source = join(root, 'source');
   await mkdir(source);
@@ -21,12 +21,12 @@ async function fixture(root, { separated = false } = {}) {
   await writeFile(join(source, 'project.godot'), 'source fixture\n');
   await writeFile(join(destination, 'Game.uproject'), '{}\n');
   await installGems({ yes: true, ide: 'none' }, destination);
-  if (!separated) {
-    const configPath = join(destination, '_gems', '_config', 'project-config.yaml');
-    const config = yaml.load(await readFile(configPath, 'utf8'));
-    delete config.execution_policy;
-    await writeFile(configPath, yaml.dump(config));
-  }
+  // These tests cover migrations approved before the environment record; the environment tests opt in.
+  const configPath = join(destination, '_gems', '_config', 'project-config.yaml');
+  const config = yaml.load(await readFile(configPath, 'utf8'));
+  if (!separated) delete config.execution_policy;
+  if (!environment) delete config.environment_policy;
+  await writeFile(configPath, yaml.dump(config));
   const put = async (name, value) => {
     const path = join(destination, '_gems-output', name);
     await mkdir(dirname(path), { recursive: true });
@@ -634,6 +634,13 @@ test('walks the installed workflows, preserves approval across reloads and valid
     assert.deepEqual(await updated.replan('Inventory the original stage after upgrading.', 'gems-orchestrator'), { phase: 'diagnosis' });
     assert.match((await updated.validate()).blockers.join(), /Record authored_content in diagnosis/);
     await put('migration-diagnosis.json', { ...diagnosis, authored_content: [] });
+    // The reinstall enabled the environment record, so the new diagnosis needs a passing environment check.
+    assert.match((await updated.validate()).blockers.join(), /Missing output artifact: migration-environment.json/);
+    await put('migration-environment.json', {
+      kind: 'environment', tools: [{ id: 'node', command: [process.execPath], version_args: ['--version'] }], checks: []
+    });
+    assert.match((await updated.validate()).blockers.join(), /Run gems env check/);
+    assert.equal((await updated.checkEnvironment('gems-orchestrator')).passed, true);
     assert.equal((await updated.validate()).passed, true);
   }, 'gems-workflows');
 });

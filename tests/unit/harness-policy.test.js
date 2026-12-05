@@ -24,6 +24,11 @@ test('stops on completion and when the GEMS state cannot be read', () => {
   assert.deepEqual(decide({ state: null }, context, policy), { stop: true, reason: 'gems-state-unavailable' });
 });
 
+test('stops for an environment block, which only a person can fix', () => {
+  const blocked = observation({ phase: 'implementation', environment_block: { check_id: 'build' }, repair_block: { unit_id: 'delivery' } });
+  assert.deepEqual(decide(blocked, context, policy), { stop: true, reason: 'environment-block' });
+});
+
 test('authorizes a bounded number of retries after a repair block', () => {
   const blocked = observation({ phase: 'implementation', repair_block: { unit_id: 'delivery' } });
   assert.equal(decide(blocked, context, policy).rule, 'authorize-retry');

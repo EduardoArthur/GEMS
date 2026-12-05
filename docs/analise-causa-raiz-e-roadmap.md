@@ -466,6 +466,30 @@ Tamanho relativo: P (até 3 dias), M (1 a 2 semanas), G (3 semanas ou mais).
 | R1.5 | Detector de laço e orçamento de replanejamentos | P | Laços com a mesma assinatura ≤ 1 |
 | R1.6 | Saídas compactas por padrão, com `--full` sob demanda | P | Tokens por chamada de CLI |
 
+**Situação: R1.1 a R1.6 implementados** na working tree a partir de `0809196`, ainda sem commit.
+
+| Item | Como ficou |
+| --- | --- |
+| R1.1 | `migration-environment.json` guarda ferramentas e comandos de build, teste e preflight. Planos novos referenciam os comandos com `uses` e são recusados se trouxerem comandos embutidos. A aprovação de validação inclui os comandos resolvidos, então corrigir o ambiente pede nova aprovação de validação, não um novo plano. |
+| R1.2 | `gems env check` localiza executáveis, confere versões e roda os preflights. O diagnóstico só passa para o planejamento com uma checagem aprovada do registro atual. Os perfis de engine ganharam um guia `environment` com ferramenta, preflight, build e teste. |
+| R1.3 | `failure-classes.js` classifica falhas por código de lançamento e por padrões do log, com assinatura e resumo. `finish` encaminha falhas de ambiente para um `environment_block` mesmo que o agente peça replanejamento; o replanejamento fica recusado enquanto o bloqueio existir. `.cmd` e `.bat` rodam pelo shell no Windows. |
+| R1.4 | Cada aprovação registra o digest de cada unidade. Após `gems replan`, a nova revisão mantém as tentativas aprovadas das unidades inalteradas (`carried_units`). |
+| R1.5 | A mesma assinatura de falha depois de uma correção bloqueia a unidade na hora. `max_replans` (padrão 2) exige `--override-budget` com decisão explícita do desenvolvedor. |
+| R1.6 | `gems status` é compacto por padrão; resultados de checagem trazem um resumo do log em vez de exigir a leitura do log bruto. |
+
+**Medição no harness, sem modelo (cenário `env-failure`, executável de build inexistente):**
+
+| Métrica | GEMS `0809196` | Fase 1 |
+| --- | ---: | ---: |
+| Replanejamentos | 1 | 0 |
+| Tentativas de implementação | 4 | 2 |
+| Aprovações de plano | 2 | 1 |
+| Aprovações de validação | 2 | 1 |
+| Turnos do desenvolvedor | 16 | 11 |
+| Onde a falha apareceu | Build final | `gems env check`, na configuração |
+
+No caminho sem falha, as duas versões têm os mesmos 11 turnos. Os tokens desses cenários são sintéticos e não medem custo real; a magnitude com agentes LLM depende da linha de base (R0.4).
+
 ### Fase 2 — Validação incremental barata
 
 | ID | Entrega | Tam. | Hipótese e métrica |
