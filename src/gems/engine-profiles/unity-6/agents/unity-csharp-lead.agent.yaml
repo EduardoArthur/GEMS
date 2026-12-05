@@ -41,10 +41,13 @@ capabilities:
     goal: Port one approved unit with its original content, passing the quick check.
     knowledge:
       - "`_gems/migration/recipes/<source>-to-unity-6.md` when present"
+      - "`_gems/migration/knowledge/unity-6/project-format.md`"
+      - "`_gems/migration/knowledge/unity-6/import-and-assets.md`"
+      - "`_gems/migration/knowledge/unity-6/error-catalog.md` when a check fails"
       - "Destination profile `target_implementation` and `environment` guidance"
     steps:
       - "Run `gems attempt start --unit <id> --actor <your-registered-agent>`."
-      - "Run `gems assets transfer --actor <your-registered-agent>`; write the `adapt` targets yourself from the originals, following `_gems/migration/knowledge/unity-6/` when it exists and otherwise the profile's `target_implementation` guidance."
+      - "Run `gems assets transfer --actor <your-registered-agent>`; write the `adapt` targets yourself from the originals, following `_gems/migration/knowledge/unity-6/import-and-assets.md`."
       - "Pick the component that owns each source responsibility; map initialization to `Awake`/`Start`, per-step logic to `FixedUpdate` with `Time.fixedDeltaTime` set from the source game speed, and drawing to renderers."
       - "Keep serialized fields for values the scenes and Prefabs supply; pair event subscription and unsubscription across component lifetimes."
       - "Keep each transferred asset next to its `.meta`; reference assets through serialized fields, never by creating replacements."

@@ -41,10 +41,13 @@ capabilities:
     goal: Port one approved unit with its original content, passing the quick check.
     knowledge:
       - "`_gems/migration/recipes/<source>-to-unreal-5.md` when present"
+      - "`_gems/migration/knowledge/unreal-5/project-format.md`"
+      - "`_gems/migration/knowledge/unreal-5/import-and-assets.md`"
+      - "`_gems/migration/knowledge/unreal-5/error-catalog.md` when a check fails"
       - "Destination profile `target_implementation` and `environment` guidance"
     steps:
       - "Run `gems attempt start --unit <id> --actor <your-registered-agent>`."
-      - "Run `gems assets transfer --actor <your-registered-agent>`; write the `adapt` targets yourself from the originals, following `_gems/migration/knowledge/unreal-5/` when it exists and otherwise the profile's `target_implementation` guidance."
+      - "Run `gems assets transfer --actor <your-registered-agent>`; write the `adapt` targets yourself from the originals, following `_gems/migration/knowledge/unreal-5/import-and-assets.md`."
       - "Map the source interface to headers and implementations in the module that owns the behavior; check includes and module dependencies."
       - "Apply `UCLASS`, `UPROPERTY` or `UFUNCTION` only where serialization, the editor or a binding uses them, with `#include \"<File>.generated.h\"` as the last include."
       - "Translate conditions, timing and side effects in `.cpp` files; per-step logic goes to `Tick` with the source rate, or a fixed-step accumulator."

@@ -127,7 +127,7 @@ Reinstalar (`gems reinstall`) atualiza agentes, workflows e instruções gerenci
 │       ├── agents/          papéis + líder e consultores da engine (.agent.yaml + .md)
 │       ├── workflows/       diagnosis, planning, implementation, verification
 │       ├── templates/       setup, environment, diagnosis, plan, implementation, verification, engine-specialists.md
-│       ├── knowledge/       godot-4/, gamemaker-2026/
+│       ├── knowledge/       gamemaker-2026/, godot-4/, unity-6/, unreal-5/
 │       ├── recipes/         gamemaker-2026-to-godot-4.md, godot-4-to-gamemaker-2026.md, godot-4-to-unreal-5.md
 │       └── engine-profiles/ <engine>.yaml
 ├── _gems-output/            registros da migração (§8)
@@ -217,7 +217,7 @@ Cada perfil traz, além do líder, consultores somente leitura acionados por `us
 ### 6.3 Conhecimento sob demanda
 
 - **Perfis de engine** (`engine-profile.yaml`): orientação por fase (`source_diagnosis`, `target_planning`, `target_implementation`, `target_verification`), `consult_when`, `environment` (ferramenta, preflight, build, teste, quick, smoke) e `support` (nível L1–L4).
-- **Pacotes de conhecimento** (`knowledge/<engine>/`): formato de projeto, importação de assets e catálogo de erros (assinatura → classe → correção). Existem para Godot 4 e GameMaker.
+- **Pacotes de conhecimento** (`knowledge/<engine>/`): formato de projeto, importação de assets e catálogo de erros (assinatura → classe → correção). Existem para as quatro engines, com os mesmos três arquivos.
 - **Receitas** (`recipes/<origem>-to-<destino>.md`): tabelas de estrutura, ciclo de vida, variáveis embutidas, modos de mapeamento de conteúdo e dicas de verificação. Existem para GameMaker → Godot 4, Godot 4 → GameMaker e Godot 4 → Unreal 5.
 - **Templates** (`templates/`): o formato de cada registro JSON e o guia de roteamento `engine-specialists.md`.
 
@@ -433,7 +433,7 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 ## 13. Limites atuais
 
 - Nenhuma rota foi validada com as engines instaladas: os quatro perfis estão em L3, experimental.
-- Pacotes de conhecimento só para Godot 4 e GameMaker; Unity e Unreal dependem da orientação do perfil.
+- Os pacotes de conhecimento foram escritos sem as engines instaladas; nomes de campos, mensagens de erro e comandos precisam ser conferidos na primeira migração de cada rota.
 - Os consultores por engine ainda não são procedimentos e não estão no modelo de cinco papéis.
 - As capacidades dos papéis seguem a proposta da análise e precisam ser conferidas com o diagrama Prometheus (R0.1).
 - O efeito das Fases 4 e 5 sobre qualidade e custo só pode ser medido com execuções com LLM.

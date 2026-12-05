@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFile, readdir, stat } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { detectEngines, engineAdapter, engineAdapters, genericAdapter, projectSkip } from '../../src/gems/engine-adapters.js';
 import { supportedEngines } from '../../src/gems/engine-profiles.js';
 import { GitignoreGenerator } from '../../tools/installer/lib/gitignore-generator.js';
@@ -38,4 +41,31 @@ test('builds the .gitignore from the adapter patterns', () => {
   assert.match(godot, /^\.godot\/$/m);
   assert.doesNotMatch(godot, /DerivedDataCache/);
   assert.match(GitignoreGenerator.generate(genericAdapter.gitignore), /engine-agnostic project/);
+});
+
+const gems = fileURLToPath(new URL('../../src/gems/', import.meta.url));
+const migration = join(gems, 'modules', 'migration');
+
+async function filesUnder(directory) {
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
+  return entries.filter(entry => entry.isFile()).map(entry => join(entry.parentPath ?? entry.path, entry.name));
+}
+
+test('gives every supported engine a knowledge pack, and every cited knowledge or recipe file exists', async () => {
+  for (const { id } of supportedEngines) {
+    for (const name of ['project-format.md', 'import-and-assets.md', 'error-catalog.md']) {
+      assert.ok(await stat(join(migration, 'knowledge', id, name)).catch(() => null), `knowledge/${id}/${name}`);
+    }
+  }
+  const sources = (await filesUnder(gems)).filter(file => /\.(?:agent\.yaml|md)$/.test(file));
+  const cited = new Map();
+  for (const file of sources) {
+    for (const match of (await readFile(file, 'utf8')).matchAll(/_gems\/migration\/((?:knowledge|recipes)\/[A-Za-z0-9._/-]+\.md)/g)) {
+      cited.set(match[1], relative(gems, file));
+    }
+  }
+  assert.ok(cited.size > 10);
+  for (const [path, citedBy] of cited) {
+    assert.ok(await stat(join(migration, path)).catch(() => null), `${path}, cited by ${citedBy}`);
+  }
 });

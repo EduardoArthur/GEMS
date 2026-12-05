@@ -34,6 +34,23 @@ test('classifies engine output by the first known signature', () => {
   }
 });
 
+test('routes Unity and Unreal machine problems as environment failures', () => {
+  const cases = [
+    ['No valid Unity Editor license found. Please activate your license.', 'environment'],
+    ['Multiple Unity instances cannot open the same project.', 'environment'],
+    ['Error building player because build target was unsupported', 'environment'],
+    ['Unable to find valid installation of Visual Studio', 'environment'],
+    ['Engine modules are out of date, and cannot be compiled while the engine is running. Please build through your IDE.', 'environment'],
+    ['The following modules are missing or built with a different engine version:', 'environment'],
+    ['Broken text PPtr in file(Assets/Scenes/Main.unity). Local file identifier (1234) doesn\'t exist!', 'import'],
+    ['The referenced script on this Behaviour (Game Object \'Snake\') is missing!', 'import'],
+    ['LogUObjectGlobals: Warning: Failed to load \'/Game/Art/Head\': Can\'t find file.', 'import'],
+    ['Error: Couldn\'t find parent type for \'ASnake\' named \'APawnn\' in current module', 'compile'],
+    ['Snake.cpp.obj : error LNK2019: unresolved external symbol', 'compile']
+  ];
+  for (const [line, expected] of cases) assert.equal(classifyFailure({ exit_code: 1 }, log([line])).failure_class, expected, line);
+});
+
 test('ignores digits and paths in signatures and summarizes unknown failures by their tail', () => {
   const first = classifyFailure({ exit_code: 1 }, log(['SCRIPT ERROR: Parse Error at line 12 in C:/game/a.gd']));
   const second = classifyFailure({ exit_code: 1 }, log(['SCRIPT ERROR: Parse Error at line 48 in D:/other/b.gd']));

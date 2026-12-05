@@ -17,11 +17,15 @@ const launchCodes = new Set(['ENOENT', 'EINVAL', 'EPERM', 'EACCES', 'ENOEXEC', '
 const signatures = [
   ['environment', /no export template|export templates? (?:are |is )?(?:missing|not (?:found|installed))|export template .*not found/i],
   ['environment', /\b(?:sdk|ndk|jdk|toolchain|runtime|build tools?)\b.{0,40}\b(?:not found|missing|not installed|could not be found)/i],
-  ['environment', /\blicen[cs]e\b.{0,40}\b(?:not found|invalid|expired|required|missing)|no valid licen[cs]e/i],
+  ['environment', /\blicen[cs]e\b.{0,40}\b(?:not found|invalid|expired|required|missing|not active)|no valid (?:[\w-]+ ){0,3}licen[cs]e/i],
   ['environment', /is not recognized as an internal or external command|: command not found|cannot find the path specified/i],
   ['environment', /(?:could ?n[o']t|unable to|failed to) (?:find|locate) (?:the )?(?:editor|engine|executable|unity|godot|unreal|igor)/i],
-  ['import', /failed loading resource|resource file not found|cannot open file .*\.(?:tscn|tres|res|import|uasset|umap|prefab|unity|yy)\b|missing dependenc(?:y|ies)|failed to import|import failed/i],
-  ['compile', /parse error|script error|syntax ?error|error CS\d{4}|error C\d{4}|\bLNK\d{4}\b|compilation failed|compile errors?|unexpected token|undeclared identifier|unknown identifier|identifier .* not declared|cannot find symbol/i],
+  // Unity: another editor holds the project, or the platform module is not installed.
+  ['environment', /cannot open the same project|build target (?:was |is )?unsupported/i],
+  // Unreal: no C++ toolchain, the editor holds the modules, or the editor target was never built.
+  ['environment', /valid installation of visual studio|visual studio .{0,40}(?:not found|not installed|must be installed)|cannot be compiled while the engine is running|modules are missing or built with a different engine version/i],
+  ['import', /failed loading resource|resource file not found|cannot open file .*\.(?:tscn|tres|res|import|uasset|umap|prefab|unity|yy)\b|missing dependenc(?:y|ies)|failed to import|import failed|broken text pptr|referenced script .{0,80}is missing|failed to load '\/game\//i],
+  ['compile', /parse error|script error|syntax ?error|error CS\d{4}|error C\d{4}|\bLNK\d{4}\b|compilation failed|compile errors?|unexpected token|undeclared identifier|unknown identifier|identifier .* not declared|cannot find symbol|could ?n[o']t find parent type/i],
   ['test', /assertion (?:failed|error)|assert(?:ion)?error|tests? failed|\bfailed tests?\b|expected .{1,80} (?:but|got|to (?:be|equal))/i]
 ];
 

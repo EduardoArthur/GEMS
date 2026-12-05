@@ -42,10 +42,11 @@ capabilities:
     knowledge:
       - "`_gems/migration/recipes/<source>-to-gamemaker-2026.md` when present"
       - "`_gems/migration/knowledge/gamemaker-2026/project-format.md`"
+      - "`_gems/migration/knowledge/gamemaker-2026/import-and-assets.md`"
       - "`_gems/migration/knowledge/gamemaker-2026/error-catalog.md` when a check fails"
     steps:
       - "Run `gems attempt start --unit <id> --actor <your-registered-agent>`."
-      - "Run `gems assets transfer --actor <your-registered-agent>`; write the `adapt` targets yourself from the originals, following `_gems/migration/knowledge/gamemaker-2026/`."
+      - "Run `gems assets transfer --actor <your-registered-agent>`; write the `adapt` targets yourself from the originals, following `_gems/migration/knowledge/gamemaker-2026/import-and-assets.md`."
       - "Map each source callback to the object event that runs at the same point (Create, Begin/Step/End Step, Alarm, Draw, Collision, key events) and each helper to a script function."
       - "Create resources by copying an existing record of the same type from the destination and editing it. Keep the version keys of the pinned IDE."
       - "Write the event code in the event files named in `project-format.md`, preserving instance scope, inherited events (`event_inherited()`), object defaults and room overrides."
