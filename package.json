@@ -10,14 +10,14 @@
   "scripts": {
     "start": "node bin/gems.js",
     "test": "npm run test:unit && npm run test:integration",
-    "test:unit": "node --test tests/unit/*.test.js",
-    "test:integration": "node --test tests/integration/*.test.js",
-    "test:all": "node --test tests/unit/*.test.js tests/integration/*.test.js",
+    "test:unit": "node scripts/run-tests.js tests/unit",
+    "test:integration": "node scripts/run-tests.js tests/integration",
+    "test:all": "node scripts/run-tests.js tests/unit tests/integration",
     "test:package": "node --test tests/package/gems-package.test.js",
     "test:harness": "node --test tests/harness/harness-scripted.test.js",
     "harness": "node research/harness/bin/gems-harness.js",
-    "test:coverage": "c8 --reporter=text --reporter=lcov --reporter=html --reports-dir=coverage node --test tests/unit/*.test.js tests/integration/*.test.js",
-    "test:watch": "node --test --watch tests/unit/*.test.js",
+    "test:coverage": "c8 --reporter=text --reporter=lcov --reporter=html --reports-dir=coverage node scripts/run-tests.js tests/unit tests/integration",
+    "test:watch": "node scripts/run-tests.js --watch tests/unit",
     "validate:schemas": "node scripts/validate-all.js",
     "validate:agents": "node tools/validator/validator.js --type=agent",
     "validate:workflows": "node tools/validator/validator.js --type=workflow",
@@ -89,8 +89,7 @@
     "tools/installer/lib/module-manager.js",
     "tools/validator/validator.js",
     "tools/validator/schema/",
-    "docs/NPM-PUBLISH-GUIDE.md",
-    "docs/prometheus-implementation-deviations.md",
+    "!tools/installer/README.md",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
@@ -110,8 +109,11 @@
   "overrides": {
     "cross-spawn@^7": "^7.1.0",
     "test-exclude": {
-      "glob": "14.0.6",
-      "minimatch": "11.0.9"
+      "glob": {
+        ".": "14.0.6",
+        "minimatch": "11.0.10"
+      },
+      "minimatch": "11.0.10"
     }
   }
 }

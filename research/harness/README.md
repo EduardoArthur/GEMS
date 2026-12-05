@@ -122,7 +122,7 @@ runs/.gems-cache/<sha>/   GEMS extraído por commit
 - **Codex:** cada turno é a diferença do total acumulado; a primeira leitura e uma leitura depois de o contador recomeçar usam `last_token_usage`, porque um subagente herda o contador do contexto de origem. Sessões arquivadas são `.jsonl.zst`: leia-as com Node.js 22.15+ ou com o comando `zstd`.
 - **Claude Code:** o transcrito repete a mesma resposta em uma linha por bloco de conteúdo, com o mesmo `message.id` e o mesmo uso; cada resposta conta uma vez. Os subagentes ficam em `<sessão>/subagents/`. Nos transcritos locais desta máquina, a mediana do consumo só nos subagentes foi 13 % da sessão (máximo 74 %), o que o evento `result` da sessão principal não mostrava.
 - **Tempo por fase** no histórico começa no evento de instalação. O tempo por fase em `tokens.turns.by_phase` é o tempo dos turnos do agente.
-- **Teste de ponta a ponta:** `npm run test:harness` (≈80 s no Windows). No Windows com Node 20, rode os testes via bash ou Node 21+, porque o `cmd` não expande `tests/unit/*.test.js`.
+- **Teste de ponta a ponta:** `npm run test:harness` (≈80 s no Windows).
 
 ## Próximos passos do roadmap
 

@@ -32,12 +32,17 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.ok(pack, 'npm did not report the GEMS archive.');
     const packageFiles = new Set(pack.files.map(file => file.path));
     assert.equal(pack.name, packageName);
-    for (const file of ['bin/gems.js', 'README.md', 'docs/NPM-PUBLISH-GUIDE.md', 'docs/prometheus-implementation-deviations.md', 'src/gems/installer.js',
+    for (const file of ['bin/gems.js', 'README.md', 'LICENSE', 'CHANGELOG.md', 'src/gems/installer.js',
       'src/gems/engine-profiles/gamemaker-2026/engine-profile.yaml',
       'src/gems/engine-profiles/gamemaker-2026/agents/gamemaker-gml-lead.agent.yaml',
+      'src/gems/engine-profiles/unreal-5/adapter.js', 'src/gems/assistants/claude-usage.js',
+      'src/gems/modules/migration/knowledge/unity-6/error-catalog.md',
       'src/gems/modules/migration/templates/plan.json', 'tools/validator/schema/migration-artifact.schema.json']) {
       assert.ok(packageFiles.has(file), `Archived file is missing: ${file}`);
     }
+    // Only what the CLI needs at runtime is published: no docs, tests, research, scripts or folder READMEs.
+    const runtime = /^(?:package\.json|README\.md|LICENSE|CHANGELOG\.md|bin\/gems\.js|src\/.+|tools\/installer\/lib\/[^/]+\.js|tools\/validator\/(?:validator\.js|schema\/[^/]+\.json))$/;
+    assert.deepEqual([...packageFiles].filter(file => !runtime.test(file)), []);
     assert.deepEqual([...packageFiles].filter(file => file.startsWith('bin/')), ['bin/gems.js']);
     assert.deepEqual([...packageFiles].filter(file => file.startsWith('src/cli/')).sort(), [
       'src/cli/commands/gems-install.js', 'src/cli/commands/gems-migration.js', 'src/cli/gems.js'
