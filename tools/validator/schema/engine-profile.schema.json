@@ -11,6 +11,22 @@
       "type": "string",
       "const": "1.0"
     },
+    "migration_specialists": {
+      "type": "array",
+      "minItems": 1,
+      "contains": { "required": ["action"], "properties": { "action": { "const": "implement" } } },
+      "maxContains": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "action", "use_when"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "action": { "enum": ["implement", "consult"] },
+          "use_when": { "type": "string", "pattern": "\\S" }
+        }
+      }
+    },
     "engine": {
       "type": "object",
       "required": ["id", "name"],
@@ -49,6 +65,17 @@
         }
       }
     },
+    "support": {
+      "type": "object",
+      "required": ["level", "status"],
+      "description": "Maturity of GEMS support for this engine: L1 agents, L2 environment and inventory, L3 content and validation tools, L4 validated on a migration corpus",
+      "properties": {
+        "level": { "enum": ["L1", "L2", "L3", "L4"] },
+        "status": { "enum": ["experimental", "beta", "validated"] },
+        "validated_versions": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string" }
+      }
+    },
     "migration_guidance": {
       "type": "object",
       "additionalProperties": false,
@@ -58,6 +85,7 @@
         "target_planning": { "$ref": "#/$defs/checklist" },
         "target_implementation": { "$ref": "#/$defs/checklist" },
         "target_verification": { "$ref": "#/$defs/checklist" },
+        "environment": { "$ref": "#/$defs/checklist" },
         "consult_when": { "$ref": "#/$defs/checklist" }
       }
     },

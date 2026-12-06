@@ -1,0 +1,38 @@
+{
+  "id": "example-scripted-env-failure-baseline",
+  "label": "env-failure@0809196",
+  "description": "Same environment failure against the GEMS build before Phase 1 (commit 0809196): the missing executable is in the plan.",
+  "game": "mini-snake",
+  "repetitions": 1,
+  "outputDir": "runs",
+  "gems": {
+    "ref": "0809196"
+  },
+  "source": {
+    "path": "fixtures/mini-snake/source",
+    "engine": "gamemaker-2026",
+    "version": "2024.13"
+  },
+  "target": {
+    "engine": "godot-4",
+    "version": "4.3",
+    "platform": "Windows desktop",
+    "template": "fixtures/mini-snake/template"
+  },
+  "agent": {
+    "runtime": "scripted"
+  },
+  "scripted": {
+    "scenario": "env-failure"
+  },
+  "install": {
+    "profile": "standard"
+  },
+  "policy": {
+    "language": "pt"
+  },
+  "budget": {
+    "maxTurns": 40,
+    "maxMinutes": 10
+  }
+}

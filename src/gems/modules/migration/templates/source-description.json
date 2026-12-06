@@ -1,0 +1,20 @@
+{
+  "kind": "source-description",
+  "engine": "source-engine-id",
+  "languages": [
+    { "extensions": [".ext"], "language": "lua" },
+    { "extensions": [".other"], "declaration": "^\\s*function\\s+([A-Za-z_]\\w*)\\s*\\(" }
+  ],
+  "content": [
+    { "pattern": "**/*.level-extension", "kind": "map" },
+    { "pattern": "**/*.animation-extension", "kind": "animation" },
+    { "pattern": "**/*.native-asset-extension", "kind": "asset" }
+  ],
+  "references": [
+    { "files": "**/*.{scene-extension,level-extension}", "pattern": "\"(/[^\"]+)\"", "base": "root" },
+    { "files": "**/*.ext", "pattern": "require\\(\"([^\"]+)\"\\)", "base": "file" },
+    { "files": "**/*.other", "pattern": "load\\(\"([^\"]+)\"\\)", "base": ["resource-folder"] }
+  ],
+  "generated": ["build"],
+  "notes": "How the engine stores scripts, scenes and content, and which files were inspected to write this description."
+}

@@ -1,265 +1,77 @@
-# 📦 GD-KS - Guia de Publicação NPM
+# Guia de publicação do GEMS no npm
 
-Este documento contém instruções passo-a-passo para publicar o GD-KS no NPM.
+Use Node.js 20 ou mais recente e uma conta npm com permissão para publicar `ge-ms`. O pacote não tem escopo, é público por padrão e instala o comando `gems`. Execute os comandos de preparação e publicação na raiz do repositório GEMS.
 
-## 📋 Pré-requisitos
+## Conferir o conteúdo do pacote
 
-1. **Node.js 20+** instalado
-2. **Conta NPM** (gratuita em https://www.npmjs.com/signup)
-3. **Repositório GitHub** criado
-
----
-
-## 🚀 Passo 1: Configurar Conta NPM
-
-### 1.1 Criar conta (se não tiver)
-```bash
-# Acesse https://www.npmjs.com/signup e crie sua conta
-```
-
-### 1.2 Login no terminal
-```bash
-npm login
-# Digite seu username, password, email e OTP (se tiver 2FA)
-```
-
-### 1.3 Verificar login
-```bash
-npm whoami
-# Deve mostrar: mrlmoro (ou seu username)
-```
-
----
-
-## 📁 Passo 2: Preparar o Repositório GitHub
-
-### 2.1 Criar repositório
-- Acesse https://github.com/new
-- Nome: `gd-ks`
-- Descrição: `Game Development Knowledge System - AI-powered framework for game development`
-- Público
-- NÃO inicialize com README (já temos)
-
-### 2.2 Conectar e fazer push
-```bash
-cd gd-ks
-
-# Inicializar git (se ainda não fez)
-git init
-
-# Adicionar remote
-git remote add origin https://github.com/muriloms/gd-ks.git
-
-# Criar branch main
-git branch -M main
-
-# Adicionar arquivos
-git add .
-
-# Commit inicial
-git commit -m "feat: initial release v0.1.0-alpha.1
-
-- 21 specialized AI agents across 4 teams
-- Interactive installation wizard
-- Multi-IDE support (Cursor, Windsurf, VS Code, Claude Code)
-- Workflow system with templates
-- UE5 focused development guidance"
-
-# Push
-git push -u origin main
-```
-
----
-
-## ✅ Passo 3: Verificar Pacote
-
-### 3.1 Verificar o que será publicado
-```bash
+```sh
+npm install
 npm pack --dry-run
 ```
 
-Isso mostra todos os arquivos que serão incluídos. Deve mostrar:
-- `bin/gd-ks.js`
-- `src/**/*`
-- `tools/**/*`
-- `README.md`
-- `LICENSE`
-- `CHANGELOG.md`
+O `npm pack --dry-run` lista os arquivos que iriam para o `.tgz`. O campo `files` de `package.json` define as inclusões do projeto: só o que a CLI usa em tempo de execução. O npm acrescenta por conta própria o README de cada pasta incluída; por isso `files` exclui `tools/installer/README.md`. A tabela resume o conteúdo esperado para a beta atual.
 
-### 3.2 Testar instalação local
-```bash
-# Em outra pasta
-mkdir /tmp/teste-npm && cd /tmp/teste-npm
-npm install /caminho/para/gd-ks
+| Caminho | Conteúdo | Arquivos |
+| --- | --- | ---: |
+| Raiz | `package.json`, `README.md`, `LICENSE` e `CHANGELOG.md` | 4 |
+| `bin/` | `gems.js`, o ponto de entrada da CLI | 1 |
+| `src/` | CLI, instalador, integrações com assistentes, adaptadores e perfis de engine, agentes, workflows, templates, pacotes de conhecimento e receitas | 97 |
+| `tools/` | Bibliotecas do instalador, validador e esquemas JSON | 11 |
+| **Total** | | **113** |
 
-# Testar comando
-npx gd-ks --version
-npx gd-ks info
+Cada perfil de engine, agente, workflow e template aparece como um arquivo na listagem. A contagem pode mudar em versões futuras. Confira a distribuição pelo conteúdo e pelas regras de `files`. Documentação, testes, pesquisa, scripts de desenvolvimento, cobertura e `node_modules` ficam fora do arquivo; o README publicado aponta para a documentação no repositório. O teste de pacote falha se o `.tgz` levar algo fora dessa lista.
+
+## Auditar as dependências
+
+```sh
+npm audit
+npm audit --omit=dev
 ```
 
----
+O segundo comando mostra só o que chega a quem instala o GEMS: as dependências de desenvolvimento não vão para o pacote. O `.npmrc` desativa o `package-lock.json`, então `npm audit fix` não funciona aqui. Corrija uma versão vulnerável em `overrides` de `package.json`, inclusive em dependências aninhadas (`{ ".": "<versão>", "<dependência>": "<versão>" }`), e reinstale com `node_modules` limpo para aplicar.
 
-## 🎯 Passo 4: Publicar no NPM
+## Validar a instalação local
 
-### 4.1 Publicar versão alpha (tag: alpha)
-```bash
-cd gd-ks
-
-# Publicar com tag alpha
-npm publish --tag alpha --access public
+```sh
+npm run prepublishOnly
 ```
 
-> **Nota:** O `--tag alpha` faz com que `npm install gd-ks` NÃO instale esta versão por padrão. Usuários precisam usar `npm install gd-ks@alpha`.
+Esse comando roda o lint, valida os esquemas, executa os testes unitários e de integração e depois cria e instala o `.tgz` em um projeto temporário para testar a CLI e o fluxo de migração. O `npm publish` executa essas mesmas verificações ao publicar a partir da raiz do repositório.
 
-### 4.2 Verificar publicação
-```bash
-# Ver no NPM
-npm view gd-ks
+Para experimentar a CLI em um projeto de destino de teste, gere o arquivo com `npm pack`. Abra um terminal na raiz do projeto de destino e use o caminho absoluto do `.tgz` informado pelo npm.
 
-# Ou acesse: https://www.npmjs.com/package/gd-ks
+```sh
+npm exec --package="<caminho absoluto para o arquivo .tgz>" -- gems --version
+npm exec --package="<caminho absoluto para o arquivo .tgz>" -- gems install
 ```
 
----
+## Configurar a autenticação para publicar
 
-## 🧪 Passo 5: Testar Instalação via NPM
+Para publicar manualmente, ative a autenticação de dois fatores (2FA) na conta que tem permissão para publicar `ge-ms`. No site do npm, abra o menu do perfil, entre em **Account**, selecione **Two-Factor Authentication** e clique em **Enable 2FA**. Registre um método compatível, como Windows Hello ou uma chave de segurança. [Instruções de configuração do 2FA](https://docs.npmjs.com/configuring-two-factor-authentication/)
 
-```bash
-# Criar pasta de teste
-mkdir ~/teste-gd-ks && cd ~/teste-gd-ks
+Entre novamente pelo terminal e confirme que `npm whoami` mostra a mesma conta.
 
-# Instalar via npx (sem instalar globalmente)
-npx gd-ks@alpha install
-
-# Ou instalar globalmente
-npm install -g gd-ks@alpha
-gd-ks install
+```sh
+npm login --auth-type=web
+npm whoami
 ```
 
----
+Se o registro retornar `E403` com a mensagem sobre 2FA, confira se o 2FA está ativo nessa conta e refaça o login. O sucesso de `npm whoami` confirma a identidade da sessão. A autorização de publicação é verificada pelo registro ao executar `npm publish`. [Requisitos de publicação do npm](https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification/)
 
-## 📈 Passo 6: Promover para Latest (quando estável)
+## Publicar e verificar a beta
 
-Quando a versão estiver estável:
+Confira a versão em `package.json`: o registro recusa uma versão já publicada, então compare com `npm view ge-ms versions` e use uma versão maior que a última publicada. Confirme o 2FA se solicitado. Se publicar com token, confira se ele tem permissão de publicação para `ge-ms`. [Publicação de pacotes públicos sem escopo](https://docs.npmjs.com/creating-and-publishing-unscoped-public-packages/)
 
-```bash
-# Opção 1: Publicar nova versão como latest
-npm version minor  # 0.1.0-alpha.1 -> 0.2.0
-npm publish
-
-# Opção 2: Promover tag existente
-npm dist-tag add gd-ks@0.1.0-alpha.1 latest
+```sh
+npm publish --tag beta
+npm view ge-ms dist-tags
+npm view ge-ms@beta version
 ```
 
----
+Confira se a tag `beta` aponta para a versão publicada. A tag `latest` é a referência padrão de instalação sem tag. Na raiz de um projeto de destino de teste, experimente a versão publicada com `npm exec --package="ge-ms@beta" -- gems install`. [Documentação de dist-tags do npm](https://docs.npmjs.com/adding-dist-tags-to-packages/)
 
-## 🔄 Atualizações Futuras
+Para preparar a próxima beta na mesma linha de versão, use `npm version prerelease --preid=beta` com a árvore de trabalho limpa. O comando cria um commit e uma tag Git por padrão. Repita as verificações com a nova versão antes de publicar. [Documentação de `npm version`](https://docs.npmjs.com/cli/commands/npm-version/)
 
-### Bump de versão
-```bash
-# Patch (bug fixes): 0.1.0 -> 0.1.1
-npm version patch
+## Publicar uma versão estável
 
-# Minor (new features): 0.1.0 -> 0.2.0
-npm version minor
-
-# Major (breaking changes): 0.1.0 -> 1.0.0
-npm version major
-
-# Alpha específico
-npm version prerelease --preid=alpha
-```
-
-### Publicar atualização
-```bash
-npm publish --tag alpha  # para alpha
-npm publish              # para latest
-```
-
----
-
-## ⚠️ Troubleshooting
-
-### Erro: "Package name too similar"
-```bash
-# O nome "gd-ks" pode estar muito similar a outro pacote
-# Tente: "gdks" ou "@muriloms/gd-ks" (scoped)
-```
-
-### Erro: "You must be logged in"
-```bash
-npm login
-```
-
-### Erro: "Cannot publish over existing version"
-```bash
-# Bump a versão primeiro
-npm version patch
-npm publish
-```
-
-### Usar pacote com escopo (scoped)
-Se `gd-ks` estiver indisponível:
-```json
-{
-  "name": "@muriloms/gd-ks",
-  ...
-}
-```
-```bash
-npm publish --access public
-```
-
----
-
-## 📊 Comandos Úteis
-
-```bash
-# Ver versões publicadas
-npm view gd-ks versions
-
-# Ver detalhes do pacote
-npm view gd-ks
-
-# Depreciar versão antiga
-npm deprecate gd-ks@0.1.0-alpha.1 "Use version 0.2.0 or higher"
-
-# Ver downloads
-# Acesse: https://www.npmjs.com/package/gd-ks
-```
-
----
-
-## ✅ Checklist de Publicação
-
-- [ ] Conta NPM criada
-- [ ] `npm login` executado
-- [ ] Repositório GitHub criado
-- [ ] Código pushed para GitHub
-- [ ] `npm pack --dry-run` verificado
-- [ ] Teste local funcionando
-- [ ] `npm publish --tag alpha` executado
-- [ ] Verificado em https://www.npmjs.com/package/gd-ks
-- [ ] `npx gd-ks@alpha install` testado
-
----
-
-## 🎉 Após Publicação
-
-1. **Anunciar:**
-   - Twitter/X
-   - Reddit (r/gamedev, r/unrealengine)
-   - Discord communities
-   - Dev.to / Medium
-
-2. **Documentação:**
-   - GitHub Wiki
-   - Site de documentação (opcional)
-
-3. **Melhorias contínuas:**
-   - Coletar feedback
-   - Corrigir bugs
-   - Adicionar features
-
----
-
-**Boa sorte com a publicação! 🚀🎮**
+Defina uma versão estável em `package.json` e repita as verificações locais. Publique com `npm publish --tag latest` e confirme a versão com `npm view ge-ms@latest version`.

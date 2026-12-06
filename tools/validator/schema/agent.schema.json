@@ -114,6 +114,11 @@
             "type": "string",
             "pattern": "^_gems/migration/agents/[a-z0-9-]+\\.md$",
             "description": "Installed GEMS specialist that handles this command"
+          },
+          "capability": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "description": "Capability in this agent's capabilities map that the command runs"
           }
         }
       }
@@ -122,6 +127,37 @@
       "type": "object",
       "description": "Map of action names to markdown content",
       "additionalProperties": { "type": "string" }
+    },
+    "model": {
+      "type": "object",
+      "required": ["role", "capabilities"],
+      "description": "Trace to the Prometheus model: the agent type and the capabilities it implements",
+      "properties": {
+        "role": { "enum": ["Orquestrador", "Analista de Origem", "Planejador de Migração", "Especialista de Destino", "Verificador de Equivalência"] },
+        "capabilities": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } },
+        "status": { "type": "string" }
+      }
+    },
+    "reads": { "type": "array", "items": { "type": "string", "minLength": 3 } },
+    "never_read": { "type": "array", "items": { "type": "string", "minLength": 3 } },
+    "capabilities": {
+      "type": "object",
+      "description": "Standard operating procedures, one per capability",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["goal", "steps", "done_when"],
+        "additionalProperties": false,
+        "properties": {
+          "goal": { "type": "string", "minLength": 10 },
+          "inputs": { "type": "array", "items": { "type": "string" } },
+          "knowledge": { "type": "array", "items": { "type": "string" } },
+          "steps": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 5 } },
+          "done_when": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 5 } },
+          "reject_if": { "type": "array", "items": { "type": "string", "minLength": 5 } },
+          "escalate": { "type": "array", "items": { "type": "string", "minLength": 5 } },
+          "output": { "type": "string" }
+        }
+      }
     }
   }
 }

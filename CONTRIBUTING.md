@@ -73,8 +73,10 @@ gems/
 ├── tools/
 │   ├── installer/   # Agent compilation, file operations, and IDE integration
 │   └── validator/   # Agent, workflow, profile, and artifact schemas
+├── research/        # Experiment harness, protocol and ablation specifications
+├── scripts/         # Markdown lint and schema validation
 ├── docs/            # Documentation
-└── tests/           # Unit, integration, and package tests
+└── tests/           # Unit, integration, package and harness tests
 ```
 
 ## Questions?

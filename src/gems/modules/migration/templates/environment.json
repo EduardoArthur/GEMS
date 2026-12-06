@@ -1,0 +1,46 @@
+{
+  "kind": "environment",
+  "tools": [
+    {
+      "id": "engine",
+      "command": ["replace-with-absolute-path-to-the-destination-engine-executable"],
+      "version_args": ["--version"],
+      "expected_version": "replace-with-the-version-confirmed-in-setup",
+      "notes": "Use the console or command-line build of the editor where the engine ships one."
+    }
+  ],
+  "checks": [
+    {
+      "id": "project-load",
+      "kind": "preflight",
+      "command": ["replace-with-absolute-path-to-the-destination-engine-executable", "replace-with-headless-load-arguments"],
+      "timeout_minutes": 10,
+      "notes": "Open the destination once without a window, importing its resources. Use the destination profile's environment guidance."
+    },
+    {
+      "id": "script-parse",
+      "kind": "quick",
+      "command": ["replace-with-absolute-path-to-the-destination-engine-executable", "replace-with-parse-arguments", "{file}"],
+      "extensions": [".ext"],
+      "per_file": true,
+      "notes": "Optional. Parses one changed script in seconds; GEMS replaces {file}. Replace .ext with the script extension, such as .gd. Remove it when the engine has no fast parser: the static checks still run."
+    },
+    {
+      "id": "first-stage-smoke",
+      "kind": "smoke",
+      "command": ["replace-with-absolute-path-to-the-destination-engine-executable", "replace-with-arguments-that-load-the-first-stage-and-exit-with-a-status"],
+      "timeout_minutes": 5,
+      "notes": "Loads the first playable stage without a window and exits with a status code. Remove it when the destination cannot run headless; the developer then records the playable observation."
+    },
+    {
+      "id": "release-build",
+      "kind": "build",
+      "command": ["replace-with-absolute-path-to-the-build-executable", "replace-with-build-argument"]
+    },
+    {
+      "id": "scenario-test",
+      "kind": "test",
+      "command": ["replace-with-absolute-path-to-the-test-executable", "replace-with-test-argument"]
+    }
+  ]
+}

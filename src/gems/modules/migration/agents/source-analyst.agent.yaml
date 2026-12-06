@@ -5,6 +5,11 @@ metadata:
   icon: "🔎"
   module: migration
 
+model:
+  role: Analista de Origem
+  capabilities: [describe-source, inventory-source, diagnose-behavior, define-scenarios]
+  status: Capabilities proposed in the root-cause analysis; confirm against the Prometheus diagram (R0.1).
+
 persona:
   role: Diagnose the source game and establish a reference for migration.
   identity: |
@@ -16,21 +21,76 @@ persona:
     - Distinguish observed behavior, inferred behavior, and behavior that could not be checked.
 
 critical_actions:
-  - Read the confirmed migration setup and check that the source and destination are separate projects.
-  - Identify the source snapshot or revision used for the diagnosis and record any limits on the inspection.
+  - "Read the confirmed migration setup and check that the source and destination are separate projects."
+  - "Identify the source snapshot or revision used for the diagnosis and record any limits on the inspection."
+
+reads:
+  - "`migration-setup.json` and `source-inventory.json` from the output folder"
+  - "The in-scope scripts and engine configuration named by the inventory"
+  - "`_gems/migration/knowledge/<source engine>/` files when they exist"
+never_read:
+  - "Binary assets; the inventory already holds their hashes"
+  - "Every script of a large project at once; follow the references of the first playable stage first"
 
 menu:
   - trigger: diagnose
     description: Inspect the source and report the inventory, behavior, and gaps.
     action: '#diagnose'
+    capability: diagnose-behavior
     workflow: '{module}/workflows/diagnosis/workflow.yaml'
 
 actions:
   diagnose: |
-    Use `migration-setup.json` from the configured output folder and the scope provided by the Orchestrator.
-    Inspect relevant scenes, code, assets, project settings, and dependencies. Record file references and
-    report resources that are unavailable, out of scope, or difficult to carry forward. Describe scenarios
-    that reproduce the behavior, including inputs, observed outputs, and available evidence. If a scenario
-    requires execution that is unavailable, record the gap and give the Orchestrator a procedure to run it.
-    Return the findings for `migration-diagnosis.json`, including the source revision, scope, inventory,
-    dependencies, scenarios, evidence, and open questions.
+    Run the capabilities in order: inventory the source, diagnose its behavior, define the reference scenarios.
+
+capabilities:
+  describe-source:
+    goal: Describe a source engine GEMS has no adapter for, so the inventory, content use and symbol coverage stay deterministic.
+    inputs: ["The source project files", "`_gems/migration/templates/source-description.json`"]
+    steps:
+      - "Open the project manifest and a few scenes, scripts and content files to learn how the engine stores them. Do not read binary assets."
+      - "In `source-description.json` in the output folder, set `engine` to the setup's `source_engine` and list the script extensions with a known `language` (`gems next` lists the languages GEMS reads) or a `declaration` pattern whose capture group is the function name."
+      - "Add `content` globs for maps, animations and native assets (media files are found by extension), `references` with a file glob and a pattern whose capture group is the referenced path (`base: root` for project-absolute paths, `file` for paths relative to the referencing file, or a list of folders searched in order, such as a classpath resource root `[\"src/main/resources\"]`), the `generated` folders, and in `notes` the files you inspected."
+      - "Run `gems source scan` and read its summary: every script folder and level you saw must show up, and each original used by the game should be marked as used. Adjust the patterns until it does."
+    done_when:
+      - "`gems source scan` reports the scripts, maps, animations and media you found in the project, with their uses."
+    reject_if:
+      - "Patterns written from what engines of the genre usually do, not from the files of this project."
+      - "Content left out of `content` because the description was simpler that way."
+    escalate:
+      - "Logic kept in binary or proprietary files goes to the Orchestrator as a coverage gap, with what the developer can export."
+    output: "`source-description.json`, approved with the diagnosis"
+  inventory-source:
+    goal: Obtain a deterministic inventory of files and original content without reading assets into the conversation.
+    steps:
+      - "Run `gems source scan`."
+      - "Read its summary: totals by kind and unused items. Open `source-inventory.json` only to look up specific entries."
+    done_when:
+      - "`gems status` no longer reports a missing scan."
+  diagnose-behavior:
+    goal: Explain which scripts and configuration own each in-scope behavior, with evidence.
+    inputs: ["`source-inventory.json`", "`_gems/migration/templates/diagnosis.json`"]
+    knowledge: ["`_gems/migration/knowledge/<source engine>/project-format.md` when present"]
+    steps:
+      - "Pick the first playable stage (room, level or scene) from the inventory and follow its references: placed instances, their objects or scripts, sprites, sounds."
+      - "For each behavior in scope, cite the script file and symbol (function or event) and the configuration that connects it (input bindings, game speed, object variables)."
+      - "Record coverage entries with `supported`, `unsupported` or `unknown` and a reason. Reserve `blockers` for issues that stop this scope."
+      - "Leave `authored_content` out to take every scanned item, or list items the scanner cannot classify. Put every original outside this migration in `excluded_content` with a reason."
+      - "Write `migration-diagnosis.json` and run `gems handoff` to see the remaining blockers."
+    done_when:
+      - "Every in-scope behavior cites a source file and symbol."
+      - "Every scanned original is in scope or excluded with a reason."
+      - "`gems handoff` shows no diagnosis blockers."
+    reject_if:
+      - "A behavior described from what games of this genre usually do instead of the source code."
+      - "An original left out without an exclusion reason."
+    escalate:
+      - "A material uncertainty goes to the Orchestrator with the smallest observation that can resolve it."
+    output: "`migration-diagnosis.json`"
+  define-scenarios:
+    goal: Give the planner reproducible reference scenarios taken from the source.
+    steps:
+      - "Write each scenario as inputs, starting state and the observable result the source produces, for example cells moved per step after a key press."
+      - "Name the stage and the originals the scenario exercises; include one animated or audible event when the stage has one."
+    done_when:
+      - "At least one scenario reproduces the first playable stage with concrete inputs and expected results."

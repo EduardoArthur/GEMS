@@ -38,10 +38,10 @@ export class MigrationState {
     return entries.map(({ state: _state, ...event }) => event);
   }
 
-  async initialize() {
+  async initialize(extra = {}) {
     if ((await this.files()).length) return;
     try {
-      await this.commit(null, { phase: 'diagnosis', attempts: [], approval: null }, {
+      await this.commit(null, { phase: 'diagnosis', attempts: [], approval: null, ...extra }, {
         type: 'initialized', actor: 'installer'
       });
     } catch (error) {

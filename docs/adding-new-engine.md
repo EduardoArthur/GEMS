@@ -1,350 +1,60 @@
-# Adding a New Engine to GD-KS
+# Add an engine to GEMS
 
-> Tutorial for contributors adding support for a new game engine
-> (Godot 4, Unity 6, Bevy, O3DE, etc.) to GD-KS.
+Everything specific to an engine lives in its folder, `src/gems/engine-profiles/<engine-id>/`: the profile (guidance and support level), the agents, and the adapter with the code that works without the engine. The core never compares engine IDs; it asks the adapter. Route recipes and knowledge packs add guidance that agents load only when a capability needs it.
 
----
+## Define the profile
 
-## Big picture
+Add `src/gems/engine-profiles/<engine-id>/engine-profile.yaml`. Use an ID that includes the supported major version, and follow `tools/validator/schema/engine-profile.schema.json` and the existing profiles.
 
-GD-KS v0.4 organizes engines as pluggable modules under
-`src/modules/engines/<engine-id>/`. Each engine ships:
+| Field | Content |
+| --- | --- |
+| `engine`, `paradigms`, `capabilities` | Identity, scripting and scene paradigms, and the features migrations rely on. |
+| `migration_specialists` | One `implement` lead and the `consult` roles, each with an `id`, an `action` and a `use_when` description. |
+| `migration_guidance` | `source_diagnosis`, `target_planning`, `target_implementation`, `target_verification`, `consult_when`, and `environment`: the tool, preflight, build, test, quick and smoke commands for this engine, as the `migration-environment.json` template expects. |
+| `support` | `level` (L1 to L4), `status` (`experimental`, `beta` or `validated`), `validated_versions` and `notes`. The installer prints it. Start at L1 and raise the level only with what the code below supports; L4 needs a migration corpus with published metrics. |
 
-- An `engine-profile.yaml` declaring what the engine can do
-- A `module.yaml` describing the module (same shape as other modules)
-- One or more **agents** (`*.agent.yaml`) — the specialists users
-  talk to in their IDE
-- One or more **workflows** — guided processes those agents execute
+## Define the agents
 
-Your job as an engine contributor is to build those four things.
-GD-KS takes care of the rest: installer integration, engine selection
-UI, schema validation, template conditionals, handoff contracts.
+Put each agent under `src/gems/engine-profiles/<engine-id>/agents/<id>.agent.yaml`, with module `migration` and installed ID `_gems/migration/agents/<id>.md`.
 
----
+- **The implementation lead** follows the procedure format of the existing leads: `model` (role in the migration model and its capabilities), `reads` and `never_read`, and the capabilities `port-unit` and `deliver-candidate`, each with a goal, inputs, knowledge to load, numbered steps, `done_when`, `reject_if`, escalation and output. The steps use the GEMS commands (`gems attempt start`, `gems assets transfer`, `gems check quick`, `gems attempt finish`) and annotate ported code with `src:` comments. `tests/integration/agents-sop.test.js` checks that every model capability and menu command has a procedure.
+- **Consultation roles** answer bounded questions about an engine boundary and return a recommendation; they do not change the destination.
 
-## Checklist
+Workflow transitions stay with the Orchestrator and equivalence stays with the Verifier.
 
-1. [ ] Pick an engine id: lowercase, hyphenated, versioned (e.g. `godot-4`)
-2. [ ] Create directory: `src/modules/engines/<engine-id>/`
-3. [ ] Write `engine-profile.yaml` (see below)
-4. [ ] Write `module.yaml`
-5. [ ] Define 3–5 agents in `agents/`
-6. [ ] Define the workflows in `workflows/`
-7. [ ] (Optional) Add `knowledge/` for engine-specific docs
-8. [ ] Register your engine in `tools/installer/lib/module-manager.js`
-      (`KNOWN_ENGINES`)
-9. [ ] Add the engine as a selectable option in
-      `src/cli/commands/install.js`
-10. [ ] Add conditional blocks to `src/modules/planning/templates/story.template.md`
-11. [ ] Write tests: at minimum, load-profile test
-12. [ ] Add entry to `CHANGELOG.md`
+## Write the adapter
 
----
+Add `src/gems/engine-profiles/<engine-id>/adapter.js`, exporting by default an object with `id` (the folder name) and `name`. [engine-adapters.js](../src/gems/engine-adapters.js) discovers every engine folder with an adapter, and the list of supported engines comes from it: nothing in the core changes. Every other field is optional, and an engine without a field gets the generic behavior:
 
-## 1. Design the engine profile
+| Field | What it does | Without it |
+| --- | --- | --- |
+| `detect({ rootFiles, exists })` | Recognizes a destination root for `gems install` | Only `--engine <engine-id>` selects the engine |
+| `generatedFolders`, `gitignore` | Caches skipped when walking a project; patterns for a new `.gitignore` | Nothing skipped; an engine-agnostic `.gitignore` |
+| `contentKind(file, read)` | Engine records that are authored content: maps, animations, native assets (media is detected by extension) | Only media is content |
+| `references(files, read)` | The project's reference graph, used by `gems source scan` and the binding check | Bindings report `unknown` |
+| `failureSignatures` | `[class, pattern]` pairs for the messages of the engine's editor, importer and build tools, matched before the generic ones within each class | Only generic messages (licenses, SDKs, compilers, assertions) are classified |
+| `staticChecks(root, files, { skip })` | References the engine would fail to load, malformed records, unregistered resources | `gems check quick` runs the JSON check and the environment's quick commands |
+| `afterCopy({ target, mapping })` | An extra step after `gems assets transfer` copies an original (Unity writes a `.meta`) | — |
+| `prepareEnvironment({ projectRoot, environment, setup })` | Writes the project files the recorded commands need and a new project lacks, before `gems env check` runs the preflights, without changing existing files (Godot adds the export presets its export commands name). Returns `{ files, summary }`; throws when it cannot tell what to write | The developer creates those files in the editor |
+| `nativeImport` | `{ file, task, script }` that stages imports into a native format (Unreal's Python import) | Such an `import` is left to the implementer as `needs-adaptation` |
+| `register(projectRoot)` | `gems project register` for engines that keep a project registry (GameMaker's `.yyp` and `eventList`) | The command reports there is nothing to register |
+| `eventScript(file)` | Marks script files that are event handlers, counted as one symbol by `gems check coverage` | Symbols come from the language rules |
 
-The profile is the single declarative document describing your engine.
-Let's walk through a fictional `my-engine` example.
+Scripting languages are shared between engines (C# serves Unity and Godot), so they have their own registry, [languages.js](../src/gems/languages.js): extensions, headers and the declaration pattern used by `gems source scan` and `gems check coverage`. Add an entry when the new engine brings another language. `tests/unit/generic-core.test.js` fails if an engine or assistant name appears in the core code or in the prompts every migration loads.
 
-Create `src/modules/engines/my-engine/engine-profile.yaml`:
+An engine used only as a source does not need an adapter to be migrated: the Source Analyst describes it per migration in `source-description.json` (see the README), and GEMS builds an adapter from that description. Write an adapter when the engine should be a destination, or when its sources are common enough to describe once for every migration.
 
-```yaml
-schema_version: "1.0"
+## Add knowledge and recipes
 
-engine:
-  id: "my-engine"
-  name: "My Custom Engine"
-  vendor: "My Company"
-  version_range: "1.0+"
-  documentation_url: "https://my-engine.example/docs"
+- **Knowledge pack:** `src/gems/modules/migration/knowledge/<engine-id>/`, with `project-format.md`, `import-and-assets.md` and `error-catalog.md` (signature → failure class → fix) as the Godot 4 pack does. The installer copies the folder; the leads and roles load the files their capability names.
+- **Route recipe:** `src/gems/modules/migration/recipes/<source-id>-to-<destination-id>.md`, with the structure, lifecycle and built-in mappings, the content mapping modes and the verification hints for that pair. Write one for each ordered pair with every supported engine, in both directions, and name the source's `project-format.md` and the destination's knowledge folder by path in the first paragraph; `tests/unit/engine-adapters.test.js` checks both. Base it on approved source behavior and the destination's supported capabilities.
 
-paradigms:
-  primary_languages: ["rust"]
-  secondary_languages: ["lua"]
-  has_visual_scripting: false
-  has_ecs: true
-  has_gas: false
-  rendering: ["forward-plus"]
+## Verify the integration
 
-capabilities:
-  supports_platforms: ["pc", "console"]
-  multiplayer: ["client-server"]
-  animation_systems: ["skeletal", "morph-targets"]
-  physics: ["rapier"]
-  audio: ["kira"]
-
-agents_provided:
-  - my-architect
-  - my-programmer
-
-workflows_provided:
-  - id: architecture
-    trigger: "my-engine-architecture"
-    agent: my-architect
-  - id: code-prompt
-    trigger: "my-engine-code-prompt"
-    agent: my-programmer
-
-handoff_consumes:
-  from_phase: 3
-  required_deliverables:
-    - sprint-plan
-    - stories
-
-planning_template_hints:
-  preferred_for_core_logic: "rust"
-  preferred_for_designer_tunables: "lua"
-  typical_folder_structure:
-    - "src/"
-    - "assets/"
-  story_implementation_note_template: |
-    - Implement core gameplay as a Rust system
-    - Expose tunables via Lua config files
+```sh
+npm run validate:schemas
+npm run test:all
+npm run test:package
 ```
 
-### Required fields
-
-- `schema_version`: must be `"1.0"`
-- `engine.id`: must match the directory name
-- `engine.name`: human-readable
-- `paradigms.primary_languages`: at least one
-- `agents_provided`: at least one agent id
-- `handoff_consumes.from_phase`: **must be `3`** (engines always
-  consume from Planning)
-
-See `tools/validator/schema/engine-profile.schema.json` for the full
-shape. Your profile is validated automatically.
-
----
-
-## 2. Write `module.yaml`
-
-Same format as `ideation/module.yaml`, `design/module.yaml`, etc.
-Minimum:
-
-```yaml
-name: engine               # or "engines/my-engine" for explicit resolution
-version: 0.1.0
-description: My Custom Engine implementation guidance
-agents:
-  - my-architect
-  - my-programmer
-workflows:
-  - architecture
-  - code-prompt
-```
-
----
-
-## 3. Define your agents
-
-Each agent is a YAML file following the schema in
-`tools/validator/schema/agent.schema.json`. Minimum fields:
-
-```yaml
-# src/modules/engines/my-engine/agents/my-architect.agent.yaml
-
-metadata:
-  id: "_gdks/engine/agents/my-architect.md"
-  name: "Myrna"
-  title: "My Engine Architect"
-  icon: "🏗️"
-  module: "engine"
-
-persona:
-  role: "My Engine Architect"
-  identity: |
-    I am Myrna, your My Engine Architect. I design robust
-    systems using ECS patterns and Rust idioms.
-
-menu:
-  - trigger: "my-engine-architecture"
-    description: "[AR] 🏗️ Design the technical architecture"
-    workflow: "{module}/workflows/architecture/workflow.yaml"
-```
-
-The `{module}` variable resolves to the installed module path at
-runtime, so workflow references work whether the user picked your
-engine or not.
-
----
-
-## 4. Define your workflows
-
-Each workflow is a directory under `workflows/` with:
-
-- `workflow.yaml` — the workflow definition
-- `instructions.md` — detailed step-by-step guide for the agent
-
-Example:
-
-```yaml
-# src/modules/engines/my-engine/workflows/architecture/workflow.yaml
-
-name: my-engine-architecture
-description: Design My Engine architecture for the project
-version: 1.0.0
-module: engine
-phase: 4
-
-metadata:
-  display_name: "My Engine Architecture"
-  icon: "🏗️"
-  time_estimate: "60-90 minutes"
-  difficulty: "advanced"
-
-agents:
-  primary: my-architect
-
-inputs:
-  required:
-    - sprint-plan.md
-    - stories.md
-
-outputs:
-  - architecture.md
-  - systems-diagram.md
-
-steps:
-  - id: review-planning
-    name: "Review Planning Output"
-    type: analysis
-  - id: propose-architecture
-    name: "Propose Architecture"
-    type: prompt
-  - id: document
-    name: "Document"
-    type: template
-```
-
----
-
-## 5. Register the engine
-
-### 5a. Update `ModuleManager.KNOWN_ENGINES`
-
-In `tools/installer/lib/module-manager.js`, add:
-
-```js
-const KNOWN_ENGINES = {
-  'unreal-5': { name: 'Unreal Engine 5', available: true },
-  'godot-4': { name: 'Godot 4', available: false },
-  'unity-6': { name: 'Unity 6', available: false },
-  'my-engine': { name: 'My Custom Engine', available: true }  // ← add
-};
-```
-
-### 5b. Add installer choice
-
-In `src/cli/commands/install.js`, find the `targetEngine` question and
-add your engine to the `choices` array:
-
-```js
-{
-  name: 'My Custom Engine',
-  value: 'my-engine'
-}
-```
-
-### 5c. Add template conditionals
-
-In `src/modules/planning/templates/story.template.md`, add a block:
-
-```markdown
-{{#engine my-engine}}
-### My Engine Implementation
-
-- Implement core logic as a Rust system
-- Expose tunables via Lua config
-{{/engine}}
-```
-
----
-
-## 6. Test
-
-Create `tests/unit/my-engine-profile.test.js`:
-
-```javascript
-import { describe, it } from 'node:test';
-import assert from 'node:assert/strict';
-import { EngineProfileManager } from '../../src/core/engines/engine-profile-manager.js';
-
-describe('my-engine profile', () => {
-  it('loads and validates', async () => {
-    const epm = new EngineProfileManager();
-    const profile = await epm.load('my-engine');
-    assert.equal(profile.engine.id, 'my-engine');
-    assert.ok(profile.agents_provided.length >= 1);
-  });
-});
-```
-
-And run the full suite:
-
-```bash
-npm run validate:schemas    # ensure your profile passes
-npm run test                # all tests must still pass
-npm run test:coverage       # report coverage
-```
-
----
-
-## 7. Documentation
-
-At the minimum:
-
-- Add a section to `CHANGELOG.md` describing the engine you added
-- If your engine has distinctive workflows, document them in
-  `src/modules/engines/my-engine/README.md`
-- Update `README.md` at the project root to list your engine
-
----
-
-## FAQ
-
-### My engine has special concepts GD-KS doesn't know about (e.g. Unity's ScriptableObjects). How do I handle that?
-
-Put that knowledge in your agents' `persona.identity` and in workflow
-`instructions.md`. The framework doesn't need to understand the
-concept — it just needs to route the user to the right agent.
-
-### My engine targets only mobile. Can I skip PC/console in platforms?
-
-Yes. The `supports_platforms` list is informational. It should reflect
-what your engine actually supports, so users know.
-
-### Can an engine module also contribute agents to Design or Planning?
-
-Best practice is: keep engine-specific expertise **only** in the engine
-module. If there's a "Unity animation specialist", they belong in
-`engines/unity-6/agents/`, not in `design/agents/`. Design and Planning
-should stay engine-agnostic so users can change engines without
-rewriting their GDD.
-
-### What's the difference between `engine` and `engines/my-engine` as module names?
-
-- `engine` — resolved at runtime to the user's `target_engine`. Use
-  this as the module name in `module.yaml` when you want the user's
-  engine selection to flip in the right place.
-- `engines/my-engine` — explicit path. Use this if you want to pin
-  workflows to a specific engine regardless of user selection
-  (rare — usually for debugging or tooling).
-
-### How do I deprecate an old engine module?
-
-Bump `version` in `module.yaml` and add a `deprecated: true` field.
-GD-KS will still install it but the installer UI will hide it from
-the default picker.
-
----
-
-## Next steps
-
-Once your engine is merged, consider contributing:
-
-- An example project showing end-to-end use
-- A tutorial blog post
-- Additional workflows (e.g. shader author, networking specialist)
-
-Questions? Open an issue at https://github.com/muriloms/gd-ks/issues.
+Cover profile loading, the adapter (detection, static checks and reference graph on small fixture projects), installed agent routes, and preservation of local project files on reinstall. `tests/unit/engine-adapters.test.js` checks that every supported engine has an adapter. Run a representative migration on the real engine versions before raising the support level or claiming runtime coverage for a route.

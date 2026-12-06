@@ -16,7 +16,7 @@ jobs:
             const title = context.payload.pull_request.title;
             const re = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?:\s.+/;
             if (!re.test(title)) {
-              core.setFailed(`PR title must follow Conventional Commits.\nGot: "${title}"\nExamples: "feat(state): add project-state", "fix(compiler): handle anchors"`);
+              core.setFailed(`PR title must follow Conventional Commits.\nGot: "${title}"\nExamples: "feat(migration): add env check", "fix(compiler): handle anchors"`);
             }
 
   changelog-updated:
@@ -35,5 +35,5 @@ jobs:
             echo "✓ CHANGELOG.md updated"
           else
             echo "⚠  CHANGELOG.md not updated — add an entry or apply the 'no-changelog' label if this is trivial"
-            # Warn, don't fail (v0.4 is alpha)
+            # Warn, don't fail while GEMS is in beta
           fi

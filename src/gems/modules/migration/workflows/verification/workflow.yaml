@@ -12,7 +12,7 @@ steps:
     name: Confirm the candidate and approved criteria
     type: read
   - id: evaluate-criteria
-    name: Evaluate the scenarios and record evidence
+    name: Evaluate recorded evidence against the approved criteria
     type: multi-agent
   - id: check-contract
     name: Validate and record the delivery decision

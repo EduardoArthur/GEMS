@@ -1,5 +1,19 @@
 schema_version: "1.0"
 
+migration_specialists:
+  - id: unity-csharp-lead
+    action: implement
+    use_when: Port scoped script logic to C# and the Unity APIs it uses.
+  - id: unity-architect
+    action: consult
+    use_when: Scene lifetime, component ownership, render pipelines, or project packages need a decision.
+  - id: unity-prefab-specialist
+    action: consult
+    use_when: Prefab variants, nested instances, serialized references, or ScriptableObject assets need mapping.
+  - id: engine-coordinator-unity
+    action: consult
+    use_when: A Unity handoff spans code, serialized assets, and project settings with unresolved prerequisites.
+
 engine:
   id: "unity-6"
   name: "Unity 6"
@@ -43,14 +57,28 @@ capabilities:
     - fmod-integration
     - wwise-integration
 
+support:
+  level: L3
+  status: experimental
+  validated_versions: []
+  notes: "Content binding through .meta GUIDs; references to package assets are warnings. Not yet validated on a migration corpus."
+
 migration_guidance:
   source_diagnosis:
     - Trace scene and prefab components, serialized references and overrides, ScriptableObjects, input settings, and project packages before treating C# code as the complete behavior.
   target_planning:
-    - Set responsibilities across components, reusable prefabs, and serialized data. Identify editor configuration changes and how lifecycle, input, and physics behavior will be checked against the source.
+    - Map source scripts to the destination's C# components or classes. Map source engine configuration to applicable scenes, Prefabs, serialized assets, and project settings.
   target_implementation:
-    - Preserve asset references and metadata required by the destination. Verify scene and prefab bindings alongside script compilation, and record editor-only changes as explicit steps.
+    - Use existing component and Prefab composition. Inspect nested Prefabs, variant overrides, ScriptableObject configuration, and serialized references. Preserve destination asset metadata that carries those references and record editor-only changes as explicit steps.
+    - Port source handlers to the corresponding C# components and lifecycle events. Apply serialized bindings and overrides to the destination scene or Prefab where the scoped behavior uses them. Use editor Play Mode for the first playable observation and schedule build and automated testing in final validation.
   target_verification:
-    - Use the planned test context and capture the loaded scene, prefab or variant, input mode, and observed behavior. Verify that the candidate exercises the intended serialized configuration.
+    - Use the approved scenario and record the observed result. Identify the scene, Prefab variant, or serialized configuration where it matters for the comparison.
+  environment:
+    - "Tool: the editor whose version matches `ProjectSettings/ProjectVersion.txt`, usually under the Unity Hub `Editor/<version>/Editor` folder."
+    - "Preflight: `-batchmode -nographics -quit -projectPath . -logFile <file>` opens the project once, imports assets and compiles scripts. Batch mode needs an activated license."
+    - "Build: `-batchmode -quit -projectPath . -executeMethod <static build method> -logFile <file>`, where the method calls `BuildPipeline.BuildPlayer` for the approved platform."
+    - "Test: `-batchmode -projectPath . -runTests -testPlatform PlayMode -testResults <file>` with the Unity Test Framework package."
+    - "Quick: compiling needs the editor, so rely on the GEMS static checks, which flag assets without `.meta`, duplicated GUIDs and references to GUIDs that no `.meta` defines."
+    - "Smoke: `-batchmode -nographics -projectPath . -executeMethod <static method>` that loads the first scene, checks it and exits with a status code."
   consult_when:
     - Success depends on serialization, prefab overrides, asset import or packaging, or update-order assumptions across components.

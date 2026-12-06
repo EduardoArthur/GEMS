@@ -65,6 +65,7 @@ _gems-output/
 
 # Optional npm cache directory
 .npm
+.npmrc
 
 # Optional eslint cache
 .eslintcache
@@ -74,3 +75,6 @@ _gems-output/
 .rts2_cache_cjs/
 .rts2_cache_es/
 .rts2_cache_umd/
+
+# Harness runs (copies of games, agent logs and metrics)
+research/**/runs/

@@ -1,5 +1,19 @@
 schema_version: "1.0"
 
+migration_specialists:
+  - id: godot-gdscript-lead
+    action: implement
+    use_when: Port scoped script logic to GDScript and the Godot APIs it uses.
+  - id: godot-architect
+    action: consult
+    use_when: Scene ownership, lifecycle, autoloads, or cross-scene signals need a decision.
+  - id: godot-node-specialist
+    action: consult
+    use_when: PackedScene instances, resources, exported slots, or local node bindings need mapping.
+  - id: engine-coordinator-godot
+    action: consult
+    use_when: A Godot handoff spans several scenes or requires unresolved editor work.
+
 engine:
   id: "godot-4"
   name: "Godot 4"
@@ -42,14 +56,32 @@ capabilities:
     - audiostreamplayer
     - audio-bus-system
 
+support:
+  level: L3
+  status: experimental
+  validated_versions: []
+  notes: "Static reference checks, asset transfer, quick and smoke checks and content binding through res:// paths. Not yet validated on a migration corpus."
+
 migration_guidance:
   source_diagnosis:
     - Inspect project settings, input actions, main scene, autoloads, scene instances, signal connections, scripts, and resources. Trace which behavior is authored in scenes and which is established at runtime.
   target_planning:
-    - Map behavior to scenes, nodes, signals, and resources using the destination's conventions. Assign persistent services deliberately and specify how input and physics timing will be compared against the source.
+    - Map source scripts to the relevant Godot scripts and node roles. Translate settings and editor-owned bindings into project settings, scenes, or resources according to where the source behavior uses them.
+    - Plan the first playable observation of an original stage before release export, as a smoke check when the stage runs headless and otherwise as one editor playthrough. Confirm the exact Godot executable, editor version, and the export preset and matching templates for the selected platform before approving package checks.
+    - Map the source layout, placed instances, visual layers, and animation metadata to Godot scenes and resources. Preserve original image and audio bytes where Godot can import them directly. Preserve authored data through format conversions.
   target_implementation:
-    - Verify scene instances, resource references, and signal connections affected by each unit. Run an import or scene-load check and an isolated behavior test when the environment supports them.
+    - Compose reusable PackedScenes and nodes around gameplay roles. Inspect exported resource slots, scene overrides, and producer-to-consumer signal connections. Follow the existing conventions for editor connections and connections made in `_ready()`.
+    - Port script callbacks using the corresponding Godot lifecycle and preserve the source's update timing. When applicable, map configured actions in InputMap and scene bindings separately from their script handlers. Observe these bindings in the editor and cover them in the final test where in scope.
   target_verification:
-    - Run reference scenarios in the relevant scene and record the input actions, frames or physics ticks observed, and resource or scene configuration used.
+    - Verify the approved source scenarios in the applicable scene and record the observed result and the configuration relevant to that result.
+  environment:
+    - "Tool: the Godot editor executable for the exact version in setup. On Windows prefer the console build (`*_console.exe`) so its output reaches the log. Probe it with `--version`."
+    - "Preflight: `--headless --path . --import` imports the destination once (Godot 4.2 and later; on 4.0 and 4.1 use `--headless --path . --editor --quit`)."
+    - "Build: `--headless --path . --export-release \"<preset>\" <output>`. It needs the preset in `export_presets.cfg` and the export templates of the same editor version."
+    - "Export preset: name it after the export platform (`Windows Desktop`, `Linux`, `macOS`, `Web`, `Android`, `iOS`) and use the same name in every export command. A new project has no `export_presets.cfg`; `gems env check` adds each preset the export commands name and the file lacks, for the setup platform and Godot version, and never changes existing presets. Nothing needs to be done in the editor."
+    - "Export preflight: add a preflight export of the empty project with that preset, so `gems env check` confirms the preset and the export templates before planning. Export templates are installed once per machine and Godot version; when they are missing, the developer installs them (Editor → Manage Export Templates)."
+    - "Test: a headless run of a test scene or script that ends with `get_tree().quit(<status>)`, so the exit code reports the result."
+    - "Quick: `--headless --path . --check-only --script {file}` parses one changed script (kind `quick`, `extensions: [\".gd\"]`, `per_file: true`). GEMS also checks every `res://` reference in scenes, resources, scripts and project settings without the engine."
+    - "Smoke: run the first playable scene headless with a script that checks its state and calls `get_tree().quit(<status>)`; `--quit-after <frames>` bounds the run."
   consult_when:
     - The migration depends on scene-tree lifecycles, signal order, editor-generated resources, or physics timing assumptions that are missing from the evidence.

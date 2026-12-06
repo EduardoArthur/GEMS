@@ -1,0 +1,8 @@
+[
+  { "label": "A-0809196", "ref": "0809196", "description": "Linha de base: GEMS antes das fases do roadmap." },
+  { "label": "B-fase1", "ref": "e28d5b0", "description": "Fase 1: registro de ambiente, roteamento de falhas, invalidação seletiva, orçamento de replanejamento." },
+  { "label": "C-fase2", "ref": "fd14d5e", "description": "Fase 2: checagens estáticas e rápidas, trava no finish, smoke da unidade jogável." },
+  { "label": "D-fase3", "ref": "c8b3e0f", "description": "Fase 3: inventário da origem, transferência de assets, proveniência e vínculo." },
+  { "label": "E-fase4", "ref": "ea082e3", "description": "Fase 4: agentes como procedimentos, gems next, conhecimento, cobertura src:." },
+  { "label": "F-fase5", "ref": "a23876c", "description": "Fase 5: registro e checagem de eventos GameMaker, nível de suporte." }
+]

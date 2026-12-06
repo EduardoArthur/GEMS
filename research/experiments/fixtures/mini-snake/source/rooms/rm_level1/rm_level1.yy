@@ -1,0 +1,13 @@
+{
+  "$GMRoom":"v1",
+  "%Name":"rm_level1",
+  "layers":[
+    {"$GMRInstanceLayer":"","%Name":"Instances","instances":[
+        {"$GMRInstance":"v4","%Name":"inst_snake","objectId":{"name":"obj_snake","path":"objects/obj_snake/obj_snake.yy",},"x":64.0,"y":64.0,},
+      ],"name":"Instances",},
+  ],
+  "name":"rm_level1",
+  "roomSettings":{"Height":256,"Width":256,},
+  "resourceType":"GMRoom",
+  "resourceVersion":"2.0",
+}

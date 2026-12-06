@@ -1,0 +1,38 @@
+{
+  "id": "example-scripted-broken-reference",
+  "label": "broken-reference@working-tree",
+  "description": "The first scene references res://scripts/snak.gd, a typo. Before Phase 2 the error surfaces only in the final test; from Phase 2 on gems check quick reports it inside the unit.",
+  "game": "mini-snake",
+  "repetitions": 1,
+  "outputDir": "runs",
+  "gems": {
+    "path": "../.."
+  },
+  "source": {
+    "path": "fixtures/mini-snake/source",
+    "engine": "gamemaker-2026",
+    "version": "2024.13"
+  },
+  "target": {
+    "engine": "godot-4",
+    "version": "4.3",
+    "platform": "Windows desktop",
+    "template": "fixtures/mini-snake/template"
+  },
+  "agent": {
+    "runtime": "scripted"
+  },
+  "scripted": {
+    "scenario": "broken-reference"
+  },
+  "install": {
+    "profile": "standard"
+  },
+  "policy": {
+    "language": "pt"
+  },
+  "budget": {
+    "maxTurns": 30,
+    "maxMinutes": 10
+  }
+}

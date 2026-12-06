@@ -8,9 +8,6 @@ eslint.config.js
 prettier.config.js
 .prettierrc*
 
-# Samples
-samples/
-
 # Test files
 *.test.js
 __tests__/

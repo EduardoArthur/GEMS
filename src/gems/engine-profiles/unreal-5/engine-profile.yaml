@@ -1,5 +1,22 @@
 schema_version: "1.0"
 
+migration_specialists:
+  - id: ue5-programmer-lead
+    action: implement
+    use_when: Port scoped script logic to Unreal C++ and the native APIs it uses.
+  - id: ue5-architect
+    action: consult
+    use_when: Ownership, lifetime, or native class boundaries have no clear counterpart.
+  - id: ue5-systems-specialist
+    action: consult
+    use_when: Input, save data, gameplay abilities, or AI integration has an unresolved engine-specific binding.
+  - id: ue5-blueprint-specialist
+    action: consult
+    use_when: Blueprint graphs, overrides, UMG, or animation assets own part of the behavior.
+  - id: engine-coordinator
+    action: consult
+    use_when: An Unreal handoff spans several domains and ownership or editor prerequisites are unresolved.
+
 engine:
   id: "unreal-5"
   name: "Unreal Engine 5"
@@ -42,15 +59,31 @@ capabilities:
     - wwise-integration
     - fmod-integration
 
+support:
+  level: L3
+  status: experimental
+  validated_versions: []
+  notes: "Asset bindings are binary and report unknown; imports go through the generated Python script. Not yet validated on a migration corpus."
+
 migration_guidance:
   source_diagnosis:
     - Inventory maps, assets, native modules, Blueprint classes, input mappings, and plugins using the project files and read-only editor inspection where needed.
     - Identify gameplay authority and behavior split across C++, Blueprint graphs, and editor-configured defaults. Mark uninspectable behavior as unknown and attach a reproducible reference scenario.
   target_planning:
-    - Assign gameplay rules, designer tunables, and presentation to explicit interfaces across C++ and Blueprints. Record dependencies, assets requiring the editor, and the check that proves each connection works.
+    - Map source scripts to the destination's existing code structure and source configuration to the Unreal classes, maps, assets, or project settings that own it. Record a C++ and Blueprint boundary where the existing project uses one.
   target_implementation:
-    - Follow the destination's module and component conventions, and record the exact target used for a build or editor check. Edit binary assets through supported editor workflows and include their paths in the approved unit.
+    - Follow the C++ and Blueprint boundary already used by the project. Identify the classes that own the scoped behavior and the map, class defaults, and assets that configure it. Use the existing presentation layer where applicable.
+    - Port script handlers into the existing gameplay classes. For input declared in engine configuration, preserve the source bindings through the project's supported input configuration. In projects using Enhanced Input, apply the mapped actions, contexts, and triggers and connect them to the ported handlers.
+    - Preserve C++ or Blueprint interfaces, event bindings, and designer-facing defaults as appropriate to the existing architecture. Keep code-driven behavior in the destination implementation and translate engine-owned properties in the relevant asset or project configuration.
+    - Edit native assets through supported editor workflows where needed. Run the first playable observation as the environment's smoke check when the map loads without a window, otherwise as one Play In Editor session, and record the Unreal target and build configuration for final validation.
   target_verification:
-    - Verify both runtime behavior and the configured map, Blueprint defaults, and input bindings exercised by the scenario. Record the tested build target, editor or packaged context, and observations.
+    - Verify the scoped runtime behavior and any Unreal configuration the approved scenario exercises. Record the tested build target, editor or packaged context, and observations.
+  environment:
+    - "Tools: `Engine/Binaries/Win64/UnrealEditor-Cmd.exe` and `Engine/Build/BatchFiles/RunUAT.bat` of the installed engine; the version is in `Engine/Build/Build.version`. GEMS runs `.bat` files through the Windows shell."
+    - "Preflight: build the editor target once (`Engine/Build/BatchFiles/Build.bat <Project>Editor Win64 Development -Project=<uproject> -WaitMutex`) to confirm the C++ toolchain before planning."
+    - "Build: `RunUAT.bat BuildCookRun -project=<uproject> -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -archive -archivedirectory=<dir> -unattended`."
+    - "Test: automation tests through `UnrealEditor-Cmd.exe <uproject> -ExecCmds=\"Automation RunTests <filter>;Quit\" -unattended -nullrhi`, or a packaged smoke test that exits with a status code."
+    - "Quick: GEMS checks `.uproject` modules and the `#include \"<File>.generated.h\"` rule of reflected headers without the engine; compiling is the build."
+    - "Smoke: an automation test that loads the first map, run through `UnrealEditor-Cmd.exe <uproject> -ExecCmds=\"Automation RunTests <filter>;Quit\" -unattended -nullrhi`."
   consult_when:
     - An approved unit crosses native and Blueprint behavior, depends on a plugin or replication, or requires editor actions that cannot be verified from the source files.

@@ -1,0 +1,17 @@
+{
+  "$GMProject":"",
+  "%Name":"MiniSnake",
+  "name":"MiniSnake",
+  "resources":[
+    {"id":{"name":"spr_head","path":"sprites/spr_head/spr_head.yy",},},
+    {"id":{"name":"spr_food","path":"sprites/spr_food/spr_food.yy",},},
+    {"id":{"name":"snd_eat","path":"sounds/snd_eat/snd_eat.yy",},},
+    {"id":{"name":"obj_snake","path":"objects/obj_snake/obj_snake.yy",},},
+    {"id":{"name":"rm_level1","path":"rooms/rm_level1/rm_level1.yy",},},
+  ],
+  "RoomOrderNodes":[
+    {"roomId":{"name":"rm_level1","path":"rooms/rm_level1/rm_level1.yy",},},
+  ],
+  "resourceType":"GMProject",
+  "resourceVersion":"2.0",
+}
