@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import yaml from 'js-yaml';
 import { installGems } from '../../src/cli/commands/gems-install.js';
 import { Migration } from '../../src/gems/migration.js';
 import { withSandbox } from '../helpers/sandbox.js';
@@ -31,7 +29,7 @@ const environment = {
 const plan = playableUses => ({
   kind: 'plan', revision: 'r1', strategy: 'Port the first room.',
   playable_validation_unit: 'first', final_validation_unit: 'delivery',
-  content_mappings: [{ source_id: 'hero', unit_id: 'first', mode: 'copy', target: 'assets/hero.png', criterion_id: 'hero-preserved' }],
+  content_mappings: [{ source_id: 'art-hero-png', unit_id: 'first', mode: 'copy', target: 'assets/hero.png', criterion_id: 'hero-preserved' }],
   units: [
     {
       id: 'first', depends_on: [], paths: ['assets/hero.png', 'scripts/hero.gd', 'scenes/first.tscn'],
@@ -56,11 +54,6 @@ async function inImplementation(root, playableUses = 'first-room') {
   await writeFile(join(source, 'art', 'hero.png'), 'hero sprite bytes');
   await writeFile(join(destination, 'project.godot'), 'config_version=5\n');
   await installGems({ yes: true, ide: 'none' }, destination);
-  // Content verification has its own tests; these focus on the environment and validation levels.
-  const configPath = join(destination, '_gems', '_config', 'project-config.yaml');
-  const config = yaml.load(await readFile(configPath, 'utf8'));
-  delete config.content_policy;
-  await writeFile(configPath, yaml.dump(config));
   const put = async (name, value) => {
     const path = join(destination, '_gems-output', name);
     await mkdir(dirname(path), { recursive: true });
@@ -72,16 +65,15 @@ async function inImplementation(root, playableUses = 'first-room') {
   });
   await put('migration-diagnosis.json', {
     kind: 'diagnosis', source_revision: 's1', inventory: ['spr_hero'],
-    authored_content: [{ id: 'hero', kind: 'asset', path: 'art/hero.png', sha256: createHash('sha256').update('hero sprite bytes').digest('hex') }],
     reference_scenarios: ['Start the first room'], coverage: [{ item: 'Hero', status: 'supported', notes: 'PNG' }], blockers: []
   });
   await put('migration-environment.json', environment);
   const migration = await Migration.load(destination);
   assert.equal((await migration.checkEnvironment(orchestrator)).passed, true);
+  await migration.scanSource('gems-source-analyst');
   await migration.advance(orchestrator);
   await put('migration-plan.json', plan(playableUses));
-  const approval = await migration.approve('r1', 'developer', (await migration.reviewPlan()).digest);
-  assert.equal(approval.validation_policy, 'incremental');
+  await migration.approve('r1', 'developer', (await migration.reviewPlan()).digest);
   await migration.advance(orchestrator);
   return { destination, source, put, migration };
 }
@@ -160,6 +152,6 @@ test('runs the playable smoke check without approval, within its budget', async 
 
 test('requires a smoke environment check for an executable playable observation', async () => {
   await withSandbox(async ({ path }) => {
-    await assert.rejects(inImplementation(path, 'release'), /must be a smoke check/);
+    await assert.rejects(inImplementation(path, 'release'), /needs a smoke check, but it uses the build check release/);
   }, 'gems-smoke-plan');
 });

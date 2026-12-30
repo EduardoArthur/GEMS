@@ -1,5 +1,0 @@
-name: core
-version: 0.1.0
-description: GEMS core module with the migration Orchestrator
-agents:
-  - gems-orchestrator

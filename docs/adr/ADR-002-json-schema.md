@@ -1,10 +1,10 @@
-# ADR-003 — Validate structured records with JSON Schema and AJV
+# ADR-002 — Validate structured records with JSON Schema and AJV
 
 **Status** Accepted
 
 ## Context
 
-GEMS reads YAML definitions for agents, workflows, modules, and engine profiles. The CLI also reads structured migration records for setup, diagnosis, planning, implementation, and verification.
+GEMS reads YAML definitions for agents, workflows, and engine profiles. The CLI also reads structured migration records for setup, diagnosis, planning, implementation, and verification.
 
 ## Decision
 

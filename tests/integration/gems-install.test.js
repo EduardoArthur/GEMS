@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import yaml from 'js-yaml';
@@ -94,24 +94,13 @@ test('installs all GEMS agents and preserves destination files on reinstall', as
     const project = '{"FileVersion": 3}\n';
     const instructions = '# Project instructions\n\nUse the existing asset naming conventions.\n';
     const customAgent = 'name = "custom-agent"\n';
-    const verifier = 'gems-equivalence-verifier';
     const verifierPath = '.codex/agents/gems-equivalence-verifier.toml';
-    const verifierMarkdown = '_gems/migration/agents/equivalence-verifier.md';
-    const oldVerifierInstructions = [
-      'Resolve project paths from the project root. Read _gems/_config/project-config.yaml for language and output settings.',
-      `Read ${verifierMarkdown} and its corresponding .agent.yaml before responding.`,
-      'Use that persona, principles, and critical actions. Follow the instructions for the assigned command or workflow.',
-      'Follow the parent task scope. Do not show an activation menu or start an interactive workflow unless assigned.',
-      'Return findings, proposed changes, or questions to the parent for the assigned step only. Leave file writes to the parent.',
-      'The parent handles user interaction, decisions, workflow progression, and file writes.'
-    ].join('\n');
 
     await mkdir(join(path, '.codex', 'agents'), { recursive: true });
     await write('Sample.uproject', project);
     await write('AGENTS.md', instructions);
     await write('.gitignore', 'Build/\n');
     await write('.codex/agents/custom-agent.toml', customAgent);
-    await write(verifierPath, `name = "${verifier}"\ndescription = "GEMS Equivalence Verifier"\ndeveloper_instructions = ${JSON.stringify(oldVerifierInstructions)}\n`);
 
     await installGems({ yes: true, ide: 'codex' }, path);
 
@@ -130,7 +119,6 @@ test('installs all GEMS agents and preserves destination files on reinstall', as
     assert.ok(manifest.artifacts.includes(orchestratorPath));
     assert.ok(manifest.artifacts.includes('AGENTS.md'));
     await Promise.all(manifest.artifacts.map(read));
-    assert.deepEqual(yaml.load(await read('_gems/core/module.yaml')).agents, ['gems-orchestrator']);
     for (const command of ['init', 'status', 'handoff', 'review', 'approve', 'resume', 'implement', ...Object.keys(specialists)]) {
       assert.ok(orchestrator.includes(`### \`*${command}\``), `Missing action for *${command}`);
     }
@@ -144,10 +132,7 @@ test('installs all GEMS agents and preserves destination files on reinstall', as
     assert.deepEqual(await readdir(join(path, '_gems', 'core', 'agents')).then(files => files.sort()), [
       'gems-orchestrator.agent.yaml', 'gems-orchestrator.md'
     ]);
-    const module = yaml.load(await read('_gems/migration/module.yaml'));
-    assert.deepEqual(module.agents, ['source-analyst', 'migration-planner', 'engine-specialist', 'equivalence-verifier']);
-    assert.deepEqual(module.workflows, ['diagnosis', 'planning', 'implementation', 'verification']);
-    for (const name of module.workflows) {
+    for (const name of ['diagnosis', 'planning', 'implementation', 'verification']) {
       const root = `_gems/migration/workflows/${name}`;
       assert.equal(yaml.load(await read(`${root}/workflow.yaml`)).name, name);
       assert.ok((await read(`${root}/instructions.md`)).includes('gems advance'));
@@ -354,7 +339,9 @@ for (const { ide, instructions, agents, extension, header } of [
 }
 
 test('installs only the routes into the destination engine and removes what an earlier version distributed', async () => {
-  await withSandbox(async ({ path }) => {
+  await withSandbox(async ({ path: sandbox }) => {
+    const path = join(sandbox, 'project');
+    await mkdir(path);
     const read = file => readFile(join(path, file), 'utf8');
     await writeFile(join(path, 'project.godot'), 'config_version=5\n');
     await installGems({ yes: true, ide: 'none' }, path);
@@ -376,13 +363,12 @@ test('installs only the routes into the destination engine and removes what an e
     await writeFile(join(path, '_gems/migration/notes.md'), 'mine');
     await writeFile(join(path, '_gems/_config/legacy.yaml'), 'kept');
     await writeFile(join(path, manifestPath), yaml.dump({ ...manifest, artifacts: [...manifest.artifacts, ...stale, '_gems/_config/legacy.yaml', '../outside.md'] }));
-    await writeFile(join(path, '..', 'outside.md'), 'outside');
+    await writeFile(join(sandbox, 'outside.md'), 'outside');
     await installGems({ yes: true }, path);
     for (const file of stale) await assert.rejects(read(file), /ENOENT/);
     assert.equal(await read('_gems/migration/notes.md'), 'mine');
     assert.equal(await read('_gems/_config/legacy.yaml'), 'kept');
-    assert.equal(await readFile(join(path, '..', 'outside.md'), 'utf8'), 'outside');
-    await rm(join(path, '..', 'outside.md'));
+    assert.equal(await readFile(join(sandbox, 'outside.md'), 'utf8'), 'outside');
     assert.deepEqual((await readdir(join(path, '_gems/migration/recipes'))).sort(), ['gamemaker-2026-to-godot-4.md', 'unity-6-to-godot-4.md', 'unreal-5-to-godot-4.md']);
   }, 'gems-install-routes');
   await withSandbox(async ({ path }) => {

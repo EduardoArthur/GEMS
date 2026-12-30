@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
+import { sha256 } from './project-files.js';
 
 /**
  * Classes of a failed build, test or environment check. Each class has one owner and one route:
@@ -10,7 +10,7 @@ import { basename } from 'node:path';
  * - test: the scenario ran and failed an assertion; autofix, or replanning when the approach is wrong;
  * - unknown: no known signature; the implementer decides.
  */
-export const failureClasses = ['environment', 'import', 'compile', 'test', 'unknown'];
+const failureClasses = ['environment', 'import', 'compile', 'test', 'unknown'];
 
 const launchCodes = new Set(['ENOENT', 'EINVAL', 'EPERM', 'EACCES', 'ENOEXEC', 'E2BIG', 'EISDIR', 'ENOTDIR']);
 
@@ -35,8 +35,7 @@ const normalize = line => line.toLowerCase()
   .replace(/\s+/g, ' ')
   .trim();
 
-const signatureOf = (failureClass, line) =>
-  createHash('sha256').update(`${failureClass}:${normalize(line)}`).digest('hex').slice(0, 16);
+const signatureOf = (failureClass, line) => sha256(`${failureClass}:${normalize(line)}`).slice(0, 16);
 
 /** Lines of the process output, without the JSON headers GEMS writes around it. */
 export function outputLines(log) {

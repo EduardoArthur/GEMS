@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { Option } from 'commander';
 import { Migration } from '../../gems/migration.js';
 import { nextPhase } from '../../gems/migration-contracts.js';
@@ -10,6 +9,7 @@ import { renderPlanReview } from '../../gems/plan-review.js';
 
 const print = value => console.log(JSON.stringify(value, null, 2));
 
+/** Print a report whose failure must reach the shell, so an agent or a script cannot read it as success. */
 function printContract(report) {
   print(report);
   if (!report.passed) process.exitCode = 1;
@@ -40,28 +40,19 @@ export function registerMigrationCommands(program) {
   program.command('status')
     .description('Show the current migration phase, approval, attempts, and blockers')
     .option('--full', 'Include the complete recorded state with file fingerprints and evidence')
-    .addOption(new Option('--summary', 'Compact status (the default)').hideHelp())
     .action(async ({ full }) => print(await (await Migration.load()).status(!full)));
 
   const env = program.command('env').description('Record and verify how this machine builds and tests the destination');
   env.command('check')
     .description('Locate every executable, check tool versions and run preflight commands from migration-environment.json')
     .option('--actor <name>', 'Person or agent recording the check', 'gems-orchestrator')
-    .action(async ({ actor }) => {
-      const result = await (await Migration.load()).checkEnvironment(actor);
-      print(result);
-      if (!result.passed) process.exitCode = 1;
-    });
+    .action(async ({ actor }) => printContract(await (await Migration.load()).checkEnvironment(actor)));
+
   const check = program.command('check').description('Run cheap checks while implementing');
-  check
-    .command('content')
+  check.command('content')
     .description('Report new media and whether every preserved original is used, and write content-report.json')
     .option('--actor <name>', 'Person or agent running the check', 'gems-orchestrator')
-    .action(async ({ actor }) => {
-      const result = await (await Migration.load()).contentCheck(actor);
-      print(result);
-      if (!result.passed) process.exitCode = 1;
-    });
+    .action(async ({ actor }) => printContract(await (await Migration.load()).contentCheck(actor)));
 
   check.command('coverage')
     .description('Report which source functions and events have a src: annotation in the destination, and write coverage-report.json')
@@ -71,11 +62,7 @@ export function registerMigrationCommands(program) {
   check.command('quick [files...]')
     .description('Static project checks and quick commands for the open attempt\'s paths or the given files')
     .option('--actor <name>', 'Person or agent running the check', 'gems-engine-specialist')
-    .action(async (files, { actor }) => {
-      const result = await (await Migration.load()).quickCheck(actor, files ?? []);
-      print(result);
-      if (!result.passed) process.exitCode = 1;
-    });
+    .action(async (files, { actor }) => printContract(await (await Migration.load()).quickCheck(actor, files)));
 
   program.command('source').description('Inspect the source project')
     .command('scan')
@@ -151,14 +138,6 @@ export function registerMigrationCommands(program) {
     .requiredOption('--file <path...>', 'Evidence paths relative to the migration output folder')
     .action(async (id, options) => print(await bundleEvidence((await Migration.load()).artifacts, id, options)));
 
-  evidence.command('assets <mapping>')
-    .description('Check copied file identities and imported or adapted output presence from an output-relative JSON mapping')
-    .action(async mapping => {
-      const { artifacts } = await Migration.load();
-      const input = JSON.parse(await readFile(await artifacts.outputFile(mapping), 'utf8'));
-      printContract(await artifacts.assetInventory(input));
-    });
-
   program.command('validate')
     .description('Check the current phase contract without changing migration state')
     .action(async () => printContract(await (await Migration.load()).validate()));
@@ -200,7 +179,7 @@ export function registerMigrationCommands(program) {
     .description('Record explicit developer approval of the current plan revision')
     .requiredOption('--revision <id>', 'Exact plan revision approved by the developer')
     .requiredOption('--actor <name>', 'Developer who approved this revision')
-    .option('--digest <sha256>', 'Exact review SHA-256 shown to the developer')
+    .requiredOption('--digest <sha256>', 'Exact review SHA-256 shown to the developer')
     .option('--accept-content-exceptions', 'Record the developer’s separate approval of the listed substitutions or exclusions')
     .action(async ({ revision, actor, digest, acceptContentExceptions }) =>
       print(await (await Migration.load()).approve(revision, actor, digest, acceptContentExceptions)));
@@ -248,9 +227,8 @@ export function registerMigrationCommands(program) {
     .description('Run an approved build or test from the open validation attempt')
     .requiredOption('--check <id>', 'Approved technical check ID')
     .requiredOption('--actor <name>', 'Implementing specialist assigned to the attempt')
-    .option('--retry-launch', 'Retry the same check once after resolving a launch permission failure')
-    .action(async (id, { check, actor, retryLaunch }) => {
-      const result = await (await Migration.load()).runCheck(id, check, actor, retryLaunch);
+    .action(async (id, { check, actor }) => {
+      const result = await (await Migration.load()).runCheck(id, check, actor);
       print(result);
       if (result.outcome !== 'passed') process.exitCode = 1;
     });

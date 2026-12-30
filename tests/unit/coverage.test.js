@@ -1,22 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { coverageReport, destinationAnnotations, sourceSymbols } from '../../src/gems/coverage.js';
-import { withSandbox } from '../helpers/sandbox.js';
-
-async function files(root, entries) {
-  for (const [name, content] of Object.entries(entries)) {
-    await mkdir(dirname(join(root, name)), { recursive: true });
-    await writeFile(join(root, name), content);
-  }
-}
+import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 test('lists source functions and events and matches src: annotations in the destination', async () => {
   await withSandbox(async ({ path }) => {
     const source = join(path, 'source');
     const destination = join(path, 'destination');
-    await files(source, {
+    await writeFiles(source, {
       'objects/obj_snake/Step_0.gml': 'x += 1;',
       'objects/obj_snake/Create_0.gml': 'dir = 0;',
       'scripts/scr_grid/scr_grid.gml': 'function grid_cell(x, y) { return 0; }\nfunction grid_free(c) { return true; }\n',
@@ -33,7 +25,7 @@ test('lists source functions and events and matches src: annotations in the dest
       'player.gd:_ready', 'player.gd:make', 'Game.cs:Start', 'Game.cs:Score', 'Snake.cpp:ASnake::Tick'
     ]);
 
-    await files(destination, {
+    await writeFiles(destination, {
       'scripts/snake.gd': '## src: objects/obj_snake/Step_0.gml\nfunc _physics_process(_d: float) -> void:\n\tpass\n## src: scripts/scr_grid/scr_grid.gml:grid_cell\n',
       'scripts/game.cs': '// src: Game.cs\n',
       '_gems-output/notes.gd': '## src: player.gd\n'

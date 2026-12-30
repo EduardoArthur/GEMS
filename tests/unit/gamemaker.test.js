@@ -1,17 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { eventFileName, objectEvents, parseEventFile, parseLenientJson, registerProject } from '../../src/gems/engine-profiles/gamemaker-2026/project-records.js';
 import { staticChecks } from '../../src/gems/static-checks.js';
-import { withSandbox } from '../helpers/sandbox.js';
-
-async function files(root, entries) {
-  for (const [name, content] of Object.entries(entries)) {
-    await mkdir(dirname(join(root, name)), { recursive: true });
-    await writeFile(join(root, name), content);
-  }
-}
+import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const project = [
   '{',
@@ -47,7 +40,7 @@ test('maps event files to eventList entries and back', () => {
 
 test('reports event files the IDE would ignore and registers them with the project records', async () => {
   await withSandbox(async ({ path }) => {
-    await files(path, {
+    await writeFiles(path, {
       'Snake.yyp': project,
       'sprites/spr_head/spr_head.yy': '{"name":"spr_head",}',
       'objects/obj_snake/obj_snake.yy': snake,

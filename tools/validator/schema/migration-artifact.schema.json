@@ -204,7 +204,6 @@
                   "properties": {
                     "id": { "$ref": "#/$defs/id" },
                     "kind": { "enum": ["inspection", "asset-integrity", "playable-observation", "build", "test"] },
-                    "command": { "$ref": "#/$defs/command" },
                     "uses": { "$ref": "#/$defs/id" },
                     "procedure": { "$ref": "#/$defs/text" }
                   }

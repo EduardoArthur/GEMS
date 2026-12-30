@@ -1,16 +1,10 @@
-# Fixture: Invalid Agent
-# Missing metadata.name, metadata.icon, persona.role.
-# Invalid id pattern (wrong path).
-# Menu empty.
-
+# Missing metadata.name, metadata.icon and persona.role; wrong installed path; empty menu.
 metadata:
-  id: "wrong/path/pattern.md"
-  title: "Broken Agent"
-  module: "migration"
+  id: wrong/path/pattern.md
+  title: Broken Agent
+  module: migration
 
 persona:
-  identity: |
-    I am a broken agent fixture. I should fail validation
-    because I am missing required fields.
+  identity: I am a broken fixture and should fail because required fields are missing.
 
 menu: []

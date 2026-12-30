@@ -18,22 +18,4 @@ jobs:
             if (!re.test(title)) {
               core.setFailed(`PR title must follow Conventional Commits.\nGot: "${title}"\nExamples: "feat(migration): add env check", "fix(compiler): handle anchors"`);
             }
-
-  changelog-updated:
-    name: CHANGELOG updated
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Check CHANGELOG.md was touched
-        run: |
-          BASE="${{ github.event.pull_request.base.sha }}"
-          HEAD="${{ github.event.pull_request.head.sha }}"
-          # Skip this check for PRs labeled "no-changelog"
-          if git diff --name-only "$BASE" "$HEAD" | grep -qx "CHANGELOG.md"; then
-            echo "✓ CHANGELOG.md updated"
-          else
-            echo "⚠  CHANGELOG.md not updated — add an entry or apply the 'no-changelog' label if this is trivial"
-            # Warn, don't fail while GEMS is in beta
-          fi
+

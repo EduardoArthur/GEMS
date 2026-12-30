@@ -7,15 +7,14 @@ import { ideChoices } from '../../../tools/installer/lib/ide-config.js';
 import { detectEngines } from '../../gems/engine-adapters.js';
 import { supportedEngines } from '../../gems/engine-profiles.js';
 import { GemsInstaller } from '../../gems/installer.js';
-import { defaultValidationProfile, validationProfiles } from '../../gems/validation-profiles.js';
 import { version } from '../../version.js';
 
-const profileChoices = [
+const defaultProfile = 'standard';
+export const profileChoices = [
   { value: 'standard', name: 'Standard — focused tests and compact evidence' },
   { value: 'audit', name: 'Audit — retain raw evidence and approved extra measurements' }
 ];
 
-/** Each engine adapter recognizes its own project markers at the destination root. */
 async function findEngines(targetDir, files) {
   const entries = await readdir(targetDir, { withFileTypes: true });
   const rootFiles = entries.filter(entry => entry.isFile()).map(entry => entry.name.toLowerCase());
@@ -86,15 +85,15 @@ export async function installGems(options, targetDir = process.cwd(), ask = proc
     throw new Error(`Unknown assistant integration: ${ide}. Use --ide with one of ${ideChoices.map(({ value }) => value).join(', ')}.`);
   }
 
-  let validationProfile = options.profile ?? existing?.settings?.validation_profile ?? defaultValidationProfile;
+  let validationProfile = options.profile ?? existing?.settings?.validation_profile ?? defaultProfile;
   if (interactive && configure && !options.profile) {
     ({ validationProfile } = await ask({
       type: 'list', name: 'validationProfile', message: 'Default validation profile for new migrations:',
       choices: profileChoices,
-      default: validationProfiles.includes(validationProfile) ? validationProfile : defaultValidationProfile
+      default: profileChoices.some(({ value }) => value === validationProfile) ? validationProfile : defaultProfile
     }));
   }
-  if (!validationProfiles.includes(validationProfile)) throw new Error('Choose --profile standard or audit.');
+  if (!profileChoices.some(({ value }) => value === validationProfile)) throw new Error('Choose --profile standard or audit.');
   const operation = installed ? 'Reinstall' : 'Install';
   const selection = `${engine.name} · ${integration.name} · ${validationProfile}`;
   if (interactive) {
@@ -118,9 +117,9 @@ export async function installGems(options, targetDir = process.cwd(), ask = proc
     runtimeEntry: fileURLToPath(new URL('../../../bin/gems.js', import.meta.url)),
     installerVersion: version
   });
-  await installer.install();
-  if (installer.support && installer.support.status !== 'validated') {
-    console.log(`${engine.name} support is ${installer.support.status} (${installer.support.level}): ${installer.support.notes ?? ''}`.trim());
+  const { support } = await installer.install();
+  if (support && support.status !== 'validated') {
+    console.log(`${engine.name} support is ${support.status} (${support.level}): ${support.notes ?? ''}`.trim());
   }
 
   console.log(`GEMS ${version} ${installed ? 'reinstalled' : 'installed'}. ${selection}`);

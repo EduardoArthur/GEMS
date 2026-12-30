@@ -7,13 +7,9 @@
  * - reasoning: reasoning tokens when reported separately (subset of output for OpenAI models).
  * Unknown counters stay null.
  */
-export const usageFields = ['input_total', 'input_cached', 'input_cache_write', 'output', 'reasoning'];
+const usageFields = ['input_total', 'input_cached', 'input_cache_write', 'output', 'reasoning'];
 
 const count = value => (Number.isSafeInteger(value) && value >= 0 ? value : null);
-
-export function emptyUsage() {
-  return Object.fromEntries(usageFields.map(field => [field, null]));
-}
 
 /** OpenAI/Codex counters: input_tokens already includes cached_input_tokens. */
 export function fromCodex(usage) {
@@ -50,12 +46,8 @@ export function totalTokens(usage) {
 /** Sum records field by field. A field is known only when every record reports it. */
 export function sumUsage(records) {
   const present = records.filter(Boolean);
-  const sum = emptyUsage();
-  if (!present.length) return sum;
-  for (const field of usageFields) {
-    const values = present.map(record => record[field]);
-    sum[field] = values.every(value => value !== null && value !== undefined)
-      ? values.reduce((total, value) => total + value, 0) : null;
-  }
-  return sum;
+  return Object.fromEntries(usageFields.map(field => {
+    const values = present.map(record => record[field] ?? null);
+    return [field, values.length && !values.includes(null) ? values.reduce((total, value) => total + value, 0) : null];
+  }));
 }

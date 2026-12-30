@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { languages } from './languages.js';
+import { extensionOf, languages } from './languages.js';
 import { addReference, globToRegExp } from './project-files.js';
 
 /**
@@ -11,16 +11,12 @@ import { addReference, globToRegExp } from './project-files.js';
  */
 export const sourceDescriptionFile = 'source-description.json';
 
-const extensionOf = file => /\.[^./\\]+$/.exec(file)?.[0].toLowerCase() ?? '';
-
 function compile(text, flags, where) {
-  let pattern;
   try {
-    pattern = new RegExp(text, flags);
+    return new RegExp(text, flags);
   } catch (error) {
     throw new Error(`${sourceDescriptionFile}: ${where} is not a valid regular expression (${error.message}).`);
   }
-  return pattern;
 }
 
 /**

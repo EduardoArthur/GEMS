@@ -43,5 +43,4 @@ export function assistant(id) {
   return byId.get(id) ?? null;
 }
 
-/** Assistants whose local session logs GEMS can read for token usage. */
 export const usageReaders = assistants.filter(item => item.usage);

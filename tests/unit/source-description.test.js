@@ -5,8 +5,8 @@ import { sourceSymbols } from '../../src/gems/coverage.js';
 import { languages } from '../../src/gems/languages.js';
 import { globToRegExp } from '../../src/gems/project-files.js';
 import { describedAdapter } from '../../src/gems/source-description.js';
-import { withSandbox } from '../helpers/sandbox.js';
-import { javaDescription, javaSource, unknownDescription, unknownSource, writeFiles } from '../helpers/unknown-source.js';
+import { withSandbox, writeFiles } from '../helpers/sandbox.js';
+import { javaDescription, javaSource, unknownDescription, unknownSource } from '../helpers/unknown-source.js';
 
 test('turns globs into anchored, case-insensitive path patterns', () => {
   assert.ok(globToRegExp('**/*.tilemap').test('levels/a/level1.tilemap'));

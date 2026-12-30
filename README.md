@@ -68,7 +68,7 @@ Reinstallation refreshes the distributed agents, workflows, and managed instruct
 | `*handoff` | Orchestrator | Preview what the next role receives and identify blockers. |
 | `*status` and `*resume` | Orchestrator | Read the recorded phase, blockers, and any open attempt. |
 
-The Orchestrator starts each turn with `gems next`, which names the role, command, capability and CLI commands of the next action from the recorded state. Each agent is a set of procedures (capabilities) traced to the migration model, with inputs, numbered steps, a definition of done and rejection criteria. Engine knowledge (project formats, asset import, error catalogs) lives in `_gems/migration/knowledge/<engine>/` for each of the four engines, and route recipes in `_gems/migration/recipes/`, loaded only when a capability needs them. The agents read the workflow instructions from `_gems/migration/workflows/` and use templates from `_gems/migration/templates/`. The source project is a read-only reference. Operations that would write to the source use a separate working copy. An upgrade from an older Markdown setup starts with `*init` to confirm its details for the structured record.
+The Orchestrator starts each turn with `gems next`, which names the role, command, capability and CLI commands of the next action from the recorded state. Each agent is a set of procedures (capabilities) traced to the migration model, with inputs, numbered steps, a definition of done and rejection criteria. Engine knowledge (project formats, asset import, error catalogs) lives in `_gems/migration/knowledge/<engine>/` for each of the four engines, and route recipes in `_gems/migration/recipes/`, loaded only when a capability needs them. The agents read the workflow instructions from `_gems/migration/workflows/` and use templates from `_gems/migration/templates/`. The source project is a read-only reference. Operations that would write to the source use a separate working copy.
 
 After `*plan` or `*review`, the Orchestrator presents the strategy, units, checks, and criteria in a normal chat message. Reply with an explicit decision that names the revision, such as `I approve r1` in the configured language, after reading it. GEMS checks that the content still matches the SHA-256 shown during review before recording the approval. The transition to implementation is a separate action.
 
@@ -91,9 +91,9 @@ The CLI reads structured JSON for setup, diagnosis, plan approval, attempts, ver
 
 ### Validation profiles and reusable evidence
 
-Choose the starting profile in the installer or with `gems install --yes --ide <assistant> --profile standard` or `--profile audit`. Confirm it in `*init` and carry it into the approved plan. Standard uses focused tests and representative evidence. Audit retains the raw evidence and adds the measurements specified in the plan. The profile governs the work requested from the agents. Both profiles use the same contract rules for approval and required criteria. Existing records without a profile remain valid.
+Choose the starting profile in the installer or with `gems install --yes --ide <assistant> --profile standard` or `--profile audit`. Confirm it in `*init` and carry it into the approved plan. Standard uses focused tests and representative evidence. Audit retains the raw evidence and adds the measurements specified in the plan. The profile governs the work requested from the agents. Both profiles use the same contract rules for approval and required criteria.
 
-New plans with the `separated-roles` policy designate a `playable_validation_unit` and a `final_validation_unit`. A short editor or development playthrough of one original stage unlocks later units once its evidence is recorded. The final unit depends on all units and runs one build followed by one executable test through `gems attempt run`. The plan references both with `"uses"`: the commands themselves live in `migration-environment.json`. The test can cover multiple approved scenarios on that candidate. When a saved diagnosis lacks an authored content inventory, replanning returns to diagnosis to record it.
+Every plan designates a `playable_validation_unit` and a `final_validation_unit`. A short editor or development playthrough of one original stage unlocks later units once its evidence is recorded. The final unit depends on all units and runs one build followed by one executable test through `gems attempt run`. The plan references both with `"uses"`: the commands themselves live in `migration-environment.json`. The test can cover multiple approved scenarios on that candidate.
 
 Before the final build and test, the Orchestrator presents the commands for separate approval in chat. The approval binds the attempt ID, approved plan content, and candidate file hashes. A new attempt or changed inputs require a new review. Collect any display or audio observations planned for delivery during this validation.
 
@@ -129,17 +129,6 @@ Original assets, maps and animations are preserved by default, and GEMS checks i
 3. `gems check content` writes `content-report.json`: new media that is neither an original nor in the install baseline, and whether each preserved original is referenced by a scene, resource, script or project record (Unreal assets are binary and report `unknown`). `gems attempt finish` refuses new media, and the handoff to verification refuses originals that are missing or unused. The handoff records the report as `content_report`, with the reuse rate `arr`.
 
 Map each in-scope ID in the plan under `content_mappings`. Use `copy` for byte identity, `import` for native assets, or `adapt` for a format conversion that preserves authored data. Confirm that the game actually uses the mapped assets, map layout and animation frames. Substitutions and exclusions are listed in the review and require `--accept-content-exceptions` with the reviewed digest after the developer explicitly accepts them.
-
-The steps above cover identity and binding for new migrations. Plans recorded before the content inventory, or criteria that cite asset identity directly, can use `gems evidence assets asset-map.json` with a mapping saved inside the migration output folder:
-
-~~~json
-[
-  { "source": "assets/music.wav", "target": "Content/Audio/music.uasset", "mode": "import" },
-  { "source": "assets/notice.txt", "target": "Content/notice.txt", "mode": "copy" }
-]
-~~~
-
-`copy` confirms the expected paths and byte identity. `import` and `adapt` record both hashes and check presence at the destination path. Use the playable and final scenarios to compare the authored data, resource bindings and playback.
 
 `gems evidence bundle packaged-smoke --scenario "Play, pause, retry and restart" --revision r1 --candidate CANDIDATE --file results/smoke.json` writes `evidence-runs/packaged-smoke.json`. Reference that manifest from each criterion it supports. GEMS verifies its plan, candidate and file hashes in the final verification. For Standard, keep the summarized results and the raw evidence the approved criteria cite. Store intermediate captures in a scratch directory and retain raw captures as planned in Audit. Bundling preserves the referenced files.
 
@@ -187,7 +176,7 @@ For an existing local session, provide a selected log and explicit bounds, for e
 | `gems attempt start --unit <id> --actor <name>` | Open an attempt and record the planned files before editing. |
 | `gems attempt review-validation <id>` | Show the final build and test commands and approval hash. |
 | `gems attempt approve-validation <id> --digest <sha256> --actor <name>` | Record the developer's approval of that attempt's final checks. |
-| `gems attempt run <id> --check <id> --actor <name>` | Execute an approved build or test and record its result, failure class and log summary. Legacy plans with inline commands can use `--retry-launch` after resolving a denied launch. |
+| `gems attempt run <id> --check <id> --actor <name>` | Execute an approved build or test and record its result, failure class and log summary. |
 | `gems attempt allow-retry --reason <text> --actor <name>` | Record the developer's decision to continue after a repair block. |
 | `gems attempt finish <id> --actor <name>` | Register the outcome from `attempts/<id>.json` in the output folder. |
 | `gems verification submit --actor gems-equivalence-verifier` | Register the Verifier's report for the exact candidate. |

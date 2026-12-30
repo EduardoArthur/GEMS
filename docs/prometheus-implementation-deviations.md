@@ -16,7 +16,7 @@ Os 13 agentes de engine do GEMS são especializações de implementação ou con
 
 ## Garantias e limites observáveis
 
-Para planos aprovados pela política `separated-roles`, o GEMS registra os papéis declarados, as tentativas, os comandos aprovados executados pelo CLI, o resultado dos processos, os hashes dos logs e o relatório submetido. O `--actor` é uma identidade declarada. O isolamento real de permissões e a identidade da sessão dependem do ambiente que hospeda os agentes. Esta política não controla comandos de terminal ou edições executados fora do CLI. Os resultados de equivalência são avaliações do Verificador vinculadas ao candidato e ao plano. O CLI checa integridade e completude dos registros. Aprovações anteriores seguem seus contratos originais até o replanejamento.
+O GEMS registra os papéis declarados, as tentativas, os comandos aprovados executados pelo CLI, o resultado dos processos, os hashes dos logs e o relatório submetido. O `--actor` é uma identidade declarada. O isolamento real de permissões e a identidade da sessão dependem do ambiente que hospeda os agentes. Esta política não controla comandos de terminal ou edições executados fora do CLI. Os resultados de equivalência são avaliações do Verificador vinculadas ao candidato e ao plano. O CLI checa integridade e completude dos registros.
 
 ## Interpretação das execuções v1 e v2
 

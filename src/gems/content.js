@@ -1,10 +1,8 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, relative } from 'node:path';
 import { engineAdapter, projectSkip } from './engine-adapters.js';
 import { isScript } from './languages.js';
-import { toPosix } from './project-files.js';
+import { exists, fileDigest, listFiles, sha256, toPosix } from './project-files.js';
 
 /**
  * Original content without the model: a deterministic inventory of the source, transfer of mapped files,
@@ -13,40 +11,18 @@ import { toPosix } from './project-files.js';
  */
 export const inventoryFile = 'source-inventory.json';
 export const contentReportFile = 'content-report.json';
-export const mediaExtensions = new Set([
+const mediaExtensions = new Set([
   '.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tga', '.webp', '.svg', '.psd', '.exr', '.hdr',
   '.wav', '.ogg', '.mp3', '.flac', '.aif', '.aiff', '.ttf', '.otf', '.fnt',
   '.fbx', '.obj', '.gltf', '.glb', '.blend', '.mp4', '.webm', '.ogv'
 ]);
 
-export const contentId = path => path.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+const contentId = path => path.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
 const isMedia = path => mediaExtensions.has(extname(path).toLowerCase());
 
-async function fileDigest(path) {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest('hex');
-}
-
-async function walk(root, exclude = new Set()) {
-  const files = [];
-  async function visit(directory) {
-    let entries = [];
-    try {
-      entries = await readdir(directory, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (projectSkip.has(entry.name) || exclude.has(entry.name)) continue;
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile()) files.push(toPosix(relative(root, path)));
-    }
-  }
-  await visit(root);
-  return files.sort();
-}
+/** Every project file in a stable order, so the revision digest of an unchanged source never changes. */
+const projectFiles = async (root, exclude = []) =>
+  (await listFiles(root, root, undefined, new Set([...projectSkip, ...exclude]))).sort();
 
 const reader = root => file => readFile(join(root, file), 'utf8').catch(() => '');
 
@@ -62,7 +38,7 @@ async function contentKind(adapter, file, read) {
  */
 export async function scanSource(sourceRoot, engineId, adapter = engineAdapter(engineId)) {
   const read = reader(sourceRoot);
-  const files = await walk(sourceRoot, new Set(adapter.generatedFolders ?? []));
+  const files = await projectFiles(sourceRoot, adapter.generatedFolders);
   const hashes = {};
   for (const file of files) hashes[file] = await fileDigest(join(sourceRoot, file));
   const graph = adapter.references ? await adapter.references(files, read) : new Map();
@@ -80,9 +56,8 @@ export async function scanSource(sourceRoot, engineId, adapter = engineAdapter(e
     const users = referencedBy.get(file) ?? [];
     authored.push({ id: contentId(file), kind, path: file, sha256: hashes[file], used: users.length > 0, referenced_by: users.slice(0, 5) });
   }
-  const revision = createHash('sha256').update(JSON.stringify(Object.entries(hashes))).digest('hex');
   return {
-    schema_version: 1, source_engine: engineId, source_revision: revision, scanned_at: new Date().toISOString(),
+    schema_version: 1, source_engine: engineId, source_revision: sha256(JSON.stringify(Object.entries(hashes))), scanned_at: new Date().toISOString(),
     totals: { files: files.length, authored: authored.length, unused: authored.filter(item => !item.used).length },
     authored_content: authored,
     files: hashes,
@@ -90,10 +65,9 @@ export async function scanSource(sourceRoot, engineId, adapter = engineAdapter(e
   };
 }
 
-/** Media files in the destination with their hashes. */
 export async function destinationMedia(projectRoot, outputFolder) {
   const media = {};
-  for (const file of (await walk(projectRoot, new Set([outputFolder.split('/')[0]]))).filter(isMedia)) {
+  for (const file of (await projectFiles(projectRoot, [outputFolder.split('/')[0]])).filter(isMedia)) {
     media[file] = await fileDigest(join(projectRoot, file));
   }
   return media;
@@ -159,7 +133,7 @@ export function contentSummary(report) {
 /** Destination files referenced by any project file, by the engine's rules; null when the adapter cannot read references. */
 async function destinationReferences(adapter, projectRoot, outputFolder) {
   if (!adapter.references) return null;
-  const files = await walk(projectRoot, new Set([outputFolder.split('/')[0]]));
+  const files = await projectFiles(projectRoot, [outputFolder.split('/')[0]]);
   const graph = await adapter.references(files, reader(projectRoot));
   const referenced = new Set();
   for (const targets of graph.values()) for (const target of targets) referenced.add(target);
@@ -179,23 +153,19 @@ export async function contentReport({ artifacts, engineId, authored, excluded = 
   const originalHashes = new Set(authored.map(item => item.sha256));
   const targets = new Set(mappings.filter(mapping => mapping.target).map(mapping => toPosix(mapping.target)));
   const newMedia = Object.entries(media)
-    .filter(([path, digest]) => !targets.has(path) && !originalHashes.has(digest) && baseline?.[path] !== digest)
+    .filter(([path, digest]) => !targets.has(path) && !originalHashes.has(digest) && baseline[path] !== digest)
     .map(([path]) => path);
   const references = await destinationReferences(engineAdapter(engineId), artifacts.projectRoot, outputFolder);
-  const exists = async path => Boolean(await stat(join(artifacts.projectRoot, path)).catch(() => null));
   const items = [];
   for (const mapping of mappings.filter(item => item.mode !== 'exception')) {
     const target = toPosix(mapping.target);
-    const present = await exists(target);
+    const present = await exists(join(artifacts.projectRoot, target));
     const binding = !present ? 'missing' : references === null ? 'unknown' : references.has(target) ? 'bound' : 'unbound';
     items.push({ source_id: mapping.source_id, target, binding });
   }
   const count = binding => items.filter(item => item.binding === binding).length;
-  // `authored` is already the content in scope; excluded items are reported separately.
-  const inScope = authored.length;
-  const reused = count('bound') + count('unknown');
   return {
-    in_scope: inScope,
+    in_scope: authored.length,
     excluded: excluded.length,
     exceptions: mappings.filter(item => item.mode === 'exception').length,
     preserved: items.length,
@@ -204,8 +174,7 @@ export async function contentReport({ artifacts, engineId, authored, excluded = 
     missing: count('missing'),
     unknown_binding: count('unknown'),
     new_media: newMedia.length,
-    arr: inScope ? reused / inScope : null,
-    baseline_known: Boolean(baseline),
+    arr: authored.length ? (count('bound') + count('unknown')) / authored.length : null,
     new_media_paths: newMedia.slice(0, 20),
     unbound_targets: items.filter(item => item.binding === 'unbound').map(item => item.target).slice(0, 20),
     missing_targets: items.filter(item => item.binding === 'missing').map(item => item.target).slice(0, 20)

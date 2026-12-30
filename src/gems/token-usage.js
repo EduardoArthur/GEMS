@@ -104,7 +104,3 @@ export function summarizeUsageRecords(records, phase) {
     overlapping_imports: filtered.filter(record => conflicts.has(record.id)).map(record => record.id)
   };
 }
-
-export async function summarizeUsage(artifacts, phase) {
-  return summarizeUsageRecords(await readUsageRecords(artifacts), phase);
-}

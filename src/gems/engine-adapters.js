@@ -25,7 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  *
  * `read(file)` returns the text of a project-relative file ('' when unreadable).
  */
-const profilesDir = fileURLToPath(new URL('./engine-profiles/', import.meta.url));
+export const profilesDir = fileURLToPath(new URL('./engine-profiles/', import.meta.url));
 
 // Every engine folder with an adapter is a supported engine: adding an engine changes nothing here.
 const folders = readdirSync(profilesDir, { withFileTypes: true })
@@ -51,7 +51,6 @@ export function engineAdapter(engineId) {
 /** Folders skipped when walking any project: version control, GEMS itself and every engine's generated folders. */
 export const projectSkip = new Set(['.git', '_gems', '.vs', 'node_modules', ...engineAdapters.flatMap(adapter => adapter.generatedFolders ?? [])]);
 
-/** Engines whose markers are at a destination root. */
 export async function detectEngines({ rootFiles, exists }) {
   const detected = [];
   for (const adapter of engineAdapters) {

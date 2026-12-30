@@ -23,7 +23,6 @@ async function generic(root, files) {
   return issues;
 }
 
-/** Run the generic checks and the destination engine's checks over the given project-relative files. */
 export async function staticChecks(engineId, projectRoot, files) {
   const present = [];
   for (const file of files) {

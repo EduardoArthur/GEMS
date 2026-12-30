@@ -57,7 +57,6 @@ export function renderPlanReview({ plan, digest }) {
     lines.push('- **Technical checks**');
     for (const check of unit.technical_checks) {
       lines.push(`  - **${inline(check.id)}** · ${check.kind ? `${inline(check.kind)} · ` : ''}${inline(check.procedure)}`);
-      if (check.command) lines.push(`    - **Command arguments** · ${inline(JSON.stringify(check.command))}`);
     }
   }
 

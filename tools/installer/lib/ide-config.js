@@ -3,7 +3,6 @@ import { assistant, assistants } from '../../../src/gems/assistants.js';
 
 export const ideChoices = assistants.map(({ id, label }) => ({ value: id, name: label }));
 
-/** Scope lines of an agent registration, by the agent's role. */
 function scopeLines(name, implementer) {
   const scope = ['Follow the assigned role and task scope. Report workflow questions to the Orchestrator.'];
   if (name === 'gems-orchestrator') {
@@ -18,24 +17,6 @@ function scopeLines(name, implementer) {
   return scope;
 }
 
-/**
- * Upgrade compatibility. Registrations written before 2026-11-30 (commit c958b68) carried other scope
- * lines: Codex registered every agent with the delegated scope, and the other assistants registered the
- * Orchestrator to run in the main session. A reinstall replaces a registration only when it still
- * matches what GEMS wrote, so it must recognize those versions too. Remove once no installation predates it.
- */
-function legacyScopeLines(assistantId, name) {
-  if (assistantId !== 'codex' && name === 'gems-orchestrator') {
-    return ['Handle GEMS commands in the main session. Resolve the requested command in the Orchestrator menu and follow it.'];
-  }
-  return [
-    'Follow the parent task scope. Do not show an activation menu or start an interactive workflow unless assigned.',
-    'Return findings, proposed changes, or questions to the parent for the assigned step only. Leave file writes to the parent.',
-    'The parent handles user interaction, decisions, workflow progression, and file writes.'
-  ];
-}
-
-/** An agent registration in the assistant's format. */
 function agentDefinition(format, { name, description, markdown, source, scope }) {
   const context = [
     'Resolve project paths from the project root. Read _gems/_config/project-config.yaml for language and output settings.',
@@ -75,16 +56,10 @@ export async function installIdeConfig(files, targetDir, ide, templatePath, agen
       const name = id.startsWith('gems-') ? id : `gems-${id}`;
       const { metadata, menu } = await files.readYaml(join(targetDir, source));
       const relativePath = `${agents}/${name}${extension}`;
-      const fields = { name, description: metadata?.title || name, markdown: source.replace(/\.agent\.yaml$/, '.md'), source };
-      const implementer = menu?.some(({ trigger }) => trigger === 'implement');
-      const content = agentDefinition(agentFormat, { ...fields, scope: scopeLines(name, implementer) });
-      const previous = agentDefinition(agentFormat, { ...fields, scope: legacyScopeLines(ide, name) });
-      const target = join(targetDir, relativePath);
-      if (await files.exists(target) && (await files.readFile(target)).replaceAll('\r\n', '\n') === previous) {
-        await files.writeFile(target, content);
-      } else {
-        await files.writeNewFile(target, content);
-      }
+      await files.writeNewFile(join(targetDir, relativePath), agentDefinition(agentFormat, {
+        name, description: metadata.title, markdown: source.replace(/\.agent\.yaml$/, '.md'), source,
+        scope: scopeLines(name, menu.some(({ trigger }) => trigger === 'implement'))
+      }));
       artifacts.push(relativePath);
     }
   }
@@ -105,7 +80,7 @@ async function writeInstructions(files, target, template, frontmatter) {
   let content;
   if (startIndex !== -1 && endIndex !== -1) {
     content = current.slice(0, startIndex) + block.trimEnd() + current.slice(endIndex + end.length);
-  } else if (!current || current.replaceAll('\r\n', '\n').trim() === template.replaceAll('\r\n', '\n').trim()) {
+  } else if (!current) {
     content = frontmatter + block;
   } else {
     const header = frontmatter && !/^---\r?\n/.test(current) ? frontmatter : '';

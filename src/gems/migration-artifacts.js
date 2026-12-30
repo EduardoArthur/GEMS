@@ -1,21 +1,9 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { FileManager } from '../../tools/installer/lib/file-manager.js';
 import { getValidator } from '../../tools/validator/validator.js';
 import { evidenceRunsDirectory } from './evidence-runs.js';
-
-const inside = (root, path) => {
-  const difference = relative(root, path);
-  return difference !== '..' && !difference.startsWith(`..${sep}`) && !isAbsolute(difference);
-};
-
-async function fileDigest(path) {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest('hex');
-}
+import { fileDigest, inside, sha256 } from './project-files.js';
 
 export class MigrationArtifacts {
   constructor(projectRoot, outputRoot, config) {
@@ -65,7 +53,7 @@ export class MigrationArtifacts {
     if (data?.kind !== kind) throw new Error(`${name} must have kind "${kind}".`);
     const { valid, errors } = (await getValidator()).validate('migration-artifact', data);
     if (!valid) throw new Error(`Invalid ${name}: ${errors.join('; ')}.`);
-    return { name, data, digest: createHash('sha256').update(content).digest('hex') };
+    return { name, data, digest: sha256(content) };
   }
 
   async verifySource(setup) {
@@ -85,47 +73,19 @@ export class MigrationArtifacts {
     return source;
   }
 
-  async assetInventory(mapping) {
-    if (!Array.isArray(mapping) || !mapping.length || mapping.some(entry =>
-      typeof entry?.source !== 'string' || !entry.source || typeof entry.target !== 'string' || !entry.target ||
-      !['copy', 'import', 'adapt'].includes(entry.mode))) {
-      throw new Error('Use a nonempty asset mapping with source, target, and mode (copy, import, or adapt).');
-    }
-    const setup = await this.read('setup');
-    const sourceRoot = await this.verifySource(setup.data);
-    const targets = await this.fingerprints([...new Set(mapping.map(entry => entry.target))]);
-    const assets = [];
-    for (const { source, target, mode } of mapping) {
-      const path = resolve(sourceRoot, source);
-      if (isAbsolute(source) || !inside(sourceRoot, path)) throw new Error(`Use an asset path relative to the source project: ${source}.`);
-      const actual = await realpath(path);
-      if (!inside(sourceRoot, actual) || !(await stat(actual)).isFile()) throw new Error(`Expected a file inside the source project: ${source}.`);
-      const sourceDigest = await fileDigest(actual);
-      const targetDigest = targets[target];
-      let result = 'missing';
-      if (targetDigest) {
-        result = mode !== 'copy' ? 'present' : sourceDigest === targetDigest ? 'identical' : 'different';
-      }
-      assets.push({ source, target, mode, source_digest: sourceDigest, target_digest: targetDigest, result });
-    }
-    return { passed: assets.every(asset => ['present', 'identical'].includes(asset.result)), assets };
-  }
-
+  /** The mapped originals of the given units are unchanged since the scan and present at their targets, byte for byte when copied. */
   async verifyContent(plan, units, authored) {
-    const mappings = plan.content_mappings?.filter(mapping => mapping.target && units.has(mapping.unit_id));
-    if (!mappings?.length) return;
-    const content = authored ?? (await this.read('diagnosis')).data.authored_content;
-    const originals = new Map(content.map(item => [item.id, item]));
-    const entries = mappings.map(({ source_id, target, mode }) => ({
-      source: originals.get(source_id).path, target, mode: mode === 'exception' ? 'adapt' : mode
-    }));
-    const { assets } = await this.assetInventory(entries);
+    const mappings = plan.content_mappings.filter(mapping => mapping.target && units.has(mapping.unit_id));
+    if (!mappings.length) return;
+    const sourceRoot = await this.verifySource((await this.read('setup')).data);
+    const originals = new Map(authored.map(item => [item.id, item]));
+    const targets = await this.fingerprints([...new Set(mappings.map(mapping => mapping.target))]);
     const errors = [];
-    for (const [index, asset] of assets.entries()) {
-      const original = originals.get(mappings[index].source_id);
-      if (asset.source_digest !== original.sha256) errors.push(`Source content changed since diagnosis: ${original.path}.`);
-      if (asset.result === 'missing') errors.push(`Missing destination for authored content ${original.id}: ${asset.target}.`);
-      if (asset.result === 'different') errors.push(`Destination must preserve the original bytes of ${original.id}: ${asset.target}.`);
+    for (const { source_id: id, target, mode } of mappings) {
+      const { path, sha256: digest } = originals.get(id);
+      if (await fileDigest(join(sourceRoot, path)).catch(() => null) !== digest) errors.push(`Source content changed since diagnosis: ${path}.`);
+      if (!targets[target]) errors.push(`Missing destination for authored content ${id}: ${target}.`);
+      else if (mode === 'copy' && targets[target] !== digest) errors.push(`Destination must preserve the original bytes of ${id}: ${target}.`);
     }
     if (errors.length) throw new Error(errors.join('\n'));
   }
@@ -189,7 +149,7 @@ export class MigrationArtifacts {
           for (const [index, original] of originals.entries()) {
             if (original.digest !== record.files[index].digest) throw new Error(`Evidence run file changed: ${original.path}.`);
           }
-          checked.set(path, { digest: createHash('sha256').update(raw).digest('hex'), record });
+          checked.set(path, { digest: sha256(raw), record });
         }
         const { record } = checked.get(path);
         if (revision !== undefined && (record.plan_revision !== revision || record.candidate_revision !== candidate)) {

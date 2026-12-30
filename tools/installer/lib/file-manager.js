@@ -1,130 +1,60 @@
-/**
- * Handles file system operations
- */
-
-import { mkdir, writeFile, readFile, copyFile, readdir, access } from 'fs/promises';
-import { join, dirname } from 'path';
+import { access, copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
 import yaml from 'js-yaml';
+import { toPosix } from '../../../src/gems/project-files.js';
 
+/** File operations of the installer; every write creates the parent folders it needs. */
 export class FileManager {
-  /**
-   * Ensure a directory exists
-   */
-  async ensureDir(dirPath) {
-    try {
-      await mkdir(dirPath, { recursive: true });
-    } catch (error) {
-      if (error.code !== 'EEXIST') {
-        throw error;
-      }
-    }
+  async exists(path) {
+    return access(path).then(() => true, () => false);
   }
 
-  /**
-   * Check if a path exists
-   */
-  async exists(filePath) {
-    try {
-      await access(filePath);
-      return true;
-    } catch {
-      return false;
-    }
+  async ensureDir(path) {
+    await mkdir(path, { recursive: true });
   }
 
-  /**
-   * Write content to a file
-   */
-  async writeFile(filePath, content) {
-    await this.ensureDir(dirname(filePath));
-    await writeFile(filePath, content, 'utf-8');
+  async readFile(path) {
+    return readFile(path, 'utf8');
   }
 
-  /**
-   * Write a default file only when the path is unused.
-   */
-  async writeNewFile(filePath, content) {
-    await this.ensureDir(dirname(filePath));
+  async writeFile(path, content) {
+    await this.ensureDir(dirname(path));
+    await writeFile(path, content);
+  }
+
+  /** Write a default file only when the path is unused, so a developer's version is never replaced. */
+  async writeNewFile(path, content) {
+    await this.ensureDir(dirname(path));
     try {
-      await writeFile(filePath, content, { flag: 'wx' });
+      await writeFile(path, content, { flag: 'wx' });
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
     }
   }
 
-  /**
-   * Read content from a file
-   */
-  async readFile(filePath) {
-    return await readFile(filePath, 'utf-8');
+  async readYaml(path) {
+    return yaml.load(await this.readFile(path));
   }
 
-  /**
-   * Write YAML content to a file
-   */
-  async writeYaml(filePath, data) {
-    const content = yaml.dump(data, {
-      indent: 2,
-      lineWidth: 120,
-      noRefs: true
-    });
-    await this.writeFile(filePath, content);
+  async writeYaml(path, data) {
+    await this.writeFile(path, yaml.dump(data, { lineWidth: 120, noRefs: true }));
   }
 
-  /**
-   * Read YAML content from a file
-   */
-  async readYaml(filePath) {
-    const content = await this.readFile(filePath);
-    return yaml.load(content);
-  }
-
-  /**
-   * Copy a file
-   */
   async copy(source, target) {
     await this.ensureDir(dirname(target));
     await copyFile(source, target);
   }
 
-  /**
-   * Copy a directory recursively
-   */
-  async copyDir(source, target, include = () => true, prefix = '') {
-    await this.ensureDir(target);
-
-    const entries = await readdir(source, { withFileTypes: true });
-
-    for (const entry of entries) {
-      const sourcePath = join(source, entry.name);
-      const targetPath = join(target, entry.name);
-      const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
-
-      if (entry.isDirectory()) {
-        await this.copyDir(sourcePath, targetPath, include, relativePath);
-      } else if (include(relativePath)) {
-        await this.copy(sourcePath, targetPath);
-      }
+  /** Copy the files under `source` that `include` accepts; returns their paths relative to it. */
+  async copyDir(source, target, include = () => true) {
+    const copied = [];
+    for (const entry of await readdir(source, { recursive: true, withFileTypes: true })) {
+      const path = join(entry.parentPath ?? entry.path, entry.name);
+      const name = toPosix(relative(source, path));
+      if (!entry.isFile() || !include(name)) continue;
+      await this.copy(path, join(target, name));
+      copied.push(name);
     }
-  }
-
-  /**
-   * List files in a directory
-   */
-  async listFiles(dirPath, extension = null) {
-    try {
-      const entries = await readdir(dirPath, { withFileTypes: true });
-      let files = entries
-        .filter(entry => entry.isFile())
-        .map(entry => entry.name);
-      
-      if (extension) {
-        files = files.filter(file => file.endsWith(extension));
-      }
-      
-      return files;
-    } catch {
-      return [];
-    }
+    return copied;
   }
 }

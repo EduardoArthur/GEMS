@@ -27,7 +27,7 @@ export async function findRuns(root) {
 }
 
 /** Preferred token source: the session sweep (Codex or Claude Code) includes subagents; otherwise the per-turn streams. */
-export function runTokens(run) {
+function runTokens(run) {
   for (const [key, source] of [['codex_sessions', 'codex-sessions'], ['claude_sessions', 'claude-sessions']]) {
     const sweep = run.tokens?.[key];
     if (sweep?.sessions?.length && sweep.total_tokens !== null) return { source, usage: sweep.usage, total: sweep.total_tokens };
@@ -103,7 +103,7 @@ const spread = values => {
   return median === null ? '—' : `${format(median)} [${format(quantile(values, 0.25))}–${format(quantile(values, 0.75))}]`;
 };
 
-export function summaryMarkdown(runs) {
+function summaryMarkdown(runs) {
   const groups = new Map();
   for (const run of runs) {
     const key = `${run.experiment.label}|${run.experiment.game ?? ''}|${run.route.source} → ${run.route.target}`;

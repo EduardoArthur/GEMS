@@ -1,10 +1,4 @@
-# Invalid: missing required fields (name, description)
-# Invalid: phase out of range
-# Invalid: version malformed
-
-title: Broken Workflow
-version: not-a-version
+# Missing name and description; phase out of range; unknown module; no steps.
 phase: 99
 module: not-a-valid-module
-
 steps: []

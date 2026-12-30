@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { contentReport, scanSource, transferContent } from '../../src/gems/content.js';
-import { withSandbox } from '../helpers/sandbox.js';
+import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
-async function files(root, entries) {
-  for (const [name, content] of Object.entries(entries)) {
-    await mkdir(dirname(join(root, name)), { recursive: true });
-    await writeFile(join(root, name), content);
-  }
-}
 const sha = value => createHash('sha256').update(value).digest('hex');
 const artifactsAt = root => ({
   projectRoot: root, outputRoot: join(root, '_gems-output'),
@@ -20,7 +14,7 @@ const artifactsAt = root => ({
 
 test('inventories GameMaker sprites, rooms and sounds with their references', async () => {
   await withSandbox(async ({ path }) => {
-    await files(path, {
+    await writeFiles(path, {
       'Game.yyp': '{"resources":[{"id":{"name":"spr_run","path":"sprites/spr_run/spr_run.yy",},},{"id":{"name":"rm_one","path":"rooms/rm_one/rm_one.yy",},},],}',
       'sprites/spr_run/spr_run.yy': '{"frames":[{"name":"a",},{"name":"b",},],}',
       'sprites/spr_run/a.png': 'frame a',
@@ -49,7 +43,7 @@ test('inventories GameMaker sprites, rooms and sounds with their references', as
 
 test('classifies Godot tile maps and sprite frames and follows res:// references', async () => {
   await withSandbox(async ({ path }) => {
-    await files(path, {
+    await writeFiles(path, {
       'levels/one.tscn': '[gd_scene format=3]\n[ext_resource type="Texture2D" path="res://art/tiles.png" id="1"]\n[node name="Map" type="TileMapLayer"]\n',
       'player.tscn': '[gd_scene format=3]\n[ext_resource type="SpriteFrames" path="res://anim/run.tres" id="1"]\n',
       'anim/run.tres': '[gd_resource type="SpriteFrames" format=3]\n',
@@ -62,7 +56,7 @@ test('classifies Godot tile maps and sprite frames and follows res:// references
 
 test('reports new media and unused originals in a Godot destination', async () => {
   await withSandbox(async ({ path }) => {
-    await files(path, {
+    await writeFiles(path, {
       'icon.svg': 'template icon',
       'assets/hero.png': 'hero',
       'assets/food.png': 'food',
@@ -94,7 +88,7 @@ test('reports new media and unused originals in a Godot destination', async () =
 test('checks Unity bindings through .meta GUIDs and Unreal as unknown', async () => {
   await withSandbox(async ({ path }) => {
     const guid = 'd'.repeat(32);
-    await files(path, {
+    await writeFiles(path, {
       'Assets/Hero.png': 'hero', 'Assets/Hero.png.meta': `guid: ${guid}\n`,
       'Assets/Food.png': 'food', 'Assets/Food.png.meta': `guid: ${'e'.repeat(32)}\n`,
       'Assets/Main.unity': `m_Sprite: {fileID: 21300000, guid: ${guid}, type: 3}\n`
@@ -103,8 +97,8 @@ test('checks Unity bindings through .meta GUIDs and Unreal as unknown', async ()
     const authored = [{ id: 'hero', sha256: sha('hero') }, { id: 'food', sha256: sha('food') }];
     const unity = await contentReport({ artifacts: artifactsAt(path), engineId: 'unity-6', authored, mappings, baseline: {} });
     assert.deepEqual([unity.bound, unity.unbound_targets], [1, ['Assets/Food.png']]);
-    const unreal = await contentReport({ artifacts: artifactsAt(path), engineId: 'unreal-5', authored, mappings, baseline: null });
-    assert.deepEqual([unreal.unknown_binding, unreal.unbound, unreal.baseline_known], [2, 0, false]);
+    const unreal = await contentReport({ artifacts: artifactsAt(path), engineId: 'unreal-5', authored, mappings, baseline: {} });
+    assert.deepEqual([unreal.unknown_binding, unreal.unbound], [2, 0]);
     // An engine without a reference graph cannot tell an unused original from a used one.
     const other = await contentReport({ artifacts: artifactsAt(path), engineId: 'other-engine', authored, mappings, baseline: {} });
     assert.deepEqual([other.unknown_binding, other.unbound, other.arr], [2, 0, 1]);
@@ -115,7 +109,7 @@ test('transfers originals, writes Unity metadata and stages Unreal imports', asy
   await withSandbox(async ({ path }) => {
     const source = join(path, 'source');
     const destination = join(path, 'destination');
-    await files(source, { 'art/hero.png': 'hero', 'audio/theme.wav': 'theme', 'levels/one.json': '{}' });
+    await writeFiles(source, { 'art/hero.png': 'hero', 'audio/theme.wav': 'theme', 'levels/one.json': '{}' });
     await mkdir(join(destination, '_gems-output'), { recursive: true });
     const originals = new Map([
       ['hero', { id: 'hero', path: 'art/hero.png', sha256: sha('hero') }],

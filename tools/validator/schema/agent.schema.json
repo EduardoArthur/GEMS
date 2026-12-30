@@ -4,13 +4,23 @@
   "title": "GEMS Agent Definition",
   "description": "Schema for a GEMS agent YAML file (*.agent.yaml)",
   "type": "object",
-  "required": ["metadata", "persona"],
-  "additionalProperties": true,
+  "required": [
+    "metadata",
+    "persona",
+    "menu"
+  ],
+  "additionalProperties": false,
   "properties": {
     "metadata": {
       "type": "object",
-      "required": ["id", "name", "title", "icon", "module"],
-      "additionalProperties": true,
+      "required": [
+        "id",
+        "name",
+        "title",
+        "icon",
+        "module"
+      ],
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -20,44 +30,34 @@
         "name": {
           "type": "string",
           "minLength": 2,
-          "maxLength": 30,
-          "description": "Short persona name like 'Marco' or 'GameMaster'"
+          "maxLength": 30
         },
         "title": {
           "type": "string",
           "minLength": 3,
-          "maxLength": 80,
-          "description": "Display title like 'Mechanics Designer'"
+          "maxLength": 80
         },
         "icon": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 8,
-          "description": "Single emoji/icon character"
+          "maxLength": 8
         },
         "module": {
           "type": "string",
-          "enum": ["core", "migration"]
-        },
-        "team": {
-          "type": "string",
-          "description": "Optional team label (informative)"
-        },
-        "team_number": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 4
-        },
-        "hasSidecar": {
-          "type": "boolean",
-          "default": false
+          "enum": [
+            "core",
+            "migration"
+          ]
         }
       }
     },
     "persona": {
       "type": "object",
-      "required": ["role", "identity"],
-      "additionalProperties": true,
+      "required": [
+        "role",
+        "identity"
+      ],
+      "additionalProperties": false,
       "properties": {
         "role": {
           "type": "string",
@@ -73,25 +73,28 @@
         },
         "principles": {
           "type": "array",
-          "items": { "type": "string", "minLength": 3 },
-          "minItems": 0
+          "items": {
+            "type": "string",
+            "minLength": 3
+          }
         }
       }
     },
     "critical_actions": {
       "type": "array",
-      "items": { "type": "string" }
-    },
-    "memories": {
-      "type": "array",
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
     },
     "menu": {
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["trigger", "description"],
+        "required": [
+          "trigger",
+          "description"
+        ],
         "properties": {
           "trigger": {
             "type": "string",
@@ -104,11 +107,11 @@
           },
           "workflow": {
             "type": "string",
-            "description": "Path to workflow.yaml (can contain {module} variable)"
+            "description": "Path to workflow.yaml inside the installed module"
           },
           "action": {
             "type": "string",
-            "description": "Inline action reference (e.g., '#systems-design')"
+            "description": "Inline action reference (e.g., '#diagnose')"
           },
           "delegate_to": {
             "type": "string",
@@ -120,42 +123,123 @@
             "pattern": "^[a-z][a-z0-9-]*$",
             "description": "Capability in this agent's capabilities map that the command runs"
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "actions": {
       "type": "object",
       "description": "Map of action names to markdown content",
-      "additionalProperties": { "type": "string" }
+      "additionalProperties": {
+        "type": "string"
+      }
     },
     "model": {
       "type": "object",
-      "required": ["role", "capabilities"],
+      "required": [
+        "role",
+        "capabilities"
+      ],
       "description": "Trace to the Prometheus model: the agent type and the capabilities it implements",
       "properties": {
-        "role": { "enum": ["Orquestrador", "Analista de Origem", "Planejador de Migração", "Especialista de Destino", "Verificador de Equivalência"] },
-        "capabilities": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } },
-        "status": { "type": "string" }
+        "role": {
+          "enum": [
+            "Orquestrador",
+            "Analista de Origem",
+            "Planejador de Migração",
+            "Especialista de Destino",
+            "Verificador de Equivalência"
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          }
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "reads": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 3
       }
     },
-    "reads": { "type": "array", "items": { "type": "string", "minLength": 3 } },
-    "never_read": { "type": "array", "items": { "type": "string", "minLength": 3 } },
+    "never_read": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 3
+      }
+    },
     "capabilities": {
       "type": "object",
       "description": "Standard operating procedures, one per capability",
       "additionalProperties": {
         "type": "object",
-        "required": ["goal", "steps", "done_when"],
+        "required": [
+          "goal",
+          "steps",
+          "done_when"
+        ],
         "additionalProperties": false,
         "properties": {
-          "goal": { "type": "string", "minLength": 10 },
-          "inputs": { "type": "array", "items": { "type": "string" } },
-          "knowledge": { "type": "array", "items": { "type": "string" } },
-          "steps": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 5 } },
-          "done_when": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 5 } },
-          "reject_if": { "type": "array", "items": { "type": "string", "minLength": 5 } },
-          "escalate": { "type": "array", "items": { "type": "string", "minLength": 5 } },
-          "output": { "type": "string" }
+          "goal": {
+            "type": "string",
+            "minLength": 10
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "knowledge": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 5
+            }
+          },
+          "done_when": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 5
+            }
+          },
+          "reject_if": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 5
+            }
+          },
+          "escalate": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 5
+            }
+          },
+          "output": {
+            "type": "string"
+          }
         }
       }
     }

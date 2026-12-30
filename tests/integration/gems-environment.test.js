@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import yaml from 'js-yaml';
 import { installGems } from '../../src/cli/commands/gems-install.js';
 import { Migration } from '../../src/gems/migration.js';
 import { withSandbox } from '../helpers/sandbox.js';
@@ -26,7 +24,7 @@ const environment = (checks = {}) => ({
 const plan = (revision, testProcedure = 'Play the first room and compare the hero sprite') => ({
   kind: 'plan', revision, strategy: 'Port the first room with its original hero sprite.',
   playable_validation_unit: 'first', final_validation_unit: 'delivery',
-  content_mappings: [{ source_id: 'hero', unit_id: 'first', mode: 'copy', target: 'assets/hero.png', criterion_id: 'hero-preserved' }],
+  content_mappings: [{ source_id: 'art-hero-png', unit_id: 'first', mode: 'copy', target: 'assets/hero.png', criterion_id: 'hero-preserved' }],
   units: [
     {
       id: 'first', depends_on: [], paths: ['assets/hero.png', 'scripts/hero.gd'],
@@ -55,11 +53,6 @@ async function migrationInDiagnosis(root) {
   await writeFile(join(source, 'art', 'hero.png'), 'hero sprite bytes');
   await writeFile(join(destination, 'project.godot'), 'config_version=5\n');
   await installGems({ yes: true, ide: 'none' }, destination);
-  // Content verification has its own tests; these focus on the environment and validation levels.
-  const configPath = join(destination, '_gems', '_config', 'project-config.yaml');
-  const config = yaml.load(await readFile(configPath, 'utf8'));
-  delete config.content_policy;
-  await writeFile(configPath, yaml.dump(config));
   const put = async (name, value) => {
     const path = join(destination, '_gems-output', name);
     await mkdir(dirname(path), { recursive: true });
@@ -71,11 +64,12 @@ async function migrationInDiagnosis(root) {
   });
   await put('migration-diagnosis.json', {
     kind: 'diagnosis', source_revision: 'snapshot-1', inventory: ['rm_first', 'spr_hero'],
-    authored_content: [{ id: 'hero', kind: 'asset', path: 'art/hero.png', sha256: createHash('sha256').update('hero sprite bytes').digest('hex') }],
     reference_scenarios: ['Start the first room and see the hero'],
     coverage: [{ item: 'Hero sprite', status: 'supported', notes: 'Copied as PNG' }], blockers: []
   });
-  return { destination, source, put, migration: await Migration.load(destination) };
+  const migration = await Migration.load(destination);
+  await migration.scanSource('gems-source-analyst');
+  return { destination, source, put, migration };
 }
 
 async function readyForImplementation(root, environmentChecks) {
@@ -95,7 +89,7 @@ async function implementFirst({ destination, source, put, migration }) {
   await mkdir(join(destination, 'assets'), { recursive: true });
   await mkdir(join(destination, 'scripts'), { recursive: true });
   await copyFile(join(source, 'art', 'hero.png'), join(destination, 'assets', 'hero.png'));
-  await writeFile(join(destination, 'scripts', 'hero.gd'), 'extends Node2D\n');
+  await writeFile(join(destination, 'scripts', 'hero.gd'), 'extends Node2D\nconst HERO = preload("res://assets/hero.png")\n');
   await put(`observations/${attempt.id}.txt`, 'The first room showed the original hero.');
   await put(`attempts/${attempt.id}.json`, {
     kind: 'implementation', attempt_id: attempt.id, plan_revision: attempt.plan_revision, unit_id: 'first', outcome: 'passed',
@@ -206,7 +200,6 @@ test('keeps executable paths out of the plan', async () => {
     await assert.rejects(migration.reviewPlan(), /uses the test check scenario/);
     await put('migration-plan.json', plan('r1'));
     const approval = await migration.approve('r1', 'developer', (await migration.reviewPlan()).digest);
-    assert.equal(approval.environment_policy, 'separate');
     assert.equal(approval.unit_digests, undefined);
   }, 'gems-env-plan');
 });

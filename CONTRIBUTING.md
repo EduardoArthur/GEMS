@@ -44,8 +44,7 @@ See the [packaging guide](docs/NPM-PUBLISH-GUIDE.md) to exercise the distributio
 
 - Use ES Modules (import/export)
 - Follow ESLint configuration
-- Use Prettier for formatting
-- Write clear comments for complex logic
+- Comment why the code exists or behaves as it does, not what it does
 - Use meaningful variable names
 
 ## Commit Messages
@@ -74,7 +73,7 @@ gems/
 │   ├── installer/   # Agent compilation, file operations, and IDE integration
 │   └── validator/   # Agent, workflow, profile, and artifact schemas
 ├── research/        # Experiment harness, protocol and ablation specifications
-├── scripts/         # Markdown lint and schema validation
+├── scripts/         # Test runner, Markdown lint and schema validation
 ├── docs/            # Documentation
 └── tests/           # Unit, integration, package and harness tests
 ```

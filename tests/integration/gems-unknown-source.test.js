@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import { installGems } from '../../src/cli/commands/gems-install.js';
 import { Migration } from '../../src/gems/migration.js';
 import { renderPlanReview } from '../../src/gems/plan-review.js';
-import { withSandbox } from '../helpers/sandbox.js';
-import { javaDescription, javaSource, unknownDescription, unknownSource, writeFiles } from '../helpers/unknown-source.js';
+import { withSandbox, writeFiles } from '../helpers/sandbox.js';
+import { javaDescription, javaSource, unknownDescription, unknownSource } from '../helpers/unknown-source.js';
 
 const node = process.execPath;
 const sha = value => createHash('sha256').update(value).digest('hex');

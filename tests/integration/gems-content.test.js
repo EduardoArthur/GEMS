@@ -125,7 +125,7 @@ test('rejects new media at unit finish and unused originals before verification'
     await migration.scanSource('gems-source-analyst');
     await migration.advance(orchestrator);
     await put('migration-plan.json', plan);
-    assert.equal((await migration.approve('r1', 'developer', (await migration.reviewPlan()).digest)).content_policy, 'verified');
+    await migration.approve('r1', 'developer', (await migration.reviewPlan()).digest);
     await migration.advance(orchestrator);
 
     await assert.rejects(migration.transferAssets(lead), /Open the attempt/);

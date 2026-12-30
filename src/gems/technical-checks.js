@@ -6,22 +6,12 @@ import { classifyFailure } from './failure-classes.js';
 import { recordDirectory } from './output-records.js';
 
 export const technicalKinds = ['build', 'test'];
-export const separatedExecution = 'separated-roles';
-export const separateEnvironment = 'separate';
-export const launchPermissionFailure = 'launch-permission';
 
 const windows = process.platform === 'win32';
 
-function launchError(error) {
-  const permission = ['EPERM', 'EACCES'].includes(error.code);
-  return {
-    exit_code: null, error: error.message, error_code: error.code,
-    failure_kind: permission ? launchPermissionFailure : 'launch',
-    ...(permission && {
-      guidance: 'The process did not start. Resolve the launch permission in the execution environment. Keep the approved command and candidate, then use --retry-launch once.'
-    })
-  };
-}
+const launchError = ({ message, code }) => ({
+  exit_code: null, error: message, error_code: code, failure_kind: ['EPERM', 'EACCES'].includes(code) ? 'launch-permission' : 'launch'
+});
 
 export function quoteWindowsArgument(value) {
   const text = String(value);
@@ -41,16 +31,6 @@ export function spawnPlan(command) {
   return { file: executable, args, shell: false };
 }
 
-async function failureDetails(path, run, executable, engineSignatures) {
-  let log = '';
-  try {
-    log = await readFile(path, 'utf8');
-  } catch {
-    log = '';
-  }
-  return classifyFailure(run, log.slice(-65536), executable, engineSignatures);
-}
-
 export async function executeTechnicalCheck(artifacts, run, command, spawnChild = spawn, { directory = 'technical-checks', timeoutMs } = {}) {
   const folder = await recordDirectory(artifacts.outputRoot, directory, true);
   const name = `${run.id}.log`;
@@ -64,10 +44,7 @@ export async function executeTechnicalCheck(artifacts, run, command, spawnChild 
       const child = spawnChild(plan.file, plan.args, {
         cwd: artifacts.projectRoot, stdio: ['ignore', log.fd, log.fd], windowsHide: true, shell: plan.shell
       });
-      let timer;
-      if (timeoutMs) {
-        timer = setTimeout(() => child.kill?.(), timeoutMs);
-      }
+      const timer = timeoutMs && setTimeout(() => child.kill?.(), timeoutMs);
       child.once('error', error => {
         clearTimeout(timer);
         reject(error);
@@ -82,8 +59,8 @@ export async function executeTechnicalCheck(artifacts, run, command, spawnChild 
     await log.close();
   }
   const [evidence] = await artifacts.evidence([`${directory}/${name}`]);
-  const outcome = result.exit_code === 0 ? 'passed' : 'failed';
-  const signatures = engineAdapter(artifacts.config?.target_engine).failureSignatures ?? [];
-  const details = outcome === 'failed' ? await failureDetails(path, result, command[0], signatures) : {};
-  return { ...run, ...result, outcome, ...details, evidence };
+  if (result.exit_code === 0) return { ...run, ...result, outcome: 'passed', evidence };
+  const output = await readFile(path, 'utf8').catch(() => '');
+  const signatures = engineAdapter(artifacts.config?.target_engine).failureSignatures;
+  return { ...run, ...result, outcome: 'failed', ...classifyFailure(result, output.slice(-65536), command[0], signatures), evidence };
 }

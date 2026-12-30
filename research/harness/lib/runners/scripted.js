@@ -138,12 +138,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
 
   const planPath = output('migration-plan.json');
   const writePlan = async () => {
-    let previous = null;
-    try {
-      previous = await readJson(planPath);
-    } catch {
-      previous = null;
-    }
+    const previous = await readJson(planPath).catch(() => null);
     const revision = previous ? `r${Number(previous.revision.slice(1)) + 1}` : 'r1';
     const diagnosis = await authoredDiagnosis(output, inventoried);
     await put('migration-plan.json', buildPlan({ revision, diagnosis, setup, scenario, separateEnvironment, incremental, commands }));
@@ -153,12 +148,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
 
   if (state.phase === 'planning') {
     if (state.approval && asks.advance) return advance('planning');
-    let current = null;
-    try {
-      current = await readJson(planPath);
-    } catch {
-      current = null;
-    }
+    const current = await readJson(planPath).catch(() => null);
     if (!current || current.revision === state.replace_plan_revision) return writePlan();
     const approved = asks.plan?.[1] ?? asks.plan?.[2];
     if (!state.approval && approved === current.revision) {

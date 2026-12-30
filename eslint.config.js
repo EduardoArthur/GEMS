@@ -1,17 +1,6 @@
-/**
- * ESLint configuration for GEMS
- */
-
 export default [
   {
-    ignores: [
-      'node_modules/**',
-      'dist/**',
-      'build/**',
-      '_gems/**',
-      '_gems-output/**',
-      'research/**/runs/**'
-    ]
+    ignores: ['node_modules/**', 'dist/**', 'coverage/**', '_gems/**', '_gems-output/**', 'research/**/runs/**']
   },
   {
     files: ['**/*.js'],
@@ -22,17 +11,14 @@ export default [
         console: 'readonly',
         process: 'readonly',
         Buffer: 'readonly',
-        __dirname: 'readonly',
-        __filename: 'readonly',
+        URL: 'readonly',
         setTimeout: 'readonly',
-        clearTimeout: 'readonly',
-        setInterval: 'readonly',
-        clearInterval: 'readonly'
+        clearTimeout: 'readonly'
       }
     },
     rules: {
+      'no-undef': 'error',
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
-      'no-console': 'off',
       'semi': ['error', 'always'],
       'quotes': ['error', 'single', { avoidEscape: true }],
       'indent': ['error', 2],

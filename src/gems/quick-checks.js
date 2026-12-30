@@ -1,7 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { recordDirectory } from './output-records.js';
+import { sha256 } from './project-files.js';
 import { staticChecks } from './static-checks.js';
 import { executeTechnicalCheck } from './technical-checks.js';
 
@@ -11,18 +12,10 @@ import { executeTechnicalCheck } from './technical-checks.js';
  * script parser). Passing command results are cached by command and file content, so repeating the check
  * on unchanged files costs nothing.
  */
-export const quickDirectory = 'quick-checks';
+const quickDirectory = 'quick-checks';
 const maxIssues = 20;
 
 const matches = (check, file) => !check.extensions?.length || check.extensions.includes(extname(file).toLowerCase());
-
-async function readCache(directory) {
-  try {
-    return JSON.parse(await readFile(join(directory, 'cache.json'), 'utf8'));
-  } catch {
-    return {};
-  }
-}
 
 export async function runQuickChecks({ artifacts, engineId, files, environment, execute = executeTechnicalCheck }) {
   const issues = (await staticChecks(engineId, artifacts.projectRoot, files)).map(issue => ({ source: 'static', ...issue }));
@@ -42,9 +35,9 @@ export async function runQuickChecks({ artifacts, engineId, files, environment, 
   let cached = 0;
   if (commands.length) {
     const directory = await recordDirectory(artifacts.outputRoot, quickDirectory, true);
-    const cache = await readCache(directory);
+    const cache = await readFile(join(directory, 'cache.json'), 'utf8').then(JSON.parse).catch(() => ({}));
     for (const entry of commands) {
-      const key = createHash('sha256').update(JSON.stringify([entry.command, entry.files.map(file => fingerprints[file])])).digest('hex');
+      const key = sha256(JSON.stringify([entry.command, entry.files.map(file => fingerprints[file])]));
       if (cache[key]) {
         cached++;
         continue;

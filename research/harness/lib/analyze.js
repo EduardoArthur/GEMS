@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readHistory } from './metrics.js';
-import { columns, findRuns } from './report.js';
+import { columns, findRuns, quantile } from './report.js';
 import { bootstrapMedianDifference, cliffsDelta, cohensKappa, fisherExact, holm, mannWhitney, median, wilcoxonSignedRank } from './stats.js';
 
 /** Metrics compared between configurations and the direction that counts as an improvement. */
-export const comparedMetrics = [
+const comparedMetrics = [
   ['tokens_total', 'lower'], ['wall_min', 'lower'], ['turns', 'lower'], ['developer_decisions', 'lower'],
   ['replans', 'lower'], ['attempts_failed', 'lower'], ['arr_bound', 'higher'], ['new_media', 'lower'], ['gems_symbol_coverage', 'higher'],
   ['oracle_agreement', 'higher']
@@ -14,16 +14,7 @@ export const comparedMetrics = [
 
 const value = (run, name) => columns.find(([column]) => column === name)[1](run);
 const cell = run => `${run.experiment.game ?? 'game'} · ${run.route.source} → ${run.route.target}`;
-const quartiles = values => {
-  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
-  if (!sorted.length) return null;
-  const at = q => {
-    const position = (sorted.length - 1) * q;
-    const lower = Math.floor(position);
-    return sorted[lower] + (sorted[Math.ceil(position)] - sorted[lower]) * (position - lower);
-  };
-  return [at(0.25), at(0.5), at(0.75)];
-};
+const quartiles = values => [0.25, 0.5, 0.75].map(q => quantile(values, q));
 const format = number => (number === null || number === undefined ? '—' : Math.abs(number) >= 100 ? Math.round(number).toLocaleString('en-US') : Number(number.toFixed(3)).toString());
 
 /**
@@ -190,7 +181,7 @@ function failureRows(run, history, turns) {
   return rows;
 }
 
-export const failureColumns = ['event_key', 'label', 'game', 'route', 'phase', 'kind', 'check', 'failure_class', 'signature', 'turn', 'summary', 'agent_excerpt', 'mast_category', 'mast_mode', 'domain_class', 'notes'];
+const failureColumns = ['event_key', 'label', 'game', 'route', 'phase', 'kind', 'check', 'failure_class', 'signature', 'turn', 'summary', 'agent_excerpt', 'mast_category', 'mast_mode', 'domain_class', 'notes'];
 
 /** Every failure, block and replan of every run, as rows for qualitative coding (R0.5). */
 export async function extractFailures(root, { blind = false } = {}) {
@@ -210,9 +201,8 @@ export async function extractFailures(root, { blind = false } = {}) {
     rows = rows.map(row => ({ ...row, event_key: order(row).slice(0, 16), source_key: row.event_key }))
       .sort((a, b) => a.event_key.localeCompare(b.event_key));
   }
-  const body = rows.map(row => selected.map(column => csvCell(row[column])).join(','));
-  const key = blind ? `\n${rows.map(row => `${row.event_key},${csvCell(row.source_key)}`).join('\n')}\n` : '';
-  return { csv: [selected.join(','), ...body].join('\n') + '\n', key: blind ? `event_key,source_key${key}` : null };
+  const toCsv = names => [names.join(','), ...rows.map(row => names.map(name => csvCell(row[name])).join(','))].join('\n') + '\n';
+  return { csv: toCsv(selected), key: blind ? toCsv(['event_key', 'source_key']) : null };
 }
 
 /** Agreement between two coders on one column, matching rows by event_key. */

@@ -1,42 +1,27 @@
-# Fixture: Valid Agent
-# Used by tests to validate a well-formed agent passes schema.
-
 metadata:
-  id: "_gems/migration/agents/test-agent.md"
-  name: "Testy"
-  title: "Test Agent"
+  id: _gems/migration/agents/test-agent.md
+  name: Testy
+  title: Test Agent
   icon: "🧪"
-  module: "migration"
-  team: "Design"
-  team_number: 2
-  hasSidecar: false
+  module: migration
 
 persona:
-  role: "Test Agent for Schema Validation"
-  identity: |
-    I am Testy, a fixture agent used exclusively by the test suite.
-    I have just enough content to satisfy the schema validator.
-  communication_style: |
-    Terse and to the point, since I only exist in tests.
+  role: Test Agent for Schema Validation
+  identity: I am a fixture with just enough content to satisfy the agent schema.
+  communication_style: Terse and to the point.
   principles:
-    - "Be deterministic"
-    - "Never change without reason"
+    - Be deterministic
 
 critical_actions:
-  - "Do nothing — I am a fixture"
-
-memories:
-  - "Test output folder: _gems-output/"
+  - Do nothing
 
 menu:
-  - trigger: "ping"
-    description: "[PI] 🧪 Respond with pong"
-    action: "#ping"
-  - trigger: "identify"
-    description: "[ID] 🧪 State who I am"
-    workflow: "{module}/workflows/identify/workflow.yaml"
+  - trigger: ping
+    description: Respond with pong
+    action: '#ping'
+  - trigger: identify
+    description: State who I am
+    workflow: '{module}/workflows/identify/workflow.yaml'
 
 actions:
-  ping: |
-    # 🧪 Ping
-    pong.
+  ping: Answer pong.

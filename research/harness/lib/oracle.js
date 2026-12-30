@@ -48,7 +48,7 @@ const pattern = glob => new RegExp(`^${glob.split('.').map(part => (part === '**
  * number for every path or patterns mapped to numbers) and `aliases` (source value → target value per
  * path, for names that differ between engines, such as rooms and scenes).
  */
-export function oracleRules(config = {}) {
+function oracleRules(config = {}) {
   const ignore = (config.ignore ?? []).map(pattern);
   const tolerance = typeof config.tolerance === 'number'
     ? [[/^/, config.tolerance]]

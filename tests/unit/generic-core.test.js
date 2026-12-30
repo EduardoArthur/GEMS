@@ -11,9 +11,6 @@ import { fileURLToPath } from 'node:url';
  */
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const specific = /\b(?:godot|unity|unreal|gamemaker|game ?maker|igor|gdscript|uproject|tscn|yyp|codex|claude|cursor|copilot|windsurf|request_user_input|askuserquestion)\b/i;
-const exceptions = new Map([
-  ['tools/installer/lib/ide-config.js', 'documented upgrade shim for registrations written before c958b68']
-]);
 const withoutComments = text => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
 
 async function files(directory) {
@@ -25,7 +22,7 @@ const owned = path => /^src\/gems\/(?:engine-profiles\/[^/]+\/|assistants\/|assi
 
 test('keeps engine and assistant names out of the core code', async () => {
   const code = [...await files('src'), ...await files('tools/installer'), ...await files('tools/validator'), ...await files('bin')]
-    .filter(path => path.endsWith('.js') && !owned(path) && !exceptions.has(path));
+    .filter(path => path.endsWith('.js') && !owned(path));
   assert.ok(code.length > 20);
   const findings = [];
   for (const path of code) {

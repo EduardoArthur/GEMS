@@ -20,7 +20,7 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     const source = join(path, 'source fixture');
     const cache = join(path, 'npm-cache');
     const npm = (cwd, args, exitCode = 0) => {
-      const result = spawnSync(process.execPath, [npmCli, ...args, '--offline', '--cache', cache], {
+      const result = spawnSync(process.execPath, [npmCli, '--offline', '--cache', cache, ...args], {
         cwd, encoding: 'utf8'
       });
       if (result.error) throw result.error;
@@ -67,16 +67,16 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     assert.equal(localMetadata.name, packageName);
     assert.deepEqual(localMetadata.bin, { gems: './bin/gems.js' });
     assert.equal(localMetadata.scripts.prepare, undefined);
+    // npm resolves the command once; the other calls run the same installed entry without npm's startup time.
+    assert.equal(npm(destination, ['exec', '--', 'gems', '--version']).trim(), pack.version);
+    const entry = join(destination, 'node_modules', packageName, localMetadata.bin.gems);
     function gems(args, exitCode = 0, input) {
-      const result = spawnSync(process.execPath, [npmCli, 'exec', '--offline', '--cache', cache, '--', 'gems', ...args], {
-        cwd: destination, encoding: 'utf8', input
-      });
+      const result = spawnSync(process.execPath, [entry, ...args], { cwd: destination, encoding: 'utf8', input });
       if (result.error) throw result.error;
       assert.equal(result.status, exitCode, `gems ${args.join(' ')}\n${result.stdout}\n${result.stderr}`);
       return result.stdout;
     }
     const json = (args, exitCode) => JSON.parse(gems(args, exitCode));
-    assert.equal(gems(['--version']).trim(), pack.version);
     assert.match(gems(['install', '--help']), /gamemaker-2026/);
     assert.match(gems(['reinstall', '--help']), /--profile/);
     gems(['reinstall', '--yes'], 1);
@@ -90,7 +90,7 @@ test('packs and installs the GEMS CLI with its assets and runs the migration con
     const usage = JSON.parse(gems(['usage', 'import', '-', '--phase', 'diagnosis'], 0, tokenStream));
     assert.equal(usage.tokens.total_tokens, 30);
     assert.equal(json(['usage', 'report']).by_phase.diagnosis.runs, 1);
-    assert.deepEqual(json(['status', '--summary']).attempts, []);
+    assert.deepEqual(json(['status']).attempts, []);
     const blockedHandoff = gems(['handoff'], 1);
     assert.match(blockedHandoff, /Migration handoff.*diagnosis.*planning/);
     assert.match(blockedHandoff, /Missing output artifact: migration-setup\.json/);

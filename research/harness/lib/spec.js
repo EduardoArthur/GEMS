@@ -4,17 +4,17 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const harnessRepository = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-export const runtimes = ['codex', 'claude', 'scripted'];
-export const scriptedScenarios = ['happy', 'env-failure', 'broken-reference', 'substituted-asset'];
+const runtimes = ['codex', 'claude', 'scripted'];
+const scriptedScenarios = ['happy', 'env-failure', 'broken-reference', 'substituted-asset'];
 
 const defaultIde = { codex: 'codex', claude: 'claude-code', scripted: 'none' };
 const defaultCommand = { codex: 'codex', claude: 'claude', scripted: null };
 
-export const defaultSourceExclude = [
+const defaultSourceExclude = [
   '.git', '.godot', '.import', 'Library', 'Temp', 'Logs', 'obj', 'Intermediate', 'Saved', 'DerivedDataCache'
 ];
 
-export const defaultMediaExtensions = [
+const defaultMediaExtensions = [
   '.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tga', '.webp', '.svg', '.psd', '.exr', '.hdr',
   '.wav', '.ogg', '.mp3', '.flac', '.aif', '.aiff',
   '.ttf', '.otf', '.fnt',

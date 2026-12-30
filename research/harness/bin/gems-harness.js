@@ -15,12 +15,13 @@ if (major < 20) {
   process.exit(1);
 }
 
+const integer = value => Number.parseInt(value, 10);
 const program = new Command();
 program.name('gems-harness').description('Run reproducible GEMS migrations and collect research metrics');
 
 program.command('run <spec>')
   .description('Run every repetition of an experiment specification')
-  .option('-n, --repetitions <count>', 'Override the number of repetitions', value => Number.parseInt(value, 10))
+  .option('-n, --repetitions <count>', 'Override the number of repetitions', integer)
   .option('--prepare-only', 'Prepare the workspace and install GEMS without starting the agent')
   .action(async (file, options) => {
     const spec = await loadSpec(file);
@@ -36,8 +37,6 @@ program.command('matrix <template> <configs>')
     const files = await writeMatrix(resolve(template), resolve(configs), resolve(options.out ?? dirname(resolve(template))));
     console.log(files.join('\n'));
   });
-
-const integer = value => Number.parseInt(value, 10);
 
 program.command('schedule <specs...>')
   .description('Write a randomized run order (seeded) over the repetitions of a set of specifications')

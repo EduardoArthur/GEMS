@@ -41,7 +41,7 @@ O Orquestrador conduz tudo: no começo de cada turno ele roda `gems next`, que d
 GEMS/
 ├── bin/gems.js                 entrada do CLI (npm bin "gems")
 ├── src/
-│   ├── index.js, version.js
+│   ├── version.js              versão lida do package.json
 │   ├── cli/
 │   │   ├── gems.js             registra os comandos
 │   │   └── commands/
@@ -68,9 +68,8 @@ GEMS/
 │       ├── evidence-runs.js, output-records.js  pacotes de evidência e registros publicados
 │       ├── assistants.js       integrações com assistentes (instruções, formato dos agentes, leitor de tokens)
 │       ├── assistants/codex-usage.js, claude-usage.js  leitura das sessões do Codex e dos transcritos do Claude Code
-│       ├── session-logs.js     leitura de logs de sessão, inclusive comprimidos (.jsonl.zst)
+│       ├── session-logs.js     o que os logs de sessão dos assistentes têm em comum: leitura (inclusive .jsonl.zst), intervalos e registros
 │       ├── token-usage.js, automatic-usage.js, usage-counters.js  registros e relatórios de tokens, independentes do assistente
-│       ├── validation-profiles.js  perfis Standard e Audit
 │       ├── engine-profiles.js  engines suportadas e carga dos perfis
 │       ├── ide-configs/instructions.md  bloco de instruções gerenciado por IDE
 │       ├── core/               módulo core: o Orquestrador
@@ -83,10 +82,10 @@ GEMS/
 │       └── engine-profiles/<engine>/  tudo o que é da engine: perfil YAML, agentes (líder + consultores)
 │                                    e adapter.js (código sem engine); GameMaker tem também project-records.js
 ├── tools/
-│   ├── installer/lib/          compilador de agentes, IDE, arquivos, módulos, .gitignore
-│   └── validator/              validador AJV e schemas (agente, workflow, módulo, perfil, registros)
+│   ├── installer/lib/          compilador de agentes, IDE, arquivos, .gitignore
+│   └── validator/              validador AJV e schemas (agente, workflow, perfil, registros)
 ├── research/                   harness, protocolo experimental e especificações da ablação
-├── scripts/                    lint de Markdown e validação de schemas
+├── scripts/                    execução dos testes, lint de Markdown e validação de schemas
 ├── tests/                      unit, integration, package e harness
 └── docs/                       documentação, análise e ADRs
 ```
@@ -96,10 +95,10 @@ GEMS/
 O desenvolvedor roda o instalador na raiz do projeto de destino, um projeto vazio da engine de destino.
 
 1. **Escolhas.** Cada adaptador reconhece os marcadores da sua engine (`.uproject`, `project.godot`, `ProjectSettings/ProjectVersion.txt`, `.yyp`); `--engine` escolhe explicitamente. Pergunta o assistente (`--ide`: codex, claude-code, cursor, vscode, windsurf, none) e o perfil de validação (`--profile`: standard ou audit). Não há assistente padrão: com `--yes`, uma instalação nova exige `--ide`, e uma reinstalação usa o salvo.
-2. **Módulos.** `ModuleManager` copia `core` e `migration` para `_gems/`. A instalação conhece o destino, não a origem (que o setup nomeia depois), e `distributes` escolhe o que vai: as receitas que terminam no destino (`*-to-<destino>.md`), o pacote de conhecimento completo do destino e só o `project-format.md` das outras engines, que o Analista de Origem usa para ler a origem. Os perfis de todas as engines vão, porque o diagnóstico usa o perfil da origem.
+2. **Módulos.** `GemsInstaller` copia `core` e `migration` para `_gems/`; o manifesto lista exatamente o que foi copiado. A instalação conhece o destino, não a origem (que o setup nomeia depois), e `distributes` escolhe o que vai: as receitas que terminam no destino (`*-to-<destino>.md`), o pacote de conhecimento completo do destino e só o `project-format.md` das outras engines, que o Analista de Origem usa para ler a origem. Os perfis de todas as engines vão, porque o diagnóstico usa o perfil da origem.
 3. **Perfis e agentes da engine.** Os quatro perfis vão para `_gems/migration/engine-profiles/`; os agentes do perfil de destino (líder e consultores) vão para `_gems/migration/agents/`. O nível de suporte do perfil é impresso.
 4. **Compilação.** `AgentCompiler` transforma cada `*.agent.yaml` em Markdown (`*.md`): persona, contexto (`model`, `reads`, `never_read`), menu, ações e as capacidades como procedimentos.
-5. **Configuração.** `_gems/_config/project-config.yaml` recebe a engine, a lista `engine_specialists` e as políticas:
+5. **Configuração.** `_gems/_config/project-config.yaml` recebe a engine, a lista `engine_specialists`, as políticas e os limites:
 
    | Campo | Valor | Efeito |
    | --- | --- | --- |
@@ -112,7 +111,7 @@ O desenvolvedor roda o instalador na raiz do projeto de destino, um projeto vazi
    | `settings.output_folder` | `_gems-output` | Pasta dos registros |
    | `runtime.entry` | caminho | Entrada do CLI, usada quando `gems` não está no PATH |
 
-   As políticas entram na aprovação do plano; uma migração antiga, sem elas, continua com as regras com que foi aprovada.
+   As quatro políticas têm um único valor e o CLI não as consulta: registram o comportamento da versão instalada, e o harness as usa para distinguir as versões comparadas na ablação. Migrações iniciadas antes delas não continuam nesta versão.
 6. **`.gitignore`** da engine, quando o destino não tem um.
 7. **Estado inicial.** O instalador registra as mídias que o template já tem (`destination_baseline`) e grava o evento 1, `initialized`, na fase `diagnosis`.
 8. **Assistente e manifesto.** `installIdeConfig` escreve as instruções e os registros de agente conforme o descritor do assistante em `assistants.js`: arquivo de instruções, pasta de agentes e formato (TOML no Codex, Markdown com frontmatter nos outros). `_gems/_config/manifest.yaml` lista tudo o que foi distribuído.
@@ -162,7 +161,7 @@ Reinstalar (`gems reinstall`) atualiza agentes, workflows e instruções gerenci
 | `replanned` | `gems replan` |
 | `verification-submitted` | `gems verification submit` |
 
-Campos principais do estado: `phase`, `approval` (revisão, digest do plano, políticas, digest de cada unidade), `attempts`, `environment_check`, `source_inventory`, `destination_baseline`, `environment_block`, `repair_block`, `replan_request`, `failure_signatures`, `replan_count`, `carryover` e `verification_submission`.
+Campos principais do estado: `phase`, `approval` (revisão, digest do plano, digest de cada unidade), `attempts`, `environment_check`, `source_inventory`, `destination_baseline`, `environment_block`, `repair_block`, `replan_request`, `failure_signatures`, `replan_count`, `carryover` e `verification_submission`.
 
 ### 5.2 Contratos de fase
 
@@ -263,7 +262,7 @@ O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica 
    - `criteria` de equivalência, pelo menos um obrigatório;
    - `strategy` e `limitations`.
 2. `gems plan review` mostra o plano e o digest SHA-256; o Orquestrador apresenta no chat.
-3. O desenvolvedor responde explicitamente (por exemplo "Aprovo r1"); `gems approve --revision r1 --digest <sha> --actor <desenvolvedor>` grava `plan-approved` com as políticas e o digest de cada unidade. Editar o plano depois exige nova revisão. Substituições e exclusões de conteúdo pedem `--accept-content-exceptions`.
+3. O desenvolvedor responde explicitamente (por exemplo "Aprovo r1"); `gems approve --revision r1 --digest <sha> --actor <desenvolvedor>` grava `plan-approved` com o digest de cada unidade. Editar o plano depois exige nova revisão. Substituições e exclusões de conteúdo pedem `--accept-content-exceptions`.
 4. `gems advance --phase planning`.
 
 ### 7.4 Implementação (`*implement`, líder da engine)
@@ -396,7 +395,7 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 | | `attempt abandon <id> --reason [--reconciled]` | Fecha uma tentativa incompleta |
 | | `resume` | Tentativa aberta e arquivos alterados |
 | Verificação | `verification submit --actor` | Registra o relatório do Verificador |
-| | `evidence bundle <id>`, `evidence assets <mapping>` | Pacote de evidência / identidade de assets (planos antigos) |
+| | `evidence bundle <id>` | Pacote de evidência |
 | Tokens | `usage track [--assistant]`, `usage import <arquivo> [--source]`, `usage report` | Tokens por fase e tentativa, com subagentes, lidos pelo leitor do assistente (Codex e Claude Code) |
 
 ## 10. Módulos e funções principais
@@ -407,9 +406,9 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 | `migration.js` | Todos os comandos de migração | `Migration.load`, `status`, `next`, `checkEnvironment`, `scanSource`, `transferAssets`, `registerProject`, `quickCheck`, `contentCheck`, `coverageCheck`, `reviewPlan`, `approve`, `replan`, `start`, `reviewValidation`, `approveValidation`, `runCheck` (com `runSmoke` e `executeRun`), `finish`, `submitVerification`, `resume`, `abandon`, `allowRetry`, `advance`, `handoff`, `validate` |
 | `migration-contracts.js` | Contratos e regras dos registros | `MigrationContracts.check`, `diagnosis`, `plan`, `implementation`, `verification`, `contentReport`, `coverageReport`; `handoffs`, `unitDigests`, `passedAttempts`, `unitScope` |
 | `migration-state.js` | Histórico de eventos | `MigrationState.current`, `history`, `initialize`, `commit` |
-| `migration-artifacts.js` | Leitura e validação dos registros | `read`, `verifySource`, `fingerprints`, `evidence`, `assetInventory` |
+| `migration-artifacts.js` | Leitura e validação dos registros | `read`, `verifySource`, `verifyContent`, `fingerprints`, `evidence` |
 | `next-action.js` | Próxima ação | `nextAction(facts)` |
-| `environment.js` | Ambiente | `readEnvironment`, `resolveCheck`, `locateExecutable`, `checkEnvironment` |
+| `environment.js` | Ambiente | `resolveCheck`, `locateExecutable`, `checkEnvironment` |
 | `technical-checks.js` | Execução de comandos | `executeTechnicalCheck`, `spawnPlan` (`.cmd`/`.bat` pelo shell no Windows) |
 | `failure-classes.js` | Classificação | `classifyFailure`, `reasonSignature`, `outputLines` |
 | `engine-adapters.js` | Adaptadores de engine | `engineAdapter(id)`, `engineAdapters`, `genericAdapter`, `detectEngines`, `projectSkip` |
@@ -421,13 +420,13 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 | `languages.js` | Linguagens de script | `languages`, `languageOf`, `isScript` |
 | `engine-profiles/gamemaker-2026/project-records.js` | Registros do GameMaker | `parseLenientJson`, `objectEvents`, `eventFileName`, `registerProject` |
 | `installer.js` | Instalação | `GemsInstaller.install` e etapas (§4) |
-| `tools/installer/lib/agent-compiler.js` | YAML → Markdown | `AgentCompiler.compileAll`, `generateMarkdown`, `capabilitySection` |
+| `tools/installer/lib/agent-compiler.js` | YAML → Markdown | `AgentCompiler.compile`, `generateMarkdown` |
 | `assistants.js` | Integrações com assistentes | `assistants`, `assistant(id)`, `usageReaders` |
 | `assistants/codex-usage.js` | Tokens do Codex | `codexUsage`: `currentSession`, `findSessionLogs`, `childSessions`, `readSamples`, `collect` |
-| `assistants/claude-usage.js` | Tokens do Claude Code | `claudeUsage`: `currentSession`, `findSessionLogs`, `readSamples` (com subagentes), `collect`; `claudeCounters` |
+| `assistants/claude-usage.js` | Tokens do Claude Code | `claudeUsage`: `currentSession`, `findSessionLogs`, `readSamples` (com subagentes), `collect` |
 | `token-usage.js`, `automatic-usage.js` | Registros e relatórios de tokens | `importUsage`, `trackUsage`, `autoTrackUsage`, `migrationUsageReport`, `checkpointUsage` |
 | `tools/installer/lib/ide-config.js` | Escrita da integração | `installIdeConfig`, `ideChoices` |
-| `tools/validator/validator.js` | Schemas | `SchemaValidator`, `getValidator`, `runCli` |
+| `tools/validator/validator.js` | Schemas | `getValidator` |
 
 ## 11. Pirâmide de validação
 

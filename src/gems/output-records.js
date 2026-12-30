@@ -4,13 +4,7 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 
 export async function recordDirectory(root, name, create = false) {
   const directory = join(root, name);
-  if (create) {
-    try {
-      await mkdir(directory);
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-    }
-  }
+  if (create) await mkdir(directory, { recursive: true });
   const actual = await realpath(directory);
   const path = relative(root, actual);
   if (path !== name || isAbsolute(path) || path.includes(sep)) {

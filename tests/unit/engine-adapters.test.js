@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { detectEngines, engineAdapter, engineAdapters, genericAdapter, projectSkip } from '../../src/gems/engine-adapters.js';
 import { supportedEngines } from '../../src/gems/engine-profiles.js';
-import { GitignoreGenerator } from '../../tools/installer/lib/gitignore-generator.js';
+import { generateGitignore } from '../../tools/installer/lib/gitignore-generator.js';
 
 const hooks = ['detect', 'contentKind', 'references', 'staticChecks', 'afterCopy', 'register', 'eventScript', 'prepareEnvironment'];
 
@@ -36,11 +36,11 @@ test('detects the destination engine from the markers each adapter knows', async
 });
 
 test('builds the .gitignore from the adapter patterns', () => {
-  const godot = GitignoreGenerator.generate(engineAdapter('godot-4').gitignore, { outputFolder: 'out' });
+  const godot = generateGitignore(engineAdapter('godot-4').gitignore, 'out');
   assert.match(godot, /^# Keep .*out\/ under version control\.$/m);
   assert.match(godot, /^\.godot\/$/m);
   assert.doesNotMatch(godot, /DerivedDataCache/);
-  assert.match(GitignoreGenerator.generate(genericAdapter.gitignore), /engine-agnostic project/);
+  assert.match(generateGitignore(genericAdapter.gitignore, 'out'), /engine-agnostic project/);
 });
 
 const gems = fileURLToPath(new URL('../../src/gems/', import.meta.url));

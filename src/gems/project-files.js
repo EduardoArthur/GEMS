@@ -1,46 +1,47 @@
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { readFile, readdir, stat } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 
 /** File helpers shared by the core and the engine adapters. */
 
 export const toPosix = path => path.split(sep).join('/');
 
-export async function exists(path) {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
+export const sha256 = data => createHash('sha256').update(data).digest('hex');
+
+/** SHA-256 of a file, streamed: game assets can be too large to load at once. */
+export async function fileDigest(path) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
 }
 
-export async function readText(path) {
-  try {
-    return await readFile(path, 'utf8');
-  } catch {
-    return null;
-  }
+/** True when `path` is `root` or below it. */
+export function inside(root, path) {
+  const difference = relative(root, path);
+  return difference !== '..' && !difference.startsWith(`..${sep}`) && !isAbsolute(difference);
 }
+
+export const exists = path => stat(path).then(() => true, () => false);
+
+export const readText = path => readFile(path, 'utf8').catch(() => null);
 
 export function lineOf(text, index) {
   return text.slice(0, index).split('\n').length;
 }
 
-/** Project-relative paths under `directory` whose name passes `filter`, skipping the folders in `skip`. */
-export async function listFiles(root, directory, filter, skip = new Set()) {
+/** Root-relative paths under `directory` whose name passes `filter`, skipping names in `skip` and unreadable folders. */
+export async function listFiles(root, directory, filter = () => true, skip = new Set()) {
   const files = [];
-  let entries = [];
-  try {
-    entries = await readdir(directory, { withFileTypes: true });
-  } catch {
-    return files;
+  async function visit(folder) {
+    for (const entry of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
+      if (skip.has(entry.name)) continue;
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) await visit(path);
+      else if (entry.isFile() && filter(entry.name)) files.push(toPosix(relative(root, path)));
+    }
   }
-  for (const entry of entries) {
-    if (skip.has(entry.name)) continue;
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...await listFiles(root, path, filter, skip));
-    else if (entry.isFile() && filter(entry.name)) files.push(toPosix(relative(root, path)));
-  }
+  await visit(directory);
   return files;
 }
 

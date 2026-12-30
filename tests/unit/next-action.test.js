@@ -4,9 +4,8 @@ import { nextAction } from '../../src/gems/next-action.js';
 
 const lead = 'gems-godot-gdscript-lead';
 const base = (state, extra = {}) => ({
-  state: { attempts: [], approval: null, ...state }, contract: { passed: false, blockers: ['blocked'] }, lead,
-  setupExists: true, diagnosisExists: true, environment: { required: true, current: true, passed: true },
-  inventory: { required: true, recorded: true }, plan: null, ...extra
+  state: { attempts: [], approval: null, source_inventory: {}, ...state }, contract: { passed: false, blockers: ['blocked'] }, lead,
+  setupExists: true, diagnosisExists: true, environmentPassed: true, plan: null, ...extra
 });
 const plan = {
   data: {
@@ -17,8 +16,8 @@ const plan = {
 
 test('walks the diagnosis from setup to the handoff', () => {
   assert.equal(nextAction(base({ phase: 'diagnosis' }, { setupExists: false })).command, '*init');
-  assert.equal(nextAction(base({ phase: 'diagnosis' }, { environment: { required: true, current: false } })).capability, 'verify-environment');
-  assert.deepEqual(nextAction(base({ phase: 'diagnosis' }, { inventory: { required: true, recorded: false } })).cli, ['gems source scan']);
+  assert.equal(nextAction(base({ phase: 'diagnosis' }, { environmentPassed: false })).capability, 'verify-environment');
+  assert.deepEqual(nextAction(base({ phase: 'diagnosis', source_inventory: undefined })).cli, ['gems source scan']);
   const diagnose = nextAction(base({ phase: 'diagnosis' }, { diagnosisExists: false }));
   assert.deepEqual([diagnose.agent, diagnose.capability], ['gems-source-analyst', 'diagnose-behavior']);
   assert.deepEqual(nextAction(base({ phase: 'diagnosis' })).blockers, ['blocked']);

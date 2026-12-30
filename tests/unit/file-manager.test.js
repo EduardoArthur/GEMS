@@ -1,126 +1,34 @@
-import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile, mkdir } from 'fs/promises';
-import { join } from 'path';
-
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
 import { FileManager } from '../../tools/installer/lib/file-manager.js';
-import { createSandbox } from '../helpers/sandbox.js';
-import { assertFileExists, assertDirExists } from '../helpers/assertions.js';
+import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
-describe('FileManager', () => {
-  let fm;
-  let sandbox;
+const files = new FileManager();
 
-  before(async () => {
-    fm = new FileManager();
-    sandbox = await createSandbox('file-manager');
-  });
+test('writes text and YAML in folders that do not exist yet and reads them back', async () => {
+  await withSandbox(async ({ path }) => {
+    const text = join(path, 'deep', 'folder', 'hello.txt');
+    assert.equal(await files.exists(text), false);
+    await files.writeFile(text, 'olá mundo 🌎');
+    assert.equal(await files.exists(text), true);
+    assert.equal(await files.readFile(text), 'olá mundo 🌎');
+    const data = { name: 'test', modules: ['a', 'b'], nested: { key: 'value' } };
+    await files.writeYaml(join(path, 'data.yaml'), data);
+    assert.deepEqual(await files.readYaml(join(path, 'data.yaml')), data);
+    await files.writeNewFile(text, 'replaced');
+    assert.equal(await files.readFile(text), 'olá mundo 🌎');
+  }, 'gems-files');
+});
 
-  after(async () => {
-    await sandbox.cleanup();
-  });
-
-  describe('ensureDir()', () => {
-    it('creates a directory that does not exist', async () => {
-      const dir = join(sandbox.path, 'new', 'nested', 'dir');
-      await fm.ensureDir(dir);
-      await assertDirExists(dir);
-    });
-
-    it('is idempotent when directory already exists', async () => {
-      const dir = join(sandbox.path, 'repeat');
-      await fm.ensureDir(dir);
-      await fm.ensureDir(dir);
-      await assertDirExists(dir);
-    });
-  });
-
-  describe('exists()', () => {
-    it('returns true for existing paths', async () => {
-      const file = join(sandbox.path, 'exists.txt');
-      await writeFile(file, 'hi');
-      assert.equal(await fm.exists(file), true);
-    });
-
-    it('returns false for missing paths', async () => {
-      assert.equal(await fm.exists(join(sandbox.path, 'nope.txt')), false);
-    });
-  });
-
-  describe('writeFile() / readFile()', () => {
-    it('writes and reads UTF-8 content roundtrip', async () => {
-      const file = join(sandbox.path, 'subdir', 'hello.txt');
-      await fm.writeFile(file, 'olá mundo 🌎');
-      await assertFileExists(file);
-      const content = await fm.readFile(file);
-      assert.equal(content, 'olá mundo 🌎');
-    });
-
-    it('auto-creates parent directories', async () => {
-      const file = join(sandbox.path, 'deep', 'deep', 'file.txt');
-      await fm.writeFile(file, 'x');
-      await assertFileExists(file);
-    });
-  });
-
-  describe('writeYaml() / readYaml()', () => {
-    it('writes and reads a YAML object roundtrip', async () => {
-      const file = join(sandbox.path, 'data.yaml');
-      const data = {
-        name: 'test',
-        modules: ['a', 'b'],
-        nested: { key: 'value' }
-      };
-      await fm.writeYaml(file, data);
-      const read = await fm.readYaml(file);
-      assert.deepEqual(read, data);
-    });
-  });
-
-  describe('copy()', () => {
-    it('copies a file', async () => {
-      const src = join(sandbox.path, 'src.txt');
-      const dst = join(sandbox.path, 'copy-dst', 'dst.txt');
-      await writeFile(src, 'content');
-      await fm.copy(src, dst);
-      assert.equal(await fm.readFile(dst), 'content');
-    });
-  });
-
-  describe('copyDir()', () => {
-    it('recursively copies a directory', async () => {
-      const srcRoot = join(sandbox.path, 'src-tree');
-      await mkdir(join(srcRoot, 'sub'), { recursive: true });
-      await writeFile(join(srcRoot, 'a.txt'), 'A');
-      await writeFile(join(srcRoot, 'sub', 'b.txt'), 'B');
-
-      const dstRoot = join(sandbox.path, 'dst-tree');
-      await fm.copyDir(srcRoot, dstRoot);
-
-      assert.equal(await fm.readFile(join(dstRoot, 'a.txt')), 'A');
-      assert.equal(await fm.readFile(join(dstRoot, 'sub', 'b.txt')), 'B');
-    });
-  });
-
-  describe('listFiles()', () => {
-    it('lists files with optional extension filter', async () => {
-      const dir = join(sandbox.path, 'listdir');
-      await mkdir(dir, { recursive: true });
-      await writeFile(join(dir, 'one.yaml'), '');
-      await writeFile(join(dir, 'two.yaml'), '');
-      await writeFile(join(dir, 'three.md'), '');
-      await mkdir(join(dir, 'subdir')); // should not appear
-
-      const all = await fm.listFiles(dir);
-      assert.equal(all.length, 3);
-
-      const yamls = await fm.listFiles(dir, '.yaml');
-      assert.deepEqual(yamls.sort(), ['one.yaml', 'two.yaml']);
-    });
-
-    it('returns empty array for missing directory', async () => {
-      const result = await fm.listFiles(join(sandbox.path, 'does-not-exist'));
-      assert.deepEqual(result, []);
-    });
-  });
+test('copies the accepted files of a folder and reports what it copied', async () => {
+  await withSandbox(async ({ path }) => {
+    await writeFiles(join(path, 'source'), { 'a.txt': 'A', 'sub/b.txt': 'B', 'sub/skip.md': 'no' });
+    const copied = await files.copyDir(join(path, 'source'), join(path, 'target'), name => !name.endsWith('.md'));
+    assert.deepEqual(copied.sort(), ['a.txt', 'sub/b.txt']);
+    assert.equal(await files.readFile(join(path, 'target', 'sub', 'b.txt')), 'B');
+    assert.deepEqual(await readdir(join(path, 'target', 'sub')), ['b.txt']);
+    await assert.rejects(files.copyDir(join(path, 'missing'), join(path, 'target')), /ENOENT/);
+  }, 'gems-copy');
 });

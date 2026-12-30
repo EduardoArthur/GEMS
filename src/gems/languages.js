@@ -24,7 +24,7 @@ export const languages = [
   { id: 'python', extensions: ['.py'], declaration: /^\s*def\s+([A-Za-z_]\w*)\s*\(/gm }
 ];
 
-const extensionOf = file => /\.[^./\\]+$/.exec(file)?.[0].toLowerCase() ?? '';
+export const extensionOf = file => /\.[^./\\]+$/.exec(file)?.[0].toLowerCase() ?? '';
 
 /** The language of a source file, or null. Headers have none: they declare, they do not implement. */
 export function languageOf(file) {

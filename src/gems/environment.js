@@ -11,30 +11,19 @@ import { outputLines } from './failure-classes.js';
  * an interpreter changes this record, which needs a new environment check and validation approval but no
  * new plan revision.
  */
-export const environmentDirectory = 'environment-checks';
+const environmentDirectory = 'environment-checks';
 const windows = process.platform === 'win32';
 
-export async function readEnvironment(artifacts) {
-  return artifacts.read('environment');
-}
-
-/** Command for a plan check: an environment check referenced with `uses`, or a legacy inline command. */
+/** The command of the environment check a plan check references with `uses`. */
 export function resolveCheck(environment, check) {
-  if (!check.uses) return check.command;
-  const entry = environment?.checks.find(item => item.id === check.uses);
-  if (!entry) throw new Error(`Environment check ${check.uses} is missing. Add it to migration-environment.json and run gems env check.`);
+  const entry = environment.checks.find(item => item.id === check.uses);
+  if (!entry) throw new Error(`Check ${check.id} uses ${check.uses}, which is missing from migration-environment.json. Add it and run gems env check.`);
   const expected = check.kind === 'playable-observation' ? 'smoke' : check.kind;
-  if (entry.kind !== expected) throw new Error(`Environment check ${check.uses} is a ${entry.kind} check, but ${check.id} needs a ${expected} check.`);
+  if (entry.kind !== expected) throw new Error(`Check ${check.id} needs a ${expected} check, but it uses the ${entry.kind} check ${check.uses} of migration-environment.json.`);
   return entry.command;
 }
 
-async function isFile(path) {
-  try {
-    return (await stat(path)).isFile();
-  } catch {
-    return false;
-  }
-}
+const isFile = path => stat(path).then(info => info.isFile(), () => false);
 
 /** Find an executable the way the CLI will launch it: a path relative to the project, or a PATH search. */
 export async function locateExecutable(executable, cwd, env = process.env) {
@@ -80,7 +69,7 @@ async function prepareProject(artifacts, environment) {
  * pass. Build and test commands are only located, not run.
  */
 export async function checkEnvironment(artifacts, execute = executeTechnicalCheck) {
-  const { data, digest } = await readEnvironment(artifacts);
+  const { data, digest } = await artifacts.read('environment');
   const results = [];
   const prepared = await prepareProject(artifacts, data);
   if (prepared) results.push(prepared);
@@ -101,7 +90,7 @@ export async function checkEnvironment(artifacts, execute = executeTechnicalChec
     }
     const run = await runEntry(artifacts, execute, tool.id, [...tool.command, ...tool.version_args], 2);
     const log = run.evidence ? await readFile(join(artifacts.outputRoot, run.evidence.path), 'utf8') : '';
-    const version = outputLines(log).map(line => line.trim()).filter(Boolean)[0] ?? '';
+    const version = outputLines(log)[0]?.trim() ?? '';
     const mismatch = run.outcome === 'passed' && tool.expected_version && !version.includes(tool.expected_version);
     results.push({
       id: tool.id, kind: 'tool', outcome: run.outcome === 'passed' && !mismatch ? 'passed' : 'failed',

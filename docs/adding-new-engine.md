@@ -53,7 +53,7 @@ An engine used only as a source does not need an adapter to be migrated: the Sou
 
 ```sh
 npm run validate:schemas
-npm run test:all
+npm test
 npm run test:package
 ```
 

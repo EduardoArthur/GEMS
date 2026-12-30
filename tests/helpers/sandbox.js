@@ -1,39 +1,21 @@
-/**
- * Test helper: sandbox directories for installer integration/e2e tests.
- *
- * Each test should call `createSandbox()` to get a fresh temp dir,
- * and `await sandbox.cleanup()` when done (or use `withSandbox`).
- */
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
-import { mkdtemp, rm } from 'fs/promises';
-import { tmpdir } from 'os';
-import { join } from 'path';
-
-/**
- * Create a unique temporary directory.
- */
-export async function createSandbox(label = 'gems') {
+/** Run a test in its own temporary directory and remove it afterwards. */
+export async function withSandbox(run, label = 'gems') {
   const path = await mkdtemp(join(tmpdir(), `${label}-`));
-  return {
-    path,
-    async cleanup() {
-      await rm(path, { recursive: true, force: true });
-    }
-  };
+  try {
+    return await run({ path });
+  } finally {
+    await rm(path, { recursive: true, force: true });
+  }
 }
 
-/**
- * Run a function with a sandbox and guarantee cleanup.
- *
- *   await withSandbox(async (sandbox) => {
- *     // use sandbox.path
- *   });
- */
-export async function withSandbox(fn, label) {
-  const sandbox = await createSandbox(label);
-  try {
-    return await fn(sandbox);
-  } finally {
-    await sandbox.cleanup();
+/** Write a small project: an object of relative paths and file contents. */
+export async function writeFiles(root, files) {
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), text);
   }
 }

@@ -10,7 +10,6 @@ import { totalUsage } from './usage-counters.js';
  * find and read a session log is up to the assistant's usage reader (see assistants.js).
  */
 
-/** Tracked sessions, from the binding records in the metrics folder. */
 async function trackedSessions(artifacts) {
   let entries;
   try {
@@ -31,7 +30,6 @@ async function trackedSessions(artifacts) {
   return sessions.sort((a, b) => `${a.assistant}:${a.session}`.localeCompare(`${b.assistant}:${b.session}`));
 }
 
-/** The reader of the given assistant, or of the configured one. */
 function usageReader(artifacts, assistantId = artifacts.config.settings?.ide) {
   const reader = assistant(assistantId);
   if (!reader?.usage) {

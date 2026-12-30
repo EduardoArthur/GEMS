@@ -22,7 +22,6 @@ export function totalUsage(values) {
   return { ...counts, total_tokens: hasUsage(counts) ? counter(counts.input_tokens + counts.output_tokens) : null };
 }
 
-/** Difference between two cumulative readings. */
 export function delta(current, previous) {
   return Object.fromEntries(fields.map(key => [key,
     current[key] === null || previous[key] === null ? null : counter(current[key] - previous[key])

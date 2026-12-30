@@ -8,7 +8,7 @@ import { join } from 'node:path';
  * platform of the setup and Godot's defaults for everything else. Existing presets are never changed. The
  * preflight export of the empty project then confirms the preset and the installed export templates.
  */
-export const presetsFile = 'export_presets.cfg';
+const presetsFile = 'export_presets.cfg';
 
 const exportFlag = /^--export-(?:release|debug|pack)$/;
 

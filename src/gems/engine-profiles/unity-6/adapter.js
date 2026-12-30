@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
-import { stat, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { addReference, exists, lineOf, listFiles, readText, toPosix } from '../../project-files.js';
+import { addReference, exists, lineOf, listFiles, readText, sha256, toPosix } from '../../project-files.js';
 
 /** Serialized Unity files that reference assets by GUID. */
 const serialized = /\.(?:unity|prefab|asset|mat|controller|anim|overrideController)$/i;
@@ -100,8 +99,8 @@ export default {
   async afterCopy({ target, mapping }) {
     if (!toPosix(mapping.target).startsWith('Assets/')) return '';
     const meta = `${target}.meta`;
-    if (await stat(meta).catch(() => null)) return '';
-    const guid = createHash('sha256').update(`gems:${mapping.source_id}`).digest('hex').slice(0, 32);
+    if (await exists(meta)) return '';
+    const guid = sha256(`gems:${mapping.source_id}`).slice(0, 32);
     await writeFile(meta, `fileFormatVersion: 2\nguid: ${guid}\n`);
     return '+meta';
   }

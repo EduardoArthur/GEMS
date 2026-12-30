@@ -1,6 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-
 /** A source in an engine GEMS has no adapter for: Lua in .script files, text scenes, an atlas and a tile map. */
 export const unknownSource = {
   'game.project': '[bootstrap]\nmain_collection = /main/main.collectionc\n',
@@ -130,10 +127,3 @@ export const javaDescription = {
   generated: ['target'],
   notes: 'No engine: a Swing window with its own loop in Game.run. Read Game, Player and Coin; resources load from the classpath.'
 };
-
-export async function writeFiles(root, files) {
-  for (const [path, text] of Object.entries(files)) {
-    await mkdir(dirname(join(root, path)), { recursive: true });
-    await writeFile(join(root, path), text);
-  }
-}

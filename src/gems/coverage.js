@@ -1,8 +1,8 @@
-import { readFile, readdir } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { engineAdapter, projectSkip } from './engine-adapters.js';
 import { isScript, languageOf } from './languages.js';
-import { toPosix } from './project-files.js';
+import { listFiles } from './project-files.js';
 
 /**
  * Symbol coverage: every source function or event should have a destination counterpart annotated with
@@ -25,10 +25,12 @@ function symbolsOf(file, text, adapter) {
   return names.size ? [...names] : [null];
 }
 
-/** Functions and events of the source scripts; a file without declarations counts as one symbol. */
-/** `engine` is an engine ID or an adapter, such as one built from a source description. */
+/**
+ * Functions and events of the source scripts; a file without declarations counts as one symbol.
+ * `engine` is an engine ID or an adapter, such as one built from a source description.
+ */
 export async function sourceSymbols(sourceRoot, scripts, engine) {
-  const adapter = engine && typeof engine === 'object' ? engine : engineAdapter(engine);
+  const adapter = typeof engine === 'object' ? engine : engineAdapter(engine);
   const symbols = [];
   for (const file of scripts) {
     const text = await readFile(join(sourceRoot, file), 'utf8').catch(() => '');
@@ -41,25 +43,14 @@ export async function sourceSymbols(sourceRoot, scripts, engine) {
 export async function destinationAnnotations(projectRoot, outputFolder) {
   const annotations = new Map();
   const exclude = new Set([...projectSkip, outputFolder.split('/')[0]]);
-  async function visit(directory) {
-    for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
-      if (exclude.has(entry.name)) continue;
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        await visit(path);
-        continue;
-      }
-      if (!isScript(entry.name)) continue;
-      const text = await readFile(path, 'utf8').catch(() => '');
-      for (const match of text.matchAll(/\bsrc:\s*([^\s:,;()]+\.[A-Za-z0-9]+)(?::([A-Za-z_~][\w:]*))?/g)) {
-        if (!annotations.has(match[1])) annotations.set(match[1], { symbols: new Set(), files: new Set() });
-        const entryFor = annotations.get(match[1]);
-        entryFor.symbols.add(match[2] ?? '');
-        entryFor.files.add(toPosix(relative(projectRoot, path)));
-      }
+  for (const file of await listFiles(projectRoot, projectRoot, isScript, exclude)) {
+    const text = await readFile(join(projectRoot, file), 'utf8').catch(() => '');
+    for (const [, source, symbol = ''] of text.matchAll(/\bsrc:\s*([^\s:,;()]+\.[A-Za-z0-9]+)(?::([A-Za-z_~][\w:]*))?/g)) {
+      if (!annotations.has(source)) annotations.set(source, { symbols: new Set(), files: new Set() });
+      annotations.get(source).symbols.add(symbol);
+      annotations.get(source).files.add(file);
     }
   }
-  await visit(projectRoot);
   return annotations;
 }
 

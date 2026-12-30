@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
-import zlib from 'node:zlib';
 import { extname, join, resolve } from 'node:path';
+import zlib from 'node:zlib';
 import { fromClaude, fromCodex, sumUsage, totalTokens } from './runners/usage.js';
 
 const windows = process.platform === 'win32';
@@ -185,6 +185,16 @@ const comparable = path => {
   return windows ? plain.toLowerCase() : plain;
 };
 
+/** The run's destination as a session log may record it: as given, or resolved through links. */
+async function destinationPaths(cwd) {
+  return new Set([comparable(cwd), comparable(await realpath(cwd).catch(() => cwd))]);
+}
+
+function sessionTotals(sessions) {
+  const usage = sumUsage(sessions.map(session => session.usage));
+  return { sessions, usage, total_tokens: totalTokens(usage) };
+}
+
 /** JSON lines of a session log, plain or compressed with zstd once archived (`.jsonl.zst`). */
 async function logEvents(file) {
   const bytes = await readFile(file);
@@ -254,12 +264,7 @@ async function readSession(file, targets) {
  * own destination directory, so the sessions recorded there during the run are exactly the run's sessions.
  */
 export async function sweepCodexSessions({ codexHome, cwd, since }) {
-  const targets = new Set([comparable(cwd)]);
-  try {
-    targets.add(comparable(await realpath(cwd)));
-  } catch {
-    // The comparable path above is enough when the directory cannot be resolved.
-  }
+  const targets = await destinationPaths(cwd);
   const first = new Date(since - 24 * 3600 * 1000);
   const day = (year, month, date) => new Date(Date.UTC(Number(year), Number(month) - 1, Number(date) + 1));
   const sessions = [];
@@ -279,8 +284,7 @@ export async function sweepCodexSessions({ codexHome, cwd, since }) {
       }
     }
   }
-  const usage = sumUsage(sessions.map(session => session.usage));
-  return { sessions, usage, total_tokens: totalTokens(usage) };
+  return sessionTotals(sessions);
 }
 
 /**
@@ -290,12 +294,7 @@ export async function sweepCodexSessions({ codexHome, cwd, since }) {
  * written since the run started whose `cwd` is the run's destination.
  */
 export async function sweepClaudeSessions({ claudeHome, cwd, since }) {
-  const targets = new Set([comparable(cwd)]);
-  try {
-    targets.add(comparable(await realpath(cwd)));
-  } catch {
-    // The comparable path above is enough when the directory cannot be resolved.
-  }
+  const targets = await destinationPaths(cwd);
   const root = join(claudeHome, 'projects');
   const list = async path => readdir(path, { withFileTypes: true }).catch(() => []);
   const sessions = [];
@@ -327,6 +326,5 @@ export async function sweepClaudeSessions({ claudeHome, cwd, since }) {
       sessions.push({ id, subagents: agentFiles.length, responses: responses.length, model, usage: sumUsage(responses) });
     }
   }
-  const usage = sumUsage(sessions.map(session => session.usage));
-  return { sessions, usage, total_tokens: totalTokens(usage) };
+  return sessionTotals(sessions);
 }

@@ -4,9 +4,8 @@ import { passedAttempts } from './migration-contracts.js';
  * The next action of the migration, decided from the recorded state alone. The Orchestrator asks GEMS
  * instead of re-reading every workflow to work out where the migration stands.
  *
- * @param facts { state, contract, setupExists, environment: { required, current, passed },
- *   inventory: { required, recorded }, sourceDescription?: { required, recorded, engine, languages }, diagnosisExists,
- *   routeMapping?: { required }, plan: { data, error } | null, lead }
+ * @param facts { state, contract, lead, setupExists, environmentPassed, sourceDescription?: { recorded, engine, languages },
+ *   diagnosisExists, needsRouteMapping, plan: { data, error } | null }
  */
 export function nextAction(facts) {
   const { state, contract = {}, lead } = facts;
@@ -37,17 +36,17 @@ export function nextAction(facts) {
 
     if (state.phase === 'diagnosis') {
       if (!facts.setupExists) return orchestrator('Collect and confirm the migration setup with the developer.', { command: '*init', capability: 'configure-migration', ...waits });
-      if (facts.environment?.required && !(facts.environment.current && facts.environment.passed)) {
+      if (!facts.environmentPassed) {
         return orchestrator('Record the destination executables and commands in migration-environment.json and make gems env check pass.', {
           command: '*init', capability: 'verify-environment', cli: ['gems env check']
         });
       }
-      if (facts.sourceDescription?.required && !facts.sourceDescription.recorded) {
+      if (facts.sourceDescription && !facts.sourceDescription.recorded) {
         return { role: 'Analista de Origem', agent: 'gems-source-analyst', command: '*diagnose', capability: 'describe-source',
           action: `GEMS has no adapter for the source engine ${facts.sourceDescription.engine}: describe it in source-description.json from the template, then inventory the source. Languages GEMS reads: ${facts.sourceDescription.languages.join(', ')}; give a declaration pattern for any other.`,
           cli: ['gems source scan'] };
       }
-      if (facts.inventory?.required && !facts.inventory.recorded) {
+      if (!state.source_inventory) {
         return { role: 'Analista de Origem', agent: 'gems-source-analyst', command: '*diagnose', capability: 'inventory-source', action: 'Inventory the source.', cli: ['gems source scan'] };
       }
       if (!facts.diagnosisExists || !contract.passed) {
@@ -63,7 +62,7 @@ export function nextAction(facts) {
       const plan = facts.plan;
       const stale = plan?.data && plan.data.revision === state.replace_plan_revision;
       if (!plan?.data || stale) {
-        const mapping = facts.routeMapping?.required && !plan?.data?.route_mapping
+        const mapping = facts.needsRouteMapping && !plan?.data?.route_mapping
           ? ' No recipe exists for this route: write route-mapping.md from the template first and reference it in the plan as route_mapping.' : '';
         return {
           role: 'Planejador de Migração', agent: 'gems-migration-planner', command: '*plan', capability: mapping ? 'assess-route' : 'plan-units',

@@ -1,23 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { parseLenientJson } from '../../src/gems/engine-profiles/gamemaker-2026/project-records.js';
 import { staticChecks } from '../../src/gems/static-checks.js';
-import { withSandbox } from '../helpers/sandbox.js';
-
-async function project(root, files) {
-  for (const [name, content] of Object.entries(files)) {
-    await mkdir(dirname(join(root, name)), { recursive: true });
-    await writeFile(join(root, name), content);
-  }
-}
+import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const rules = issues => issues.map(issue => `${issue.severity}:${issue.rule}:${issue.file}`).sort();
 
 test('resolves Godot resource paths in scenes, scripts and project settings', async () => {
   await withSandbox(async ({ path }) => {
-    await project(path, {
+    await writeFiles(path, {
       'project.godot': 'config_version=5\n[application]\nrun/main_scene="res://scenes/start.tscn"\n[autoload]\nScore="*res://scripts/score.gd"\n',
       'scenes/main.tscn': '[gd_scene format=3]\n\n[ext_resource type="Texture2D" path="res://assets/hero.png" id="1"]\n[ext_resource type="Script" uid="uid://abc" path="res://scripts/hero.gd" id="2"]\n',
       'scripts/hero.gd': 'extends "res://scripts/base.gd"\nconst Food = preload("res://scenes/food.tscn")\n',
@@ -31,7 +22,7 @@ test('resolves Godot resource paths in scenes, scripts and project settings', as
       'error:godot-script-load:scripts/hero.gd'
     ].sort());
     assert.equal(issues.find(issue => issue.rule === 'godot-ext-resource').line, 3);
-    await project(path, { 'scenes/start.tscn': '[gd_scene format=3]\n', 'assets/hero.png': 'png', 'scenes/food.tscn': '[gd_scene format=3]\n', 'scripts/score.gd': 'extends Node\n' });
+    await writeFiles(path, { 'scenes/start.tscn': '[gd_scene format=3]\n', 'assets/hero.png': 'png', 'scenes/food.tscn': '[gd_scene format=3]\n', 'scripts/score.gd': 'extends Node\n' });
     assert.deepEqual(await staticChecks('godot-4', path, ['project.godot', 'scenes/main.tscn', 'scripts/hero.gd']), []);
   }, 'gems-static-godot');
 });
@@ -39,7 +30,7 @@ test('resolves Godot resource paths in scenes, scripts and project settings', as
 test('parses GameMaker records with trailing commas and checks registration', async () => {
   assert.deepEqual(parseLenientJson('{"a":[1,2,],"b":{"c":3,},}'), { a: [1, 2], b: { c: 3 } });
   await withSandbox(async ({ path }) => {
-    await project(path, {
+    await writeFiles(path, {
       'Game.yyp': '{"resources":[\n{"id":{"name":"spr_a","path":"sprites/spr_a/spr_a.yy",},},\n{"id":{"name":"obj_b","path":"objects/obj_b/obj_b.yy",},},\n],}',
       'sprites/spr_a/spr_a.yy': '{"name":"spr_a",}',
       'rooms/rm_c/rm_c.yy': '{"name":"rm_c","layers":[{"instances":[{"objectId":{"name":"obj_b","path":"objects/obj_b/obj_b.yy",},},],},],}',
@@ -59,7 +50,7 @@ test('parses GameMaker records with trailing commas and checks registration', as
 test('finds Unity assets without .meta, duplicated GUIDs and unresolved references', async () => {
   await withSandbox(async ({ path }) => {
     const guid = 'a'.repeat(32);
-    await project(path, {
+    await writeFiles(path, {
       'Assets/Hero.png': 'png',
       'Assets/Food.png': 'png',
       'Assets/Food.png.meta': `fileFormatVersion: 2\nguid: ${guid}\n`,
@@ -79,7 +70,7 @@ test('finds Unity assets without .meta, duplicated GUIDs and unresolved referenc
 
 test('checks Unreal modules and generated header includes', async () => {
   await withSandbox(async ({ path }) => {
-    await project(path, {
+    await writeFiles(path, {
       'Game.uproject': JSON.stringify({ Modules: [{ Name: 'Game' }, { Name: 'Tools' }] }),
       'Source/Game/Game.Build.cs': 'using UnrealBuildTool;\n',
       'Source/Game/Snake.h': '#pragma once\n#include "CoreMinimal.h"\nUCLASS()\nclass ASnake : public AActor {};\n',

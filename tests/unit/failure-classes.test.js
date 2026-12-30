@@ -89,9 +89,8 @@ test('runs Windows scripts through the shell and everything else directly', () =
 test('resolves plan checks from the environment record and locates executables', async () => {
   const environment = { checks: [{ id: 'release', kind: 'build', command: ['engine', '--export'] }] };
   assert.deepEqual(resolveCheck(environment, { id: 'build', kind: 'build', uses: 'release' }), ['engine', '--export']);
-  assert.deepEqual(resolveCheck(null, { id: 'build', kind: 'build', command: ['legacy'] }), ['legacy']);
-  assert.throws(() => resolveCheck(environment, { id: 'b', kind: 'build', uses: 'other' }), /Environment check other is missing/);
-  assert.throws(() => resolveCheck(environment, { id: 't', kind: 'test', uses: 'release' }), /is a build check/);
+  assert.throws(() => resolveCheck(environment, { id: 'b', kind: 'build', uses: 'other' }), /uses other, which is missing/);
+  assert.throws(() => resolveCheck(environment, { id: 't', kind: 'test', uses: 'release' }), /needs a test check, but it uses the build check release/);
   await withSandbox(async ({ path }) => {
     await mkdir(join(path, 'bin'));
     await writeFile(join(path, 'bin', 'tool.cmd'), '@echo off\n');

@@ -9,15 +9,15 @@ npm install
 npm pack --dry-run
 ```
 
-O `npm pack --dry-run` lista os arquivos que iriam para o `.tgz`. O campo `files` de `package.json` define as inclusões do projeto: só o que a CLI usa em tempo de execução. O npm acrescenta por conta própria o README de cada pasta incluída; por isso `files` exclui `tools/installer/README.md`. A tabela resume o conteúdo esperado para a beta atual.
+O `npm pack --dry-run` lista os arquivos que iriam para o `.tgz`. O campo `files` de `package.json` define as inclusões do projeto: só o que a CLI usa em tempo de execução. O npm acrescenta por conta própria `package.json`, `README.md` e `LICENSE`. A tabela resume o conteúdo esperado para a beta atual.
 
 | Caminho | Conteúdo | Arquivos |
 | --- | --- | ---: |
 | Raiz | `package.json`, `README.md`, `LICENSE` e `CHANGELOG.md` | 4 |
 | `bin/` | `gems.js`, o ponto de entrada da CLI | 1 |
-| `src/` | CLI, instalador, integrações com assistentes, adaptadores e perfis de engine, agentes, workflows, templates, pacotes de conhecimento e receitas | 97 |
-| `tools/` | Bibliotecas do instalador, validador e esquemas JSON | 11 |
-| **Total** | | **113** |
+| `src/` | CLI, instalador, integrações com assistentes, adaptadores e perfis de engine, agentes, workflows, templates, pacotes de conhecimento e receitas | 106 |
+| `tools/` | Bibliotecas do instalador, validador e esquemas JSON | 9 |
+| **Total** | | **120** |
 
 Cada perfil de engine, agente, workflow e template aparece como um arquivo na listagem. A contagem pode mudar em versões futuras. Confira a distribuição pelo conteúdo e pelas regras de `files`. Documentação, testes, pesquisa, scripts de desenvolvimento, cobertura e `node_modules` ficam fora do arquivo; o README publicado aponta para a documentação no repositório. O teste de pacote falha se o `.tgz` levar algo fora dessa lista.
 

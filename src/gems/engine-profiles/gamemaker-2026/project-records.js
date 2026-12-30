@@ -6,7 +6,7 @@ import { join } from 'node:path';
  * files missing from an object's eventList, so migrated behavior can vanish silently. Edits are made by
  * copying an entry already present in the project, so they follow the record format of the pinned IDE.
  */
-export const eventTypes = { Create: 0, Destroy: 1, Alarm: 2, Step: 3, Collision: 4, Keyboard: 5, Mouse: 6, Other: 7, Draw: 8, KeyPress: 9, KeyRelease: 10, CleanUp: 12, Gesture: 13 };
+const eventTypes = { Create: 0, Destroy: 1, Alarm: 2, Step: 3, Collision: 4, Keyboard: 5, Mouse: 6, Other: 7, Draw: 8, KeyPress: 9, KeyRelease: 10, CleanUp: 12, Gesture: 13 };
 const eventNames = Object.fromEntries(Object.entries(eventTypes).map(([name, type]) => [type, name]));
 export const resourceFolders = ['sprites', 'objects', 'rooms', 'scripts', 'sounds', 'fonts', 'paths', 'shaders', 'tilesets', 'sequences', 'timelines', 'notes', 'extensions', 'animcurves', 'particles'];
 
