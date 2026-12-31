@@ -242,6 +242,12 @@ test('automatically counts only tracked Codex logs and their subagents, by phase
       assert.equal(report.tracking.subagent_sessions, 1);
       assert.equal(report.by_phase.diagnosis, undefined);
 
+      // GEMS also tracks the subagent when it runs a command itself; its tokens still count once.
+      await trackUsage(migration.artifacts, { assistant: 'codex', session: child });
+      const both = await migrationUsageReport(migration, 'planning', Date.parse('2026-11-29T15:00:30Z'));
+      assert.equal(both.total.observed_tokens.total_tokens, 74);
+      assert.deepEqual([both.tracking.tracked_threads, both.tracking.subagent_sessions], [2, 0]);
+
       await importUsage(realMigration, join(sessions, `rollout-test-${thread}.jsonl`), {
         source: 'codex-session', phase: 'planning', from: '2026-11-29T15:00:20Z', to: '2026-11-29T15:00:30Z'
       });
@@ -590,4 +596,49 @@ test('returns to diagnosis when its inputs changed before a new plan', async () 
     assert.deepEqual(await context.migration.replan('Source changed', orchestrator), { phase: 'diagnosis' });
     assert.equal((await context.migration.advance(orchestrator)).next, 'planning');
   }, 'gems-contracts');
+});
+
+test('returns a failed verdict to the Migration Planner and refuses a plan that does not answer it', async () => {
+  await withSandbox(async ({ path }) => {
+    const context = await fixture(path);
+    const { put, migration } = context;
+    await diagnose(context);
+    await approve(context);
+    await migration.advance(orchestrator);
+    await implement(context, input);
+    await implement(context, jump);
+    const { attempt: candidate } = await deliver(context);
+    await migration.advance(orchestrator);
+    await put('migration-verification.json', {
+      kind: 'verification', plan_revision: 'r1', attempt_id: candidate.id, candidate_revision: candidate.candidate_revision,
+      results: [
+        { criterion_id: 'jumps', outcome: 'failed', evidence: [], notes: 'The player stays on the floor.' },
+        { criterion_id: 'animation', outcome: 'failed', evidence: [], notes: 'No animation.' }
+      ]
+    });
+    await migration.submitVerification(verifier);
+
+    // Only the mandatory criterion asks for a new plan, and the verdict stands until the Orchestrator records it.
+    const request = (await migration.status()).replan_request;
+    assert.deepEqual([request.actor, request.reason], [verifier, 'jumps: The player stays on the floor.']);
+    const returned = await migration.next();
+    assert.deepEqual([returned.agent, returned.waits_for_developer], [orchestrator, true]);
+    assert.match(returned.cli[0], /gems replan/);
+    await assert.rejects(migration.submitVerification(verifier), /Replanning requested by gems-equivalence-verifier/);
+    await migration.replan('The jump diverges', orchestrator);
+
+    const planning = await migration.next();
+    assert.equal(planning.agent, 'gems-migration-planner');
+    assert.match(planning.blockers.join(), /migration-verification\.json/);
+    await assert.rejects(approve(context), /keeps every unit and the failed criteria: jumps/);
+    await assert.rejects(approve(context, { ...plan, revision: 'r2' }), /keeps every unit and the failed criteria: jumps/);
+    const corrected = [input, { ...jump, description: 'Apply the jump impulse on key press.' }, delivery];
+    await assert.rejects(approve(context, { ...plan, units: corrected }), /new revision/);
+    await put('migration-plan.json', { ...plan, revision: 'r2', criteria: plan.criteria.map(item => ({ ...item, method: 'Measure the height' })) });
+    assert.equal((await migration.reviewPlan()).plan.revision, 'r2');
+
+    assert.deepEqual((await approve(context, { ...plan, revision: 'r2', units: corrected })).carried_units, ['input']);
+    await migration.advance(orchestrator);
+    assert.deepEqual([(await migration.next()).agent, (await migration.next()).unit], [implementer, 'jump']);
+  }, 'gems-failed-verdict');
 });

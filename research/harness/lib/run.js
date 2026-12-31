@@ -134,7 +134,8 @@ export async function runOnce(spec, repetition, { log = console.log, prepareOnly
 
   const finishedAt = Date.now();
   const history = await readHistory(targetDir);
-  const finalFiles = await hashTree(targetDir, [...targetCaches, outputFolder]);
+  const unmeasured = [...targetCaches(spec.target.engine), outputFolder];
+  const finalFiles = await hashTree(targetDir, unmeasured);
   const sourceAfter = await hashTree(sourceDir, spec.source.exclude);
   const tokensRecord = { turns: summarizeTurns(turns) };
   if (spec.agent.runtime === 'codex') {
@@ -153,7 +154,7 @@ export async function runOnce(spec, repetition, { log = console.log, prepareOnly
     process: historySummary,
     content: contentMetrics({
       sourceManifest: workspace.sourceManifest, baselineFiles: workspace.baselineFiles, finalFiles, mediaExtensions: spec.mediaExtensions,
-      references: spec.target.engine === 'godot-4' ? await godotReferences(targetDir, [...targetCaches, outputFolder]) : null
+      references: spec.target.engine === 'godot-4' ? await godotReferences(targetDir, unmeasured) : null
     }),
     source_integrity: compareManifests(workspace.sourceManifest, sourceAfter),
     destination: await destinationDiff(targetDir, workspace.baseline, outputFolder)

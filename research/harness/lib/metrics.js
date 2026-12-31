@@ -267,7 +267,7 @@ export async function sweepCodexSessions({ codexHome, cwd, since }) {
   const targets = await destinationPaths(cwd);
   const first = new Date(since - 24 * 3600 * 1000);
   const day = (year, month, date) => new Date(Date.UTC(Number(year), Number(month) - 1, Number(date) + 1));
-  const sessions = [];
+  const sessions = new Map();
   const root = join(codexHome, 'sessions');
   const list = async path => readdir(path).catch(() => []);
   for (const year of (await list(root)).filter(name => /^\d{4}$/.test(name))) {
@@ -279,12 +279,13 @@ export async function sweepCodexSessions({ codexHome, cwd, since }) {
           const file = join(directory, name);
           if ((await stat(file)).mtimeMs < since) continue;
           const session = await readSession(file, targets);
-          if (session) sessions.push(session);
+          // Keyed by session: one can have two logs, plain and archived.
+          if (session) sessions.set(session.id, session);
         }
       }
     }
   }
-  return sessionTotals(sessions);
+  return sessionTotals([...sessions.values()]);
 }
 
 /**

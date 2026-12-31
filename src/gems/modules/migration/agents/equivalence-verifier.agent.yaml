@@ -48,6 +48,7 @@ capabilities:
       - "Identify the candidate attempt and revision with `gems status`."
       - "For each criterion, match the evidence to the claim: a scripted result needs the scenario log; a configured binding needs evidence that covers the binding; a content criterion uses `content-report.json`."
       - "Record `passed` for a match within tolerance, `failed` for a reliably observed divergence, `inconclusive` for missing or unreliable evidence, with the evidence paths and a note."
+      - "In the note of a failed mandatory criterion, state what the source does and what the candidate does: on submission it becomes the replanning request."
       - "Run only the scenarios no recorded evidence covers, against the same candidate."
       - "Write `migration-verification.json` and submit it with `gems verification submit --actor gems-equivalence-verifier`."
     done_when:

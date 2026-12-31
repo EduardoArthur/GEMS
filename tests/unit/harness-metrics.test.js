@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdir, utimes, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import zlib from 'node:zlib';
 import { compareManifests, contentMetrics, summarizeHistory, summarizeTurns, sweepClaudeSessions, sweepCodexSessions } from '../../research/harness/lib/metrics.js';
 import { quantile, wilson } from '../../research/harness/lib/report.js';
-import { withSandbox } from '../helpers/sandbox.js';
+import { hashTree, targetCaches } from '../../research/harness/lib/workspace.js';
+import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const at = seconds => new Date(Date.UTC(2026, 11, 4, 12, 0, seconds)).toISOString();
 
@@ -68,6 +69,14 @@ const codexTotals = (input, cached, output, reasoning) => ({
   cache_write_input_tokens: 0, total_tokens: input + output
 });
 
+test('leaves out of the destination only the caches of its own engine', async () => {
+  await withSandbox(async ({ path }) => {
+    await writeFiles(path, { '.godot/a.png': 'a', 'Saved/drawn.png': 'b', 'Library/c.png': 'c', '_gems/d.png': 'd' });
+    assert.deepEqual(Object.keys(await hashTree(path, targetCaches('godot-4'))), ['Library/c.png', 'Saved/drawn.png']);
+    assert.deepEqual(Object.keys(await hashTree(path, targetCaches('unreal-5'))), ['.godot/a.png', 'Library/c.png']);
+  }, 'gems-harness-caches');
+});
+
 test('sweeps the Codex sessions of the run, counting a subagent\'s inherited context once', async () => {
   await withSandbox(async ({ path }) => {
     const codexHome = join(path, 'codex');
@@ -106,6 +115,9 @@ test('sweeps the Codex sessions of the run, counting a subagent\'s inherited con
     assert.equal(result.usage.input_total, 1300);
     assert.equal(result.usage.reasoning, 55);
     assert.equal(result.total_tokens, 1430);
+    // A session with two logs, for example while Codex archives it, is counted once.
+    await copyFile(join(day, 'rollout-b.jsonl'), join(day, 'rollout-b-copy.jsonl'));
+    assert.equal((await sweepCodexSessions({ codexHome, cwd: target, since })).total_tokens, 1430);
 
     // Archived sessions are compressed with zstd; Node.js 22.15 and later read them natively.
     if (typeof zlib.zstdCompressSync === 'function') {

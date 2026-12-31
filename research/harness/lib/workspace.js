@@ -6,7 +6,14 @@ import yaml from 'js-yaml';
 import { childEnvironment, mustRun, runProcess } from './process.js';
 
 const identity = ['-c', 'user.name=gems-harness', '-c', 'user.email=harness@localhost', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false'];
-export const targetCaches = ['.git', '_gems', '.godot', 'Library', 'Temp', 'Logs', 'obj', 'Intermediate', 'Saved', 'DerivedDataCache'];
+const engineCaches = {
+  'godot-4': ['.godot'],
+  'unity-6': ['Library', 'Temp', 'Logs', 'obj'],
+  'unreal-5': ['Intermediate', 'Saved', 'DerivedDataCache']
+};
+
+/** Destination folders left out of the measures. Another engine's cache name is an ordinary folder there. */
+export const targetCaches = engine => ['.git', '_gems', ...(engineCaches[engine] ?? [])];
 
 const toPosix = path => path.split(sep).join('/');
 
@@ -89,7 +96,7 @@ export async function prepareWorkspace(spec, gemsBuild, runDirectory) {
     await writeFile(configPath, yaml.dump(config));
   }
   const baseline = await commitAll(targetDir, 'harness: GEMS installed');
-  const baselineFiles = await hashTree(targetDir, [...targetCaches, config.settings.output_folder]);
+  const baselineFiles = await hashTree(targetDir, [...targetCaches(spec.target.engine), config.settings.output_folder]);
   return { sourceDir, targetDir, sourceManifest, baseline, baselineFiles, outputFolder: config.settings.output_folder };
 }
 

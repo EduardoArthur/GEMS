@@ -30,15 +30,16 @@ export function lineOf(text, index) {
   return text.slice(0, index).split('\n').length;
 }
 
-/** Root-relative paths under `directory` whose name passes `filter`, skipping names in `skip` and unreadable folders. */
-export async function listFiles(root, directory, filter = () => true, skip = new Set()) {
+/** Root-relative paths under `directory` whose name passes `filter`, without the root-relative paths `skip` rejects and unreadable folders. */
+export async function listFiles(root, directory, filter = () => true, skip = () => false) {
   const files = [];
   async function visit(folder) {
     for (const entry of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
-      if (skip.has(entry.name)) continue;
       const path = join(folder, entry.name);
+      const name = toPosix(relative(root, path));
+      if (skip(name)) continue;
       if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile() && filter(entry.name)) files.push(toPosix(relative(root, path)));
+      else if (entry.isFile() && filter(entry.name)) files.push(name);
     }
   }
   await visit(directory);

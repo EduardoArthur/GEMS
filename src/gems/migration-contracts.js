@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { contentReport, contentSummary, inventoryFile } from './content.js';
 import { coverageReport, coverageSummary, destinationAnnotations, sourceSymbols } from './coverage.js';
 import { engineAdapter, engineAdapters } from './engine-adapters.js';
@@ -75,16 +76,21 @@ export function unitScope(units, unitId) {
 }
 
 /**
- * Digest of everything that defines a unit's work. A replanned unit with the same digest and carried
- * dependencies keeps its passed attempt.
+ * Digest of everything that defines a unit's work, including the originals it maps. A replanned unit with the
+ * same digest and carried dependencies keeps its passed attempt. No record says which unit ports a script or a
+ * project setting, so a change in any source file that is not content changes every digest.
  */
-export function unitDigests(plan) {
+export function unitDigests(plan, authored, inventory) {
+  const originals = new Map(authored.map(item => [item.id, item.sha256]));
+  const content = new Set([...authored, ...inventory.authored_content].map(item => item.path));
+  const source = sha256(JSON.stringify(Object.entries(inventory.files).filter(([path]) => !content.has(path))));
   return Object.fromEntries(plan.units.map(unit => {
     const mappings = plan.content_mappings.filter(mapping => mapping.unit_id === unit.id)
-      .sort((a, b) => a.source_id.localeCompare(b.source_id));
+      .sort((a, b) => a.source_id.localeCompare(b.source_id))
+      .map(mapping => ({ ...mapping, sha256: originals.get(mapping.source_id) }));
     const body = {
       id: unit.id, description: unit.description ?? null, depends_on: [...unit.depends_on].sort(), paths: [...unit.paths].sort(),
-      technical_checks: unit.technical_checks, content_mappings: mappings,
+      technical_checks: unit.technical_checks, content_mappings: mappings, source,
       playable: unit.id === plan.playable_validation_unit, final: unit.id === plan.final_validation_unit
     };
     return [unit.id, sha256(JSON.stringify(body))];
@@ -204,7 +210,7 @@ export class MigrationContracts {
     const outputFolder = toPosix(relative(this.artifacts.projectRoot, this.artifacts.outputRoot));
     const { adapter } = await this.sourceAdapter(setup.data.source_engine).catch(() => ({ adapter: null }));
     const symbols = await sourceSymbols(sourceRoot, inventory.scripts, adapter ?? setup.data.source_engine);
-    return coverageReport(symbols, await destinationAnnotations(this.artifacts.projectRoot, outputFolder));
+    return coverageReport(symbols, await destinationAnnotations(this.artifacts.projectRoot, this.artifacts.config.target_engine, outputFolder));
   }
 
   /**
@@ -352,7 +358,16 @@ export class MigrationContracts {
       }
     }
     const criteria = indexBy(plan.data.criteria, 'id', 'criterion');
-    validateContent(plan.data, (await this.authoredContent(state)).authored, criteria, this.artifacts);
+    const { authored } = await this.authoredContent(state);
+    validateContent(plan.data, authored, criteria, this.artifacts);
+    // After a failed verdict, the same units judged by the same criterion would only fail again.
+    const unanswered = reviewing ? (state.failed_criteria ?? []).filter(item => isDeepStrictEqual(item, criteria.get(item.id))) : [];
+    if (unanswered.length) {
+      const digests = unitDigests(plan.data, authored, (await this.inventory(state)).data);
+      if (plan.data.units.every(({ id }) => digests[id] === state.carryover.unit_digests[id])) {
+        throw new Error(`Plan ${plan.data.revision} keeps every unit and the failed criteria: ${unanswered.map(({ id }) => id).join(', ')}. Read migration-verification.json and, in a new revision, change the unit that causes the divergence or the criterion.`);
+      }
+    }
     if (approved && plan.data.content_mappings.some(item => item.mode === 'exception') && !state.approval?.content_exceptions_accepted) {
       throw new Error('The developer must explicitly approve the authored content exceptions.');
     }

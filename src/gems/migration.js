@@ -44,6 +44,13 @@ function environmentBlocker(block) {
   return `Environment failure in ${block.check_id ?? block.unit_id}: ${block.reason} Fix the machine or migration-environment.json, then run gems env check. Replanning does not change the environment.`;
 }
 
+const seenSignature = (state, unitId, signature) => state.failure_signatures?.[unitId]?.[signature] ?? 0;
+
+const withSignature = (state, unitId, signature) => ({
+  ...state.failure_signatures,
+  [unitId]: { ...state.failure_signatures?.[unitId], [signature]: seenSignature(state, unitId, signature) + 1 }
+});
+
 /**
  * Count unsuccessful attempts per unit. With a failure signature, the same failure seen again after a
  * correction blocks immediately instead of waiting for the attempt limit.
@@ -57,29 +64,23 @@ function repairStateAfter(state, attempt, signature) {
     return reset;
   }
   const count = (Object.hasOwn(counts, id) ? counts[id] : 0) + 1;
-  let signatures;
-  let repeated = false;
-  if (signature) {
-    const seen = state.failure_signatures?.[id] ?? {};
-    repeated = (seen[signature] ?? 0) >= 1;
-    signatures = { ...state.failure_signatures, [id]: { ...seen, [signature]: (seen[signature] ?? 0) + 1 } };
-  }
   let reason;
-  if (repeated) {
+  if (signature && seenSignature(state, id, signature)) {
     reason = `The same failure repeated in ${id} after a correction (signature ${signature}). Review the cause with the developer before another attempt.`;
   } else if (count >= maxFailedAttempts) {
     reason = `Stopped after ${count} unsuccessful attempts for ${id}. Review the cause before another correction.`;
   }
   return {
     repair_counts: { ...counts, [id]: count },
-    ...(signatures && { failure_signatures: signatures }),
+    ...(signature && { failure_signatures: withSignature(state, id, signature) }),
     ...(reason && { repair_block: { unit_id: id, attempt_id: attempt.id, reason } })
   };
 }
 
 /**
  * Keep the passed attempts of units whose definition did not change in the new plan, provided their
- * dependencies are kept too. Everything else is implemented again.
+ * dependencies are kept too. Everything else is implemented again. The attempts stay in the order they ran:
+ * the last one is the candidate, and the last to touch a shared file defines its content.
  */
 function carryAttempts(carryover, plan, digests) {
   if (!carryover) return [];
@@ -100,7 +101,7 @@ function carryAttempts(carryover, plan, digests) {
     carried.set(id, value);
     return value;
   };
-  return plan.data.units.map(unit => visit(unit.id)).filter(Boolean);
+  return carryover.attempts.map(attempt => visit(attempt.unit_id)).filter(Boolean);
 }
 
 export class Migration {
@@ -341,16 +342,17 @@ export class Migration {
     if (reviewedDigest !== plan.digest) {
       throw new Error('The plan changed after it was displayed. Run gems plan review and obtain a fresh approval.');
     }
-    if (revision === current.state.replace_plan_revision) throw new Error('Use a new revision to address the specialist’s replan request.');
+    if (revision === current.state.replace_plan_revision) throw new Error('Use a new revision to address the replan request.');
     const exceptions = plan.data.content_mappings.some(item => item.mode === 'exception');
     if (exceptions && !acceptContentExceptions) {
       throw new Error('Review the authored content exceptions and explicitly approve them with --accept-content-exceptions.');
     }
     const approval = { revision, digest: plan.digest, actor, ...(exceptions && { content_exceptions_accepted: true }) };
-    const unit_digests = unitDigests(plan.data);
+    const { authored } = await this.contracts.authoredContent(current.state);
+    const unit_digests = unitDigests(plan.data, authored, (await this.contracts.inventory(current.state)).data);
     const attempts = carryAttempts(current.state.carryover, plan, unit_digests);
     const carried_units = attempts.map(attempt => attempt.unit_id);
-    await this.state.commit(current, { ...current.state, approval: { ...approval, unit_digests }, attempts, replace_plan_revision: undefined }, {
+    await this.state.commit(current, { ...current.state, approval: { ...approval, unit_digests }, attempts, replace_plan_revision: undefined, failed_criteria: undefined }, {
       type: 'plan-approved', actor, approval: { ...approval, unit_digests }, carried_units
     });
     return current.state.carryover ? { ...approval, carried_units } : approval;
@@ -376,10 +378,11 @@ export class Migration {
     const latest = new Map(state.attempts.map(attempt => [attempt.unit_id, attempt]));
     const carryover = state.approval ? {
       revision: state.approval.revision, unit_digests: state.approval.unit_digests,
-      attempts: [...latest.values()].filter(attempt => attempt.status === 'passed')
+      attempts: state.attempts.filter(attempt => attempt.status === 'passed' && latest.get(attempt.unit_id) === attempt)
     } : state.carryover;
     await this.state.commit(current, {
-      phase: next, attempts: [], approval: null, diagnosis, replace_plan_revision, repair_counts: state.repair_counts,
+      phase: next, attempts: [], approval: null, diagnosis, replace_plan_revision,
+      failed_criteria: state.replan_request?.criteria ?? state.failed_criteria, repair_counts: state.repair_counts,
       failure_signatures: state.failure_signatures, environment_check: state.environment_check,
       source_inventory: state.source_inventory, destination_baseline: state.destination_baseline,
       replan_count: count + 1, carryover
@@ -618,7 +621,9 @@ export class Migration {
     }
     const runs = [...currentRuns(attempt).values()];
     const failedRun = runs.find(run => run.outcome === 'failed');
-    const environmentRun = data.outcome === 'failed' ? runs.find(run => run.failure_class === 'environment') : undefined;
+    // The same environment failure after a passing gems env check is one the check cannot see: it counts against the unit.
+    const environmentRun = data.outcome === 'failed'
+      ? runs.find(run => run.failure_class === 'environment' && !seenSignature(state, unit.id, run.signature)) : undefined;
     if ((final || playable) && data.outcome === 'failed' && !data.failure && !environmentRun) {
       throw new Error('Record whether the validation failure needs an autofix or replanning, and why.');
     }
@@ -652,6 +657,7 @@ export class Migration {
         attempt_id: id, unit_id: attempt.unit_id, check_id: environmentRun.check_id, signature: failure.signature,
         reason: failure.reason, summary: environmentRun.summary, sequence: current.sequence + 1
       };
+      repair = { failure_signatures: withSignature(state, unit.id, environmentRun.signature) };
     } else {
       const signature = data.outcome === 'failed' ? failedRun?.signature ?? reasonSignature(data.failure?.reason) : undefined;
       repair = repairStateAfter(state, finished, signature);
@@ -674,11 +680,16 @@ export class Migration {
     const { state } = current;
     if (state.phase !== 'verification') throw new Error('The current candidate must be handed off to verification first.');
     requireActor(actor, verifier);
-    const { candidate, report } = await this.contracts.verificationReport(state);
+    const { plan, candidate, report } = await this.contracts.verificationReport(state);
     const submission = { actor, path: report.name, digest: report.digest, ...candidate };
     if (state.verification_submission?.digest === submission.digest) return state.verification_submission;
-    await this.state.commit(current, { ...state, verification_submission: submission }, {
-      type: 'verification-submitted', actor, submission
+    // A failed mandatory criterion needs a new plan. An inconclusive one stays with the Verifier, who can still find the evidence.
+    const results = new Map(report.data.results.map(result => [result.criterion_id, result]));
+    const criteria = plan.data.criteria.filter(({ id, required }) => required && results.get(id)?.outcome === 'failed');
+    const request = criteria.length
+      ? { actor, reason: criteria.map(({ id }) => `${id}: ${results.get(id).notes}`).join('\n'), criteria } : undefined;
+    await this.state.commit(current, { ...state, verification_submission: submission, replan_request: request }, {
+      type: 'verification-submitted', actor, submission, replan_request: request
     });
     return submission;
   }

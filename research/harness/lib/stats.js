@@ -1,6 +1,6 @@
 /**
- * Nonparametric statistics for small samples of migration runs. Exact distributions are used when the
- * sample is small and has no ties; otherwise the normal approximation with tie and continuity corrections.
+ * Nonparametric statistics for small samples of migration runs. Small samples use the exact distribution
+ * given the observed ranks, ties included; larger ones the normal approximation with tie and continuity corrections.
  */
 
 const finite = values => values.filter(Number.isFinite);
@@ -33,9 +33,29 @@ function normalCdf(z) {
   return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
 }
 
-const hasTies = values => new Set(values).size !== values.length;
+/** Sum of t³ − t over the groups of tied values, for the variance corrections. */
+function tieTerm(values) {
+  const counts = new Map();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts.values()].reduce((sum, t) => sum + (t ** 3 - t), 0);
+}
 
-/** Mann-Whitney U, two-sided. Exact when both samples are small and untied. */
+/** Twice the smaller tail of an exact distribution, Map(statistic -> arrangements), at the observed value. */
+function exactP(distribution, observed) {
+  let total = 0;
+  let lower = 0;
+  let upper = 0;
+  for (const [statistic, count] of distribution) {
+    total += count;
+    if (statistic <= observed) lower += count;
+    if (statistic >= observed) upper += count;
+  }
+  return Math.min(1, (2 * Math.min(lower, upper)) / total);
+}
+
+const addCount = (distribution, statistic, count) => distribution.set(statistic, (distribution.get(statistic) ?? 0) + count);
+
+/** Mann-Whitney U, two-sided. Exact when both samples are small. */
 export function mannWhitney(x, y) {
   const a = finite(x);
   const b = finite(y);
@@ -46,57 +66,43 @@ export function mannWhitney(x, y) {
   const r = ranks(all);
   const rankSum = r.slice(0, m).reduce((sum, value) => sum + value, 0);
   const u = rankSum - (m * (m + 1)) / 2;
-  if (!hasTies(all) && m * n <= 400) {
-    // counts[k] = arrangements with U = k, built one observation at a time.
-    const memo = new Map();
-    const ways = (i, j, k) => {
-      if (k < 0) return 0;
-      if (i === 0 || j === 0) return k === 0 ? 1 : 0;
-      const key = `${i},${j},${k}`;
-      if (!memo.has(key)) memo.set(key, ways(i - 1, j, k - j) + ways(i, j - 1, k));
-      return memo.get(key);
-    };
-    let total = 0;
-    let lower = 0;
-    let upper = 0;
-    for (let k = 0; k <= m * n; k++) {
-      const count = ways(m, n, k);
-      total += count;
-      if (k <= u) lower += count;
-      if (k >= u) upper += count;
-    }
-    return { u, p: Math.min(1, (2 * Math.min(lower, upper)) / total), method: 'exact' };
-  }
-  const counts = new Map();
-  for (const value of all) counts.set(value, (counts.get(value) ?? 0) + 1);
-  const tieTerm = [...counts.values()].reduce((sum, t) => sum + (t ** 3 - t), 0);
   const total = m + n;
-  const variance = (m * n / 12) * ((total + 1) - tieTerm / (total * (total - 1)));
+  if (m * n <= 400) {
+    // sums[k] = rank sums of every choice of k observations, for the smaller sample; mid-ranks are multiples of 0.5, so sums are exact.
+    const size = Math.min(m, n);
+    const sums = Array.from({ length: size + 1 }, () => new Map());
+    sums[0].set(0, 1);
+    for (const rank of r) {
+      for (let k = size; k > 0; k--) for (const [sum, count] of sums[k - 1]) addCount(sums[k], sum + rank, count);
+    }
+    const observed = m <= n ? rankSum : (total * (total + 1)) / 2 - rankSum;
+    return { u, p: exactP(sums[size], observed), method: 'exact' };
+  }
+  const variance = (m * n / 12) * ((total + 1) - tieTerm(all) / (total * (total - 1)));
   if (variance <= 0) return { u, p: 1, method: 'normal' };
   const z = (Math.abs(u - (m * n) / 2) - 0.5) / Math.sqrt(variance);
   return { u, p: Math.min(1, 2 * (1 - normalCdf(Math.max(z, 0)))), method: 'normal' };
 }
 
-/** Wilcoxon signed-rank on paired differences, two-sided; zero differences are dropped. */
+/** Wilcoxon signed-rank on paired differences, two-sided; zero differences are dropped. Exact up to 25 pairs. */
 export function wilcoxonSignedRank(differences) {
   const d = finite(differences).filter(value => value !== 0);
   const n = d.length;
   if (!n) return { w: 0, n: 0, p: 1, method: 'exact' };
-  const r = ranks(d.map(Math.abs));
+  const sizes = d.map(Math.abs);
+  const r = ranks(sizes);
   const w = d.reduce((sum, value, index) => sum + (value > 0 ? r[index] : 0), 0);
-  if (!hasTies(d.map(Math.abs)) && n <= 25) {
-    const max = (n * (n + 1)) / 2;
-    const counts = new Array(max + 1).fill(0);
-    counts[0] = 1;
-    for (let rank = 1; rank <= n; rank++) {
-      for (let sum = max; sum >= rank; sum--) counts[sum] += counts[sum - rank];
+  if (n <= 25) {
+    // Each rank is either in the positive sum or not.
+    let sums = new Map([[0, 1]]);
+    for (const rank of r) {
+      const next = new Map(sums);
+      for (const [sum, count] of sums) addCount(next, sum + rank, count);
+      sums = next;
     }
-    const total = 2 ** n;
-    const lower = counts.slice(0, Math.floor(w) + 1).reduce((sum, value) => sum + value, 0);
-    const upper = counts.slice(Math.ceil(w)).reduce((sum, value) => sum + value, 0);
-    return { w, n, p: Math.min(1, (2 * Math.min(lower, upper)) / total), method: 'exact' };
+    return { w, n, p: exactP(sums, w), method: 'exact' };
   }
-  const variance = (n * (n + 1) * (2 * n + 1)) / 24;
+  const variance = (n * (n + 1) * (2 * n + 1)) / 24 - tieTerm(sizes) / 48;
   const z = (Math.abs(w - (n * (n + 1)) / 4) - 0.5) / Math.sqrt(variance);
   return { w, n, p: Math.min(1, 2 * (1 - normalCdf(Math.max(z, 0)))), method: 'normal' };
 }

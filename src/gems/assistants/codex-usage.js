@@ -59,12 +59,17 @@ async function childSessions(parentIds, since = null, root) {
   }
   const family = new Set(parentIds);
   const children = [];
-  let found;
+  let grew;
   do {
-    found = candidates.filter(({ id, parent }) => family.has(parent) && !family.has(id));
-    for (const child of found) family.add(child.id);
-    children.push(...found);
-  } while (found.length);
+    grew = false;
+    for (const candidate of candidates) {
+      // One at a time: a session with two logs (plain and archived) joins the family once.
+      if (!family.has(candidate.parent) || family.has(candidate.id)) continue;
+      family.add(candidate.id);
+      children.push(candidate);
+      grew = true;
+    }
+  } while (grew);
   return children;
 }
 

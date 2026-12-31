@@ -1,3 +1,4 @@
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { addReference, listFiles, missingReferences, readText } from '../../project-files.js';
 import { objectEvents, parseLenientJson, registerProject, resourceFolders } from './project-records.js';
@@ -88,8 +89,8 @@ export default {
       }
     }
     const touched = files.some(file => /\.yyp?$/i.test(file));
-    const projects = touched ? await listFiles(root, root, name => name.endsWith('.yyp'), new Set(['.git', '_gems', ...resourceFolders])) : [];
-    for (const project of projects.filter(path => !path.includes('/'))) {
+    const projects = touched ? (await readdir(root)).filter(name => name.endsWith('.yyp')) : [];
+    for (const project of projects) {
       let registered;
       try {
         registered = new Set(parseLenientJson(await readText(join(root, project))).resources?.map(resource => resource.id?.path).filter(Boolean));

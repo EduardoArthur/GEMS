@@ -27,6 +27,7 @@ test('classifies engine output by the first known signature', () => {
     ['ERROR: This project doesn\'t have an `export_presets.cfg` file at its root.', 'environment'],
     ['ERROR: Invalid export preset name: Windows Desktop.', 'environment'],
     ['Android SDK not found. Configure it in the preferences.', 'environment'],
+    ['The GameMaker runtime 2024.13 is not installed.', 'environment'],
     ['ERROR: Failed loading resource: res://assets/hero.png.', 'import'],
     ['SCRIPT ERROR: Parse Error: Identifier "speed" not declared in the current scope.', 'compile'],
     ['Assets/Scripts/Snake.cs(12,5): error CS0103: The name \'dir\' does not exist in the current context', 'compile'],
@@ -52,7 +53,10 @@ test('matches each engine\'s own messages through its adapter, and generic ones 
     ['unreal-5', 'LogUObjectGlobals: Warning: Failed to load \'/Game/Art/Head\': Can\'t find file.', 'import'],
     ['unreal-5', 'Error: Couldn\'t find parent type for \'ASnake\' named \'APawnn\' in current module', 'compile'],
     ['unreal-5', 'Snake.cpp.obj : error LNK2019: unresolved external symbol', 'compile'],
-    ['gamemaker-2026', 'Could not find Igor in the runtime folder', 'environment']
+    ['gamemaker-2026', 'Could not find Igor in the runtime folder', 'environment'],
+    // An error raised while the game runs is the game's, whatever it says is missing.
+    ['godot-4', 'Runtime error: node Player missing', 'unknown'],
+    ['gamemaker-2026', 'Runtime exception, sprite not found: spr_hero', 'unknown']
   ];
   for (const [engine, line, expected] of cases) {
     assert.equal(classifyFailure({ exit_code: 1 }, log([line]), 'x', signatures(engine)).failure_class, expected, `${engine}: ${line}`);

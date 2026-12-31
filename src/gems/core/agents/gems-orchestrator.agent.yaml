@@ -195,7 +195,7 @@ capabilities:
       - "`environment_block`: show the summary; the machine or `migration-environment.json` is fixed; run `gems env check`; dispatch a new final attempt."
       - "Code, import or test failure: dispatch a focused fix to the implementer under the approved plan."
       - "`repair_block`: present the summary and latest evidence; use `gems attempt allow-retry --reason <reason> --actor gems-orchestrator` only after the developer authorizes another correction with new information."
-      - "A real change of scope, criteria or strategy: explain it to the developer, then `gems replan --reason <reason> --actor gems-orchestrator`. Above `max_replans`, record the developer's explicit decision with `--override-budget`."
+      - "A real change of scope, criteria or strategy, or a mandatory criterion the Verifier failed: explain it to the developer, then `gems replan --reason <reason> --actor gems-orchestrator`. Above `max_replans`, record the developer's explicit decision with `--override-budget`."
     done_when:
       - "The failure reached its owner, or the developer has the decision in front of them."
     reject_if:

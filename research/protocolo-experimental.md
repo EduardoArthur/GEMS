@@ -77,10 +77,10 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 ## 7. Análise
 
 - **Descrição:** mediana e quartis por configuração e célula (`gems-harness report`).
-- **Comparação de duas configurações** (`gems-harness analyze --baseline X --treatment Y`):
+- **Comparação de duas configurações** (`gems-harness analyze --baseline X --treatment Y`), em cada medida só com as células em que as duas têm valor:
   - diferença de medianas com IC 95 % por bootstrap percentil, com 2.000 reamostragens e semente fixa;
   - δ de Cliff com a magnitude de Romano et al. (2006);
-  - teste de Mann-Whitney sobre as execuções agrupadas (exato quando pequeno e sem empates);
+  - teste de Mann-Whitney sobre as execuções agrupadas (exato quando pequeno, também com empates);
   - Wilcoxon pareado sobre as medianas por célula;
   - sucesso pelo teste exato de Fisher.
 - **Nível e correção:** α = 0,05 bilateral. A família de medidas de cada comparação recebe a correção de Holm. As comparações secundárias da ablação são exploratórias e não são corrigidas entre si.

@@ -66,6 +66,29 @@ test('compares two configurations with medians, intervals, effect sizes and adju
   }, 'gems-analyze');
 });
 
+test('compares only the cells both configurations measured', async () => {
+  await withSandbox(async ({ path }) => {
+    const runs = [];
+    for (let index = 1; index <= 3; index++) {
+      runs.push(run('A', 'small', index, { turns: 10, tokens: 100 + index }), run('F', 'small', index, { turns: 10, tokens: 100 + index }));
+      // Only F ran the huge game, and only A has its oracle in the medium one.
+      runs.push(run('F', 'huge', index, { turns: 90, tokens: 100000 + index, completed: false }));
+      runs.push({ ...run('A', 'medium', index, { turns: 20, tokens: 500 }), oracle: { agreement: 0.2 } }, run('F', 'medium', index, { turns: 20, tokens: 500 }));
+    }
+    await writeRuns(path, runs);
+    const result = await analyze(path, { baseline: 'A', treatment: 'F' });
+    const metric = name => result.metrics.find(item => item.name === name);
+    assert.deepEqual([result.cells.length, result.left_out], [2, 3]);
+    assert.deepEqual([metric('tokens_total').n, metric('tokens_total').difference.difference, metric('tokens_total').cliff.delta], [[6, 6], 0, 0]);
+    assert.deepEqual([result.success.baseline, result.success.treatment], [[6, 6], [6, 6]]);
+    assert.equal(metric('oracle_agreement').available, false);
+    assert.match(analysisMarkdown(result), /3 run\(s\) left out/);
+
+    await writeRuns(path, [run('Z', 'other', 1, { turns: 1, tokens: 1 })]);
+    await assert.rejects(analyze(path, { baseline: 'A', treatment: 'Z' }), /no game and route in common/);
+  }, 'gems-analyze-cells');
+});
+
 test('reads oracle agreement and campaign order from the run folders', async () => {
   await withSandbox(async ({ path }) => {
     const runs = [];

@@ -40,10 +40,9 @@ export async function sourceSymbols(sourceRoot, scripts, engine) {
 }
 
 /** `src:` annotations in destination code, by source file. An annotation without a symbol covers the whole file. */
-export async function destinationAnnotations(projectRoot, outputFolder) {
+export async function destinationAnnotations(projectRoot, engineId, outputFolder) {
   const annotations = new Map();
-  const exclude = new Set([...projectSkip, outputFolder.split('/')[0]]);
-  for (const file of await listFiles(projectRoot, projectRoot, isScript, exclude)) {
+  for (const file of await listFiles(projectRoot, projectRoot, isScript, projectSkip(engineAdapter(engineId), outputFolder))) {
     const text = await readFile(join(projectRoot, file), 'utf8').catch(() => '');
     for (const [, source, symbol = ''] of text.matchAll(/\bsrc:\s*([^\s:,;()]+\.[A-Za-z0-9]+)(?::([A-Za-z_~][\w:]*))?/g)) {
       if (!annotations.has(source)) annotations.set(source, { symbols: new Set(), files: new Set() });

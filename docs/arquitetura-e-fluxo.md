@@ -161,7 +161,7 @@ Reinstalar (`gems reinstall`) atualiza agentes, workflows e instruções gerenci
 | `replanned` | `gems replan` |
 | `verification-submitted` | `gems verification submit` |
 
-Campos principais do estado: `phase`, `approval` (revisão, digest do plano, digest de cada unidade), `attempts`, `environment_check`, `source_inventory`, `destination_baseline`, `environment_block`, `repair_block`, `replan_request`, `failure_signatures`, `replan_count`, `carryover` e `verification_submission`.
+Campos principais do estado: `phase`, `approval` (revisão, digest do plano, digest de cada unidade), `attempts`, `environment_check`, `source_inventory`, `destination_baseline`, `environment_block`, `repair_block`, `replan_request`, `failure_signatures`, `replan_count`, `carryover`, `verification_submission` e `failed_criteria` (critérios reprovados que o próximo plano precisa responder).
 
 ### 5.2 Contratos de fase
 
@@ -180,7 +180,7 @@ Campos principais do estado: `phase`, `approval` (revisão, digest do plano, dig
 
 1. Bloqueio de ambiente → Orquestrador mostra a falha; corrigir e `gems env check`.
 2. Bloqueio de reparo → Orquestrador pergunta ao desenvolvedor: nova correção (`attempt allow-retry`) ou replanejamento.
-3. Pedido de replanejamento → Orquestrador explica e, com acordo, `gems replan`.
+3. Pedido de replanejamento, do Especialista ou do Verificador → Orquestrador explica e, com acordo, `gems replan`.
 4. Por fase:
    - **diagnosis:** sem setup → `*init`; ambiente sem checagem aprovada → `gems env check`; sem inventário → Analista roda `gems source scan`; sem diagnóstico ou com bloqueios → Analista escreve ou corrige; senão, handoff.
    - **planning:** sem plano (ou revisão substituída) → Planejador; sem aprovação → `*review`; aprovado e válido → handoff.
@@ -315,8 +315,9 @@ Na unidade final:
 | --- | --- | --- |
 | Falha de classe `environment` (executável ausente, template, SDK) | Fecha a tentativa com `environment_block` e recusa replanejamento | Corrigir a máquina ou o registro, `gems env check`, nova tentativa; o plano continua aprovado |
 | Falha `import`, `compile` ou `test` | O líder decide `autofix` (corrige na unidade) ou `replan` | Nova tentativa, ou pedido de replanejamento |
-| Mesma assinatura depois de uma correção, ou 3 tentativas sem sucesso | `repair_block` | O desenvolvedor autoriza (`gems attempt allow-retry`) ou replaneja |
-| Plano errado | `gems replan --reason` volta ao planejamento (ou ao diagnóstico, se as entradas mudaram) | Unidades com definição inalterada mantêm as tentativas aprovadas (`carried_units`); acima de `max_replans` exige `--override-budget` |
+| Mesma assinatura depois de uma correção (ou de um `gems env check` aprovado, numa falha de ambiente), ou 3 tentativas sem sucesso | `repair_block` | O desenvolvedor autoriza (`gems attempt allow-retry`) ou replaneja |
+| Plano errado | `gems replan --reason` volta ao planejamento (ou ao diagnóstico, se as entradas mudaram) | Unidades com definição e origem inalteradas mantêm as tentativas aprovadas (`carried_units`); mudança em script ou configuração da origem refaz todas, e em um asset, as que o mapeiam e as que dependem delas; acima de `max_replans` exige `--override-budget` |
+| Critério obrigatório reprovado na verificação | `gems verification submit` abre um pedido de replanejamento com as notas do Verificador | Com o acordo do desenvolvedor, `gems replan`; o Planejador lê o parecer e escreve uma nova revisão. O CLI recusa a que mantém todas as unidades e o critério reprovado como estavam |
 | Sessão interrompida | `gems resume` mostra a tentativa aberta e os arquivos alterados | Continuar, ou `gems attempt abandon <id> --reason` (com `--reconciled` depois de revisar arquivos parciais) |
 
 Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas e grava `content_report` (com o ARR) e `coverage_report`.
@@ -325,7 +326,7 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 
 1. O Verificador, um papel separado do implementador, avalia cada critério no candidato atual, reaproveitando evidência compatível, e escreve `migration-verification.json` com resultado, evidência e notas por critério.
 2. `gems evidence bundle <id>` indexa os arquivos de uma execução para vários critérios.
-3. `gems verification submit --actor gems-equivalence-verifier` registra o relatório para o candidato exato.
+3. `gems verification submit --actor gems-equivalence-verifier` registra o relatório para o candidato exato. Um critério obrigatório reprovado abre o pedido de replanejamento (§7.4); um inconclusivo continua com o Verificador.
 4. `gems advance --phase verification` → `complete`.
 
 ## 8. Arquivos em `_gems-output/`

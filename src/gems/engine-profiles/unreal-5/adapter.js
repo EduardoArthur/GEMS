@@ -37,7 +37,7 @@ export default {
 
   detect: ({ rootFiles }) => rootFiles.some(file => file.endsWith('.uproject')),
 
-  generatedFolders: ['Intermediate', 'Saved', 'DerivedDataCache', 'Binaries'],
+  generatedFolders: ['Intermediate', 'Saved', 'DerivedDataCache', 'Binaries', 'Plugins/**/{Intermediate,Binaries}'],
 
   gitignore: [
     '# Unreal Engine generated files',

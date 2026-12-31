@@ -110,6 +110,8 @@ export async function migrationUsageReport(migration, phase, cutoff = Date.now()
     }
   };
   const newWindows = () => ranges.map(range => ({ ...range, samples: [], missing: 0 }));
+  // A subagent can also be tracked or imported, or be reached through two tracked threads: it counts once.
+  const counted = new Set([...manualSessions, ...tracked.map(({ session }) => session)]);
   for (const { assistant: assistantId, session } of tracked) {
     const { usage } = assistant(assistantId);
     // A session with manual imports is left to them; its subagents are still counted unless imported too.
@@ -129,7 +131,8 @@ export async function migrationUsageReport(migration, phase, cutoff = Date.now()
     }
     // Subagents that keep their own sessions (Codex) are counted too, each under its own session ID.
     for (const child of usage.childSessions ? await usage.childSessions([session], ranges[0]?.from ?? null) : []) {
-      if (manualSessions.has(child.id)) continue;
+      if (counted.has(child.id)) continue;
+      counted.add(child.id);
       const windows = newWindows();
       try {
         await usage.readSamples(child.path, artifacts.projectRoot, child.id, windows);

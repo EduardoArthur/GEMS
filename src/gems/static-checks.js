@@ -31,6 +31,6 @@ export async function staticChecks(engineId, projectRoot, files) {
   const adapter = engineAdapter(engineId);
   return [
     ...await generic(projectRoot, present),
-    ...(adapter.staticChecks ? await adapter.staticChecks(projectRoot, present, { skip: projectSkip }) : [])
+    ...(adapter.staticChecks ? await adapter.staticChecks(projectRoot, present, { skip: projectSkip(adapter) }) : [])
   ];
 }

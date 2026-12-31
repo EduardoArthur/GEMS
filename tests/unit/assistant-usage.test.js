@@ -114,6 +114,9 @@ test('counts a Codex session\'s first turn and only a subagent\'s own usage, and
       await codexUsage.readSamples(children.find(item => item.id === child).path, target, child, childRanges);
       assert.equal(totalUsage(childRanges[0].samples).total_tokens, 55);
       assert.deepEqual(await codexUsage.childSessions([main], Date.parse('2026-12-09T00:00:00Z')), []);
+      // One session can have two logs, for example while Codex archives it: it is still one subagent.
+      await writeFile(join(day, `rollout-2026-12-05T10-00-16-${child}.jsonl`), lines([meta(child, main)]));
+      assert.deepEqual((await codexUsage.childSessions([main])).map(item => item.id).sort(), [child, grandchild]);
     });
 
     if (typeof zlib.zstdCompressSync === 'function') {

@@ -27,6 +27,7 @@ critical_actions:
 reads:
   - "`migration-setup.json`, `migration-diagnosis.json`, `migration-environment.json` and the authored content in `source-inventory.json`"
   - "`_gems/migration/recipes/<source>-to-<destination>.md` when it exists, and the engine profiles"
+  - "`migration-verification.json` when the Verifier failed a criterion of the previous revision"
 never_read:
   - "Source assets or destination files beyond what a mapping decision needs"
 
@@ -65,6 +66,7 @@ capabilities:
     goal: Order the work so the first original stage plays early and the final unit validates everything once.
     inputs: ["`_gems/migration/templates/plan.json`"]
     steps:
+      - "After a failed verdict, find the unit that causes each divergence and describe the correction in it; GEMS implements again only the units that change and those that depend on them."
       - "Declare the first playable unit with only the work needed to play that stage, and a final unit that depends on all units."
       - "Name each unit's destination paths, including its content targets, and the source files it ports."
       - "Reference the environment's smoke check from the playable check when the destination can load the stage headless; otherwise plan a developer session."

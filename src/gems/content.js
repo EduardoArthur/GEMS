@@ -21,8 +21,8 @@ const contentId = path => path.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, 
 const isMedia = path => mediaExtensions.has(extname(path).toLowerCase());
 
 /** Every project file in a stable order, so the revision digest of an unchanged source never changes. */
-const projectFiles = async (root, exclude = []) =>
-  (await listFiles(root, root, undefined, new Set([...projectSkip, ...exclude]))).sort();
+const projectFiles = async (root, adapter, outputFolder) =>
+  (await listFiles(root, root, undefined, projectSkip(adapter, outputFolder))).sort();
 
 const reader = root => file => readFile(join(root, file), 'utf8').catch(() => '');
 
@@ -38,7 +38,7 @@ async function contentKind(adapter, file, read) {
  */
 export async function scanSource(sourceRoot, engineId, adapter = engineAdapter(engineId)) {
   const read = reader(sourceRoot);
-  const files = await projectFiles(sourceRoot, adapter.generatedFolders);
+  const files = await projectFiles(sourceRoot, adapter);
   const hashes = {};
   for (const file of files) hashes[file] = await fileDigest(join(sourceRoot, file));
   const graph = adapter.references ? await adapter.references(files, read) : new Map();
@@ -65,9 +65,9 @@ export async function scanSource(sourceRoot, engineId, adapter = engineAdapter(e
   };
 }
 
-export async function destinationMedia(projectRoot, outputFolder) {
+export async function destinationMedia(projectRoot, engineId, outputFolder) {
   const media = {};
-  for (const file of (await projectFiles(projectRoot, [outputFolder.split('/')[0]])).filter(isMedia)) {
+  for (const file of (await projectFiles(projectRoot, engineAdapter(engineId), outputFolder)).filter(isMedia)) {
     media[file] = await fileDigest(join(projectRoot, file));
   }
   return media;
@@ -133,7 +133,7 @@ export function contentSummary(report) {
 /** Destination files referenced by any project file, by the engine's rules; null when the adapter cannot read references. */
 async function destinationReferences(adapter, projectRoot, outputFolder) {
   if (!adapter.references) return null;
-  const files = await projectFiles(projectRoot, [outputFolder.split('/')[0]]);
+  const files = await projectFiles(projectRoot, adapter, outputFolder);
   const graph = await adapter.references(files, reader(projectRoot));
   const referenced = new Set();
   for (const targets of graph.values()) for (const target of targets) referenced.add(target);
@@ -149,7 +149,7 @@ async function destinationReferences(adapter, projectRoot, outputFolder) {
  */
 export async function contentReport({ artifacts, engineId, authored, excluded = [], mappings, baseline }) {
   const outputFolder = toPosix(relative(artifacts.projectRoot, artifacts.outputRoot));
-  const media = await destinationMedia(artifacts.projectRoot, outputFolder);
+  const media = await destinationMedia(artifacts.projectRoot, engineId, outputFolder);
   const originalHashes = new Set(authored.map(item => item.sha256));
   const targets = new Set(mappings.filter(mapping => mapping.target).map(mapping => toPosix(mapping.target)));
   const newMedia = Object.entries(media)

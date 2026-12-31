@@ -30,7 +30,7 @@ test('lists source functions and events and matches src: annotations in the dest
       'scripts/game.cs': '// src: Game.cs\n',
       '_gems-output/notes.gd': '## src: player.gd\n'
     });
-    const annotations = await destinationAnnotations(destination, '_gems-output');
+    const annotations = await destinationAnnotations(destination, 'godot-4', '_gems-output');
     const report = coverageReport(symbols, annotations);
     assert.deepEqual([report.source_symbols, report.covered, report.annotated_destination_files], [9, 4, 2]);
     assert.deepEqual(report.uncovered, [

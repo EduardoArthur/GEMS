@@ -137,7 +137,7 @@ O [protocolo experimental](../protocolo-experimental.md) descreve o desenho comp
 | Comando | O que faz |
 | --- | --- |
 | `matrix <modelo> <configs>` | Gera uma especificação por configuração (rótulo e commit do GEMS) a partir de um modelo; `research/experiments/ablation.json` lista as fases A–F |
-| `analyze <runs> --baseline X --treatment Y` | Medianas e quartis, diferença de medianas com IC por bootstrap, δ de Cliff, Mann-Whitney, Wilcoxon por célula, Fisher para sucesso e correção de Holm, em Markdown e JSON |
+| `analyze <runs> --baseline X --treatment Y` | Medianas e quartis, diferença de medianas com IC por bootstrap, δ de Cliff, Mann-Whitney, Wilcoxon por célula, Fisher para sucesso e correção de Holm, em Markdown e JSON. Compara só as células que as duas configurações rodaram e informa quantas execuções ficaram de fora |
 | `failures <runs> [--blind]` | Extrai falhas, bloqueios e replanejamentos para codificação; `--blind` oculta configuração e rota, embaralha as linhas e grava a chave à parte |
 | `kappa <a.csv> <b.csv> --column <coluna>` | κ de Cohen entre dois codificadores e as linhas divergentes |
 | `schedule <especificações...> --seed N [-n R] [-o arquivo]` | Sorteia a ordem de todas as repetições com semente; a ordem depende só da semente e do conjunto de especificações, e grava o digest de cada uma |

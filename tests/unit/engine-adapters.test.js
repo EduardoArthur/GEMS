@@ -3,7 +3,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { detectEngines, engineAdapter, engineAdapters, genericAdapter, projectSkip } from '../../src/gems/engine-adapters.js';
+import { detectEngines, engineAdapter, engineAdapters, genericAdapter } from '../../src/gems/engine-adapters.js';
 import { supportedEngines } from '../../src/gems/engine-profiles.js';
 import { generateGitignore } from '../../tools/installer/lib/gitignore-generator.js';
 
@@ -21,9 +21,6 @@ test('gives every supported engine an adapter in its own folder and a generic on
   // Only engines that keep a project registry register resources; only binary formats lack a reference graph.
   assert.deepEqual(engineAdapters.filter(adapter => adapter.register).map(adapter => adapter.id), ['gamemaker-2026']);
   assert.deepEqual(engineAdapters.filter(adapter => !adapter.references).map(adapter => adapter.id), ['unreal-5']);
-  for (const folder of ['.git', '_gems', '.godot', '.import', 'Library', 'Temp', 'Logs', 'obj', 'Intermediate', 'Saved', 'DerivedDataCache', 'Binaries']) {
-    assert.ok(projectSkip.has(folder), folder);
-  }
 });
 
 test('detects the destination engine from the markers each adapter knows', async () => {

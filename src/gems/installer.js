@@ -73,7 +73,7 @@ export class GemsInstaller {
 
     await this.files.writeNewFile(join(this.targetDir, '.gitignore'), generateGitignore(engineAdapter(this.config.targetEngine).gitignore, this.outputFolder));
     // Media present before the migration starts is the template's, not new content made by the agents.
-    const baseline = await destinationMedia(this.targetDir, this.outputFolder);
+    const baseline = await destinationMedia(this.targetDir, this.config.targetEngine, this.outputFolder);
     await new MigrationState(this.targetDir).initialize({ destination_baseline: baseline });
 
     artifacts.push(...await installIdeConfig(this.files, this.targetDir, this.config.ide, join(sourceDir, 'ide-configs', 'instructions.md'), agents));

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { globToRegExp } from './project-files.js';
 
 /**
  * Engine adapters. What GEMS does without the engine but differently per engine lives in the engine's
@@ -8,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  * and never compares engine IDs. `id` and `name` are required; every other field is optional:
  *
  *   detect({ rootFiles, exists })   true when a destination root belongs to the engine (rootFiles in lower case)
- *   generatedFolders                caches and build output to skip when walking a project
+ *   generatedFolders                globs from the project root for the caches and build output to skip when walking a project
  *   gitignore                       generated-file patterns for a new .gitignore
  *   contentKind(file, read)         'asset' | 'map' | 'animation' | null for engine records; media is detected by extension
  *   references(files, read)         Map(from -> Set(to)) of project references; without it, bindings are `unknown`
@@ -48,8 +49,17 @@ export function engineAdapter(engineId) {
   return byId.get(engineId) ?? genericAdapter;
 }
 
-/** Folders skipped when walking any project: version control, GEMS itself and every engine's generated folders. */
-export const projectSkip = new Set(['.git', '_gems', '.vs', 'node_modules', ...engineAdapters.flatMap(adapter => adapter.generatedFolders ?? [])]);
+const toolFolders = new Set(['.git', '_gems', '.vs', 'node_modules']);
+
+/**
+ * Tells `listFiles` what to skip in a project of this engine: version control and tools anywhere, the engine's
+ * generated folders where it writes them, and the output folder. A folder that only looks generated, such as
+ * `Saved/` in a Godot project, is walked: the engine would load what it holds.
+ */
+export function projectSkip(adapter, outputFolder) {
+  const generated = (adapter.generatedFolders ?? []).map(globToRegExp);
+  return path => toolFolders.has(posix.basename(path)) || path === outputFolder || generated.some(pattern => pattern.test(path));
+}
 
 export async function detectEngines({ rootFiles, exists }) {
   const detected = [];

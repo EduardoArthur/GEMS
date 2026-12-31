@@ -18,32 +18,32 @@ const quartiles = values => [0.25, 0.5, 0.75].map(q => quantile(values, q));
 const format = number => (number === null || number === undefined ? '—' : Math.abs(number) >= 100 ? Math.round(number).toLocaleString('en-US') : Number(number.toFixed(3)).toString());
 
 /**
- * Compare a treatment configuration with a baseline over every cell (game and route) they share.
- * Pooled runs: Mann-Whitney U, Cliff's delta and a bootstrap interval for the median difference.
+ * Compare a treatment configuration with a baseline over the cells (game and route) both measured, metric by
+ * metric: a game only one of them ran would otherwise shift the pooled values. Pooled runs: Mann-Whitney U, Cliff's delta and a bootstrap interval for the median difference.
  * Across cells: Wilcoxon signed-rank on the cell medians. Success: Fisher's exact test. p-values are
  * Holm-adjusted across the compared metrics.
  */
 export async function analyze(root, { baseline, treatment }) {
   const runs = await findRuns(root);
-  const a = runs.filter(run => run.experiment.label === baseline);
-  const b = runs.filter(run => run.experiment.label === treatment);
-  if (!a.length || !b.length) throw new Error(`Need runs for both labels; found ${a.length} for ${baseline} and ${b.length} for ${treatment}.`);
-  const cells = [...new Set(a.map(cell))].filter(key => b.some(run => cell(run) === key)).sort();
+  const labelled = [baseline, treatment].map(label => runs.filter(run => run.experiment.label === label));
+  const [allA, allB] = labelled;
+  if (!allA.length || !allB.length) throw new Error(`Need runs for both labels; found ${allA.length} for ${baseline} and ${allB.length} for ${treatment}.`);
+  const cells = [...new Set(allA.map(cell))].filter(key => allB.some(run => cell(run) === key)).sort();
+  if (!cells.length) throw new Error(`${baseline} and ${treatment} have no game and route in common.`);
+  const [a, b] = labelled.map(group => group.filter(run => cells.includes(cell(run))));
   const metrics = comparedMetrics.map(([name, better]) => {
-    const x = a.map(run => value(run, name)).filter(Number.isFinite);
-    const y = b.map(run => value(run, name)).filter(Number.isFinite);
-    if (!x.length || !y.length) return { name, better, available: false };
-    const paired = cells.map(key => [
-      median(a.filter(run => cell(run) === key).map(run => value(run, name))),
-      median(b.filter(run => cell(run) === key).map(run => value(run, name)))
-    ]).filter(([p, q]) => Number.isFinite(p) && Number.isFinite(q));
+    const measured = (group, key) => group.filter(run => cell(run) === key).map(run => value(run, name)).filter(Number.isFinite);
+    const paired = cells.map(key => [measured(a, key), measured(b, key)]).filter(([p, q]) => p.length && q.length);
+    if (!paired.length) return { name, better, available: false };
+    const x = paired.flatMap(([p]) => p);
+    const y = paired.flatMap(([, q]) => q);
     return {
       name, better, available: true, n: [x.length, y.length],
       baseline: quartiles(x), treatment: quartiles(y),
       difference: bootstrapMedianDifference(x, y),
       cliff: cliffsDelta(y, x),
       pooled: mannWhitney(x, y),
-      cells: paired.length ? wilcoxonSignedRank(paired.map(([p, q]) => q - p)) : null
+      cells: wilcoxonSignedRank(paired.map(([p, q]) => median(q) - median(p)))
     };
   });
   const adjusted = holm(metrics.map(metric => (metric.available ? metric.pooled.p : NaN)));
@@ -52,7 +52,7 @@ export async function analyze(root, { baseline, treatment }) {
   });
   const success = [a, b].map(group => [group.filter(run => run.outcome.completed).length, group.length]);
   return {
-    baseline, treatment, cells,
+    baseline, treatment, cells, left_out: allA.length + allB.length - a.length - b.length,
     success: { baseline: success[0], treatment: success[1], p: fisherExact([[success[0][0], success[0][1] - success[0][0]], [success[1][0], success[1][1] - success[1][0]]]) },
     metrics
   };
@@ -61,7 +61,7 @@ export async function analyze(root, { baseline, treatment }) {
 export function analysisMarkdown(result) {
   const lines = [
     `# ${result.treatment} versus ${result.baseline}`, '',
-    `Cells compared (game · route): ${result.cells.join('; ') || 'none'}.`, '',
+    `Cells compared (game · route): ${result.cells.join('; ')}.${result.left_out ? ` ${result.left_out} run(s) left out: only one configuration ran their cell.` : ''}`, '',
     `Success: ${result.success.baseline[0]}/${result.success.baseline[1]} versus ${result.success.treatment[0]}/${result.success.treatment[1]} (Fisher exact p = ${format(result.success.p)}).`, '',
     '| Metric | Better | n | Baseline median [Q1–Q3] | Treatment median [Q1–Q3] | Δ median (95 % bootstrap) | Cliff δ | p (Mann-Whitney) | p Holm | p cells (Wilcoxon) |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
@@ -75,7 +75,7 @@ export function analysisMarkdown(result) {
     lines.push(`| ${metric.name} | ${metric.better} | ${metric.n.join('/')} | ${spread(metric.baseline)} | ${spread(metric.treatment)} | ` +
       `${format(metric.difference.difference)} (${format(metric.difference.low)} to ${format(metric.difference.high)}) | ` +
       `${format(metric.cliff.delta)} ${metric.cliff.magnitude} | ${format(metric.pooled.p)} (${metric.pooled.method}) | ${format(metric.pooled.p_holm)} | ` +
-      `${metric.cells ? `${format(metric.cells.p)} (n=${metric.cells.n})` : '—'} |`);
+      `${format(metric.cells.p)} (n=${metric.cells.n}) |`);
   }
   lines.push('', 'Cliff δ is P(treatment > baseline) − P(treatment < baseline). Deterministic runs (the scripted agent) give no variance: read their differences as exact, not as tests.', '');
   return lines.join('\n');

@@ -29,7 +29,7 @@ Add `src/gems/engine-profiles/<engine-id>/adapter.js`, exporting by default an o
 | Field | What it does | Without it |
 | --- | --- | --- |
 | `detect({ rootFiles, exists })` | Recognizes a destination root for `gems install` | Only `--engine <engine-id>` selects the engine |
-| `generatedFolders`, `gitignore` | Caches skipped when walking a project; patterns for a new `.gitignore` | Nothing skipped; an engine-agnostic `.gitignore` |
+| `generatedFolders`, `gitignore` | Globs from the project root for the caches skipped when walking a project of this engine (`Library`, `Plugins/**/Intermediate`); patterns for a new `.gitignore` | Nothing skipped; an engine-agnostic `.gitignore` |
 | `contentKind(file, read)` | Engine records that are authored content: maps, animations, native assets (media is detected by extension) | Only media is content |
 | `references(files, read)` | The project's reference graph, used by `gems source scan` and the binding check | Bindings report `unknown` |
 | `failureSignatures` | `[class, pattern]` pairs for the messages of the engine's editor, importer and build tools, matched before the generic ones within each class | Only generic messages (licenses, SDKs, compilers, assertions) are classified |

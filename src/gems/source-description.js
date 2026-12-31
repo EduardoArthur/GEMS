@@ -67,7 +67,8 @@ export function describedAdapter(description) {
     id: description.engine,
     name: description.engine,
     described: true,
-    generatedFolders: description.generated ?? [],
+    // The description names folders, wherever they are in the source.
+    generatedFolders: (description.generated ?? []).map(folder => `**/${folder}`),
 
     languageOf(file) {
       const extension = extensionOf(file);

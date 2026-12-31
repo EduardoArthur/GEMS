@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { installGems } from '../../src/cli/commands/gems-install.js';
 import { Migration } from '../../src/gems/migration.js';
-import { withSandbox } from '../helpers/sandbox.js';
+import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const node = process.execPath;
 const orchestrator = 'gems-orchestrator';
@@ -84,20 +84,22 @@ async function readyForImplementation(root, environmentChecks) {
   return context;
 }
 
-async function implementFirst({ destination, source, put, migration }) {
-  const attempt = await migration.start('first', lead);
-  await mkdir(join(destination, 'assets'), { recursive: true });
-  await mkdir(join(destination, 'scripts'), { recursive: true });
-  await copyFile(join(source, 'art', 'hero.png'), join(destination, 'assets', 'hero.png'));
-  await writeFile(join(destination, 'scripts', 'hero.gd'), 'extends Node2D\nconst HERO = preload("res://assets/hero.png")\n');
+async function implementUnit({ destination, put, migration }, unit, check, files) {
+  const attempt = await migration.start(unit, lead);
+  await writeFiles(destination, files);
   await put(`observations/${attempt.id}.txt`, 'The first room showed the original hero.');
   await put(`attempts/${attempt.id}.json`, {
-    kind: 'implementation', attempt_id: attempt.id, plan_revision: attempt.plan_revision, unit_id: 'first', outcome: 'passed',
-    candidate_revision: 'c1', technical_checks: [{ id: 'playable', procedure: 'Play', outcome: 'passed', evidence: [`observations/${attempt.id}.txt`] }]
+    kind: 'implementation', attempt_id: attempt.id, plan_revision: attempt.plan_revision, unit_id: unit, outcome: 'passed',
+    candidate_revision: 'c1', technical_checks: [{ id: check, procedure: 'Play', outcome: 'passed', evidence: [`observations/${attempt.id}.txt`] }]
   });
   await migration.finish(attempt.id, lead);
   return attempt;
 }
+
+const implementFirst = async context => implementUnit(context, 'first', 'playable', {
+  'assets/hero.png': await readFile(join(context.source, 'art', 'hero.png')),
+  'scripts/hero.gd': 'extends Node2D\nconst HERO = preload("res://assets/hero.png")\n'
+});
 
 async function runDelivery({ put, migration }, report) {
   const attempt = await migration.start('delivery', lead);
@@ -236,6 +238,79 @@ test('routes an environment failure to the environment record without replanning
     assert.deepEqual(history.filter(event => event.type === 'attempt-started').map(event => event.attempt.unit_id), ['first', 'delivery', 'delivery']);
     assert.equal((await migration.status()).attempts.find(attempt => attempt.unit_id === 'first').id, first.id);
   }, 'gems-env-route');
+});
+
+test('treats an environment failure that repeats after a passing environment check as a failure of the unit', async () => {
+  await withSandbox(async ({ path }) => {
+    const context = await readyForImplementation(path, { scenario: fail('ERROR: No export template found at the expected path') });
+    const { migration } = context;
+    await implementFirst(context);
+    const report = { action: 'replan', reason: 'The scenario asks for a template it does not need.' };
+    assert.equal((await runDelivery(context, report)).finished.environment_block.check_id, 'smoke');
+    // The recorded preflights pass, so another environment check would only repeat the loop.
+    assert.equal((await migration.checkEnvironment(orchestrator)).cleared_block, 'smoke');
+    const { finished } = await runDelivery(context, report);
+    assert.equal(finished.environment_block, undefined);
+    assert.match(finished.repair_block.reason, /same failure repeated in delivery/);
+    assert.equal((await migration.status()).replan_request.reason, report.reason);
+  }, 'gems-env-repeat');
+});
+
+test('keeps units after replanning only while the source they port is unchanged', async () => {
+  const changes = [
+    [{}, ['first', 'delivery']],
+    [{ 'art/hero.png': 'redrawn hero bytes' }, []],
+    [{ 'Game.yyp': '{ "resources": [] }\n' }, []]
+  ];
+  await Promise.all(changes.map(([files, carried]) => withSandbox(async ({ path }) => {
+    const context = await readyForImplementation(path);
+    const { source, put, migration } = context;
+    await implementFirst(context);
+    await runDelivery(context);
+    await writeFiles(source, files);
+    await migration.scanSource('gems-source-analyst');
+    assert.deepEqual(await migration.replan('The source was scanned again.', orchestrator), { phase: 'diagnosis' });
+    await migration.advance(orchestrator);
+    await put('migration-plan.json', plan('r2'));
+    assert.deepEqual((await migration.approve('r2', 'developer', (await migration.reviewPlan()).digest)).carried_units, carried, JSON.stringify(files));
+  }, 'gems-env-source')));
+});
+
+test('keeps the order units were implemented in after replanning, whatever their order in the plan', async () => {
+  await withSandbox(async ({ path }) => {
+    const context = await readyForImplementation(path);
+    const { put, migration } = context;
+    // The plan lists the final unit first and alpha before beta; beta is implemented before alpha, over the same project file.
+    const shared = (revision, procedure) => {
+      const data = plan(revision, procedure);
+      const [first, delivery] = data.units;
+      const extra = ['alpha', 'beta'].map(id => ({
+        id, depends_on: ['first'], paths: [`scripts/${id}.gd`, 'project.godot'], technical_checks: [{ id: 'review', kind: 'inspection', procedure: 'Review' }]
+      }));
+      return { ...data, units: [{ ...delivery, depends_on: ['alpha', 'beta'] }, first, ...extra] };
+    };
+    const approve = async data => {
+      await put('migration-plan.json', data);
+      const approval = await migration.approve(data.revision, 'developer', (await migration.reviewPlan()).digest);
+      await migration.advance(orchestrator);
+      return approval;
+    };
+    await migration.replan('Split the rooms.', orchestrator);
+    await approve(shared('r2'));
+    await implementFirst(context);
+    for (const [index, id] of ['beta', 'alpha'].entries()) {
+      await implementUnit(context, id, 'review', { [`scripts/${id}.gd`]: 'extends Node\n', 'project.godot': `config_version=5\n; ${index}\n` });
+    }
+    const { attempt } = await runDelivery(context);
+
+    await migration.replan('Clarify the criterion.', orchestrator);
+    const next = shared('r3');
+    next.criteria[0].expected = 'The original sprite is used, byte for byte';
+    assert.deepEqual((await approve(next)).carried_units, ['first', 'beta', 'alpha', 'delivery']);
+    const contract = await migration.validate();
+    assert.deepEqual(contract.blockers, []);
+    assert.equal(contract.details.candidate.attempt_id, attempt.id);
+  }, 'gems-env-order');
 });
 
 test('stops a repeated failure early, keeps unchanged units after replanning and bounds replans', async () => {

@@ -85,6 +85,24 @@ test('reports new media and unused originals in a Godot destination', async () =
   }, 'gems-content-godot');
 });
 
+test('skips only the generated folders of the project\'s own engine, where that engine writes them', async () => {
+  await withSandbox(async ({ path }) => {
+    const folders = {
+      '.godot/imported.png': 'a', 'Library/cache.png': 'b', 'Saved/drawn.png': 'c', 'Plugins/Water/Intermediate/part.obj': 'd',
+      'Assets/Temp/drawn.png': 'e', 'art/Logs/log.png': 'f', 'docs/out/evidence.png': 'g', 'docs/drawn.png': 'h', 'node_modules/x/logo.png': 'i'
+    };
+    await writeFiles(path, folders);
+    const artifacts = { projectRoot: path, outputRoot: join(path, 'docs', 'out') };
+    const invented = async engineId => (await contentReport({ artifacts, engineId, authored: [], mappings: [], baseline: {} })).new_media_paths;
+    const always = ['Assets/Temp/drawn.png', 'art/Logs/log.png', 'docs/drawn.png'];
+    assert.deepEqual(await invented('godot-4'), ['Library/cache.png', 'Plugins/Water/Intermediate/part.obj', 'Saved/drawn.png', ...always].sort());
+    assert.deepEqual(await invented('unity-6'), ['.godot/imported.png', 'Plugins/Water/Intermediate/part.obj', 'Saved/drawn.png', ...always].sort());
+    assert.deepEqual(await invented('unreal-5'), ['.godot/imported.png', 'Library/cache.png', ...always].sort());
+    assert.ok('Saved/drawn.png' in (await scanSource(path, 'godot-4')).files);
+    assert.ok(!('Saved/drawn.png' in (await scanSource(path, 'unreal-5')).files));
+  }, 'gems-content-folders');
+});
+
 test('checks Unity bindings through .meta GUIDs and Unreal as unknown', async () => {
   await withSandbox(async ({ path }) => {
     const guid = 'd'.repeat(32);

@@ -19,7 +19,8 @@ const launchCodes = new Set(['ENOENT', 'EINVAL', 'EPERM', 'EACCES', 'ENOEXEC', '
  * importer and build tools (`failureSignatures`), which are matched first within each class.
  */
 const signatures = [
-  ['environment', /\b(?:sdk|ndk|jdk|toolchain|runtime|build tools?)\b.{0,40}\b(?:not found|missing|not installed|could not be found)/i],
+  // "Runtime error: node Player missing" is the game failing, not a missing runtime.
+  ['environment', /\b(?:sdk|ndk|jdk|toolchain|runtime(?! *(?:error|exception|assert|check))|build tools?)\b.{0,40}\b(?:not found|missing|not installed|could not be found)/i],
   ['environment', /\blicen[cs]e\b.{0,40}\b(?:not found|invalid|expired|required|missing|not active)|no valid (?:[\w-]+ ){0,3}licen[cs]e/i],
   ['environment', /is not recognized as an internal or external command|: command not found|cannot find the path specified/i],
   ['environment', /(?:could ?n[o']t|unable to|failed to) (?:find|locate) (?:the )?(?:editor|engine|executable)/i],
