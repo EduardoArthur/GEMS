@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-/** Validate every agent, workflow and engine profile shipped with GEMS against its JSON Schema. */
+/** Validate every agent, workflow and engine profile shipped with GE-MS against its JSON Schema. */
 import { fileURLToPath } from 'node:url';
 import { getValidator } from '../tools/validator/validator.js';
 
-const root = fileURLToPath(new URL('../src/gems/', import.meta.url));
+const root = fileURLToPath(new URL('../src/ge-ms/', import.meta.url));
 const definitions = { agent: /\.agent\.yaml$/, workflow: /^workflow\.yaml$/, 'engine-profile': /^engine-profile\.yaml$/ };
 
 const validator = await getValidator();

@@ -19,7 +19,7 @@ test('opens with *init and the confirmed setup facts', () => {
   assert.match(message, /godot-4 4\.3, plataforma Windows desktop/);
 });
 
-test('stops on completion and when the GEMS state cannot be read', () => {
+test('stops on completion and when the GE-MS state cannot be read', () => {
   assert.deepEqual(decide(observation({ phase: 'complete' }), context, policy), { stop: true, reason: 'completed' });
   assert.deepEqual(decide({ state: null }, context, policy), { stop: true, reason: 'gems-state-unavailable' });
 });

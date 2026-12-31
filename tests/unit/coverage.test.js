@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { coverageReport, destinationAnnotations, sourceSymbols } from '../../src/gems/coverage.js';
+import { coverageReport, destinationAnnotations, sourceSymbols } from '../../src/ge-ms/coverage.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 test('lists source functions and events and matches src: annotations in the destination', async () => {
@@ -28,13 +28,13 @@ test('lists source functions and events and matches src: annotations in the dest
     await writeFiles(destination, {
       'scripts/snake.gd': '## src: objects/obj_snake/Step_0.gml\nfunc _physics_process(_d: float) -> void:\n\tpass\n## src: scripts/scr_grid/scr_grid.gml:grid_cell\n',
       'scripts/game.cs': '// src: Game.cs\n',
-      '_gems-output/notes.gd': '## src: player.gd\n'
+      '_ge-ms-output/notes.gd': '## src: player.gd\n'
     });
-    const annotations = await destinationAnnotations(destination, 'godot-4', '_gems-output');
+    const annotations = await destinationAnnotations(destination, 'godot-4', '_ge-ms-output');
     const report = coverageReport(symbols, annotations);
     assert.deepEqual([report.source_symbols, report.covered, report.annotated_destination_files], [9, 4, 2]);
     assert.deepEqual(report.uncovered, [
       'objects/obj_snake/Create_0.gml', 'scripts/scr_grid/scr_grid.gml:grid_free', 'player.gd:_ready', 'player.gd:make', 'Snake.cpp:ASnake::Tick'
     ]);
-  }, 'gems-coverage');
+  }, 'ge-ms-coverage');
 });

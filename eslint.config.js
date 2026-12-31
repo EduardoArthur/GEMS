@@ -1,6 +1,6 @@
 export default [
   {
-    ignores: ['node_modules/**', 'dist/**', 'coverage/**', '_gems/**', '_gems-output/**', 'research/**/runs/**']
+    ignores: ['node_modules/**', 'dist/**', 'coverage/**', '_ge-ms/**', '_ge-ms-output/**', 'research/**/runs/**']
   },
   {
     files: ['**/*.js'],

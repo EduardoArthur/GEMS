@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:gems:schema:agent",
-  "title": "GEMS Agent Definition",
-  "description": "Schema for a GEMS agent YAML file (*.agent.yaml)",
+  "$id": "urn:ge-ms:schema:agent",
+  "title": "GE-MS Agent Definition",
+  "description": "Schema for a GE-MS agent YAML file (*.agent.yaml)",
   "type": "object",
   "required": [
     "metadata",
@@ -24,8 +24,8 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^_gems/(?:core|migration)/agents/[a-z0-9-]+\\.md$",
-          "description": "Compiled Markdown path, e.g., '_gems/core/agents/gems-orchestrator.md'"
+          "pattern": "^_ge-ms/(?:core|migration)/agents/[a-z0-9-]+\\.md$",
+          "description": "Compiled Markdown path, e.g., '_ge-ms/core/agents/ge-ms-orchestrator.md'"
         },
         "name": {
           "type": "string",
@@ -115,8 +115,8 @@
           },
           "delegate_to": {
             "type": "string",
-            "pattern": "^_gems/migration/agents/[a-z0-9-]+\\.md$",
-            "description": "Installed GEMS specialist that handles this command"
+            "pattern": "^_ge-ms/migration/agents/[a-z0-9-]+\\.md$",
+            "description": "Installed GE-MS specialist that handles this command"
           },
           "capability": {
             "type": "string",

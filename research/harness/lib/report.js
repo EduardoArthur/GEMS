@@ -12,10 +12,10 @@ export async function findRuns(root) {
       else if (entry.name === 'run.json') {
         const record = JSON.parse(await readFile(path, 'utf8'));
         if (record.schema_version !== 1 || !record.outcome || record.outcome.reason === 'prepared-only') continue;
-        // Process measures are recomputed from the preserved GEMS history, so new metric definitions apply to old runs.
+        // Process measures are recomputed from the preserved GE-MS history, so new metric definitions apply to old runs.
         const history = record.workspace?.target ? await readHistory(record.workspace.target).catch(() => []) : [];
         if (history.length) record.process = summarizeHistory(history);
-        // oracle.json is also written by `gems-harness oracle --attach`, so a later comparison replaces the recorded one.
+        // oracle.json is also written by `ge-ms-harness oracle --attach`, so a later comparison replaces the recorded one.
         const oracle = await readFile(join(directory, 'oracle.json'), 'utf8').then(JSON.parse, () => null);
         if (oracle) record.oracle = oracle;
         runs.push(record);

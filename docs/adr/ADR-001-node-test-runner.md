@@ -4,7 +4,7 @@
 
 ## Context
 
-GEMS needs to test the CLI, file operations, agent generation, migration contracts, and npm installation across supported platforms. The project uses native ES modules and requires Node.js 20 or newer.
+GE-MS needs to test the CLI, file operations, agent generation, migration contracts, and npm installation across supported platforms. The project uses native ES modules and requires Node.js 20 or newer.
 
 ## Decision
 

@@ -3,17 +3,21 @@ import { createReadStream } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import yaml from 'js-yaml';
+import { buildName } from './ge-ms-version.js';
 import { childEnvironment, mustRun, runProcess } from './process.js';
 
-const identity = ['-c', 'user.name=gems-harness', '-c', 'user.email=harness@localhost', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false'];
+const identity = ['-c', 'user.name=ge-ms-harness', '-c', 'user.email=harness@localhost', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false'];
 const engineCaches = {
   'godot-4': ['.godot'],
   'unity-6': ['Library', 'Temp', 'Logs', 'obj'],
   'unreal-5': ['Intermediate', 'Saved', 'DerivedDataCache']
 };
 
+/** Folders a build installs into. Commits before the rename to GE-MS, and the runs recorded with them, use `_gems`. */
+export const installFolders = ['_ge-ms', '_gems'];
+
 /** Destination folders left out of the measures. Another engine's cache name is an ordinary folder there. */
-export const targetCaches = engine => ['.git', '_gems', ...(engineCaches[engine] ?? [])];
+export const targetCaches = engine => ['.git', ...installFolders, ...(engineCaches[engine] ?? [])];
 
 const toPosix = path => path.split(sep).join('/');
 
@@ -62,7 +66,7 @@ async function commitAll(directory, message) {
 
 /**
  * Create an isolated run: a snapshot of the source, the destination template, a git baseline,
- * and GEMS installed from the build under test.
+ * and GE-MS installed from the build under test.
  */
 export async function prepareWorkspace(spec, gemsBuild, runDirectory) {
   await mkdir(runDirectory, { recursive: true });
@@ -86,25 +90,25 @@ export async function prepareWorkspace(spec, gemsBuild, runDirectory) {
     gemsBuild.entry, 'install', '--yes', '--engine', spec.target.engine,
     '--ide', spec.install.ide, '--profile', spec.install.profile
   ], { cwd: targetDir, env });
-  await writeFile(join(runDirectory, 'gems-install.log'), `${install.stdout}\n${install.stderr}`);
-  if (install.exitCode !== 0) throw new Error(`GEMS install failed (${install.exitCode}). See ${join(runDirectory, 'gems-install.log')}.`);
+  await writeFile(join(runDirectory, 'ge-ms-install.log'), `${install.stdout}\n${install.stderr}`);
+  if (install.exitCode !== 0) throw new Error(`GE-MS install failed (${install.exitCode}). See ${join(runDirectory, 'ge-ms-install.log')}.`);
 
-  const configPath = join(targetDir, '_gems', '_config', 'project-config.yaml');
+  const configPath = join(targetDir, `_${buildName(gemsBuild.entry)}`, '_config', 'project-config.yaml');
   const config = yaml.load(await readFile(configPath, 'utf8'));
   if (spec.install.communicationLanguage) {
     config.settings.communication_language = spec.install.communicationLanguage;
     await writeFile(configPath, yaml.dump(config));
   }
-  const baseline = await commitAll(targetDir, 'harness: GEMS installed');
+  const baseline = await commitAll(targetDir, 'harness: GE-MS installed');
   const baselineFiles = await hashTree(targetDir, [...targetCaches(spec.target.engine), config.settings.output_folder]);
   return { sourceDir, targetDir, sourceManifest, baseline, baselineFiles, outputFolder: config.settings.output_folder };
 }
 
-/** Lines and files changed in the destination since the baseline, excluding GEMS metadata. */
+/** Lines and files changed in the destination since the baseline, excluding GE-MS metadata. */
 export async function destinationDiff(targetDir, baseline, outputFolder) {
   await git(targetDir, ['add', '-A']);
   const { stdout } = await git(targetDir, [
-    'diff', '--cached', '--numstat', baseline, '--', '.', ':(exclude)_gems', `:(exclude)${outputFolder}`
+    'diff', '--cached', '--numstat', baseline, '--', '.', ...installFolders.map(folder => `:(exclude)${folder}`), `:(exclude)${outputFolder}`
   ]);
   let insertions = 0;
   let deletions = 0;

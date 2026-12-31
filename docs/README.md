@@ -1,4 +1,4 @@
-# GEMS Documentation
+# GE-MS Documentation
 
 - [Installation, agents, and CLI](../README.md)
 - [npm packaging and verification](NPM-PUBLISH-GUIDE.md)

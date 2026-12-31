@@ -21,7 +21,7 @@ test('accepts the valid agent and workflow fixtures and rejects the broken ones'
 
 test('rejects agents with a wrong installed path, a trigger with asterisk or an unknown field', () => {
   const agent = {
-    metadata: { id: '_gems/migration/agents/x.md', name: 'XX', title: 'X Agent', icon: '🤖', module: 'migration' },
+    metadata: { id: '_ge-ms/migration/agents/x.md', name: 'XX', title: 'X Agent', icon: '🤖', module: 'migration' },
     persona: { role: 'Tester', identity: 'x'.repeat(60) },
     menu: [{ trigger: 'ping', description: 'answer' }]
   };

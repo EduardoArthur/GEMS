@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { getValidator } from '../../tools/validator/validator.js';
 
-const templates = fileURLToPath(new URL('../../src/gems/modules/migration/templates/', import.meta.url));
+const templates = fileURLToPath(new URL('../../src/ge-ms/modules/migration/templates/', import.meta.url));
 
 test('every JSON template is a valid migration artifact', async () => {
   const validator = await getValidator();

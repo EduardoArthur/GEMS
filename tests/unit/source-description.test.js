@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scanSource } from '../../src/gems/content.js';
-import { sourceSymbols } from '../../src/gems/coverage.js';
-import { languages } from '../../src/gems/languages.js';
-import { globToRegExp } from '../../src/gems/project-files.js';
-import { describedAdapter } from '../../src/gems/source-description.js';
+import { scanSource } from '../../src/ge-ms/content.js';
+import { sourceSymbols } from '../../src/ge-ms/coverage.js';
+import { languages } from '../../src/ge-ms/languages.js';
+import { globToRegExp } from '../../src/ge-ms/project-files.js';
+import { describedAdapter } from '../../src/ge-ms/source-description.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 import { javaDescription, javaSource, unknownDescription, unknownSource } from '../helpers/unknown-source.js';
 
@@ -38,7 +38,7 @@ test('scans an undescribed engine through its declared languages, content and re
     // Without the description, the same source yields media only, and only the scripts with a registered extension.
     const bare = await scanSource(path, 'lua-engine-1');
     assert.deepEqual([bare.scripts, bare.authored_content.length], [['player/lib/helpers.lua'], 3]);
-  }, 'gems-described-source');
+  }, 'ge-ms-described-source');
 });
 
 test('reads Java methods and constructors, not calls, control statements or abstract methods', () => {
@@ -102,7 +102,7 @@ test('resolves classpath references from resource folders and leaves run-time pa
     const rooted = { ...javaDescription, references: [{ ...javaDescription.references[0], base: 'root' }] };
     const fromRoot = await scanSource(path, 'java-awt', describedAdapter(rooted));
     assert.equal(fromRoot.totals.unused, 5);
-  }, 'gems-java-source');
+  }, 'ge-ms-java-source');
 });
 
 test('explains which field of a description is unusable', () => {

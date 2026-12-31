@@ -3,8 +3,8 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { detectEngines, engineAdapter, engineAdapters, genericAdapter } from '../../src/gems/engine-adapters.js';
-import { supportedEngines } from '../../src/gems/engine-profiles.js';
+import { detectEngines, engineAdapter, engineAdapters, genericAdapter } from '../../src/ge-ms/engine-adapters.js';
+import { supportedEngines } from '../../src/ge-ms/engine-profiles.js';
 import { generateGitignore } from '../../tools/installer/lib/gitignore-generator.js';
 
 const hooks = ['detect', 'contentKind', 'references', 'staticChecks', 'afterCopy', 'register', 'eventScript', 'prepareEnvironment'];
@@ -40,7 +40,7 @@ test('builds the .gitignore from the adapter patterns', () => {
   assert.match(generateGitignore(genericAdapter.gitignore, 'out'), /engine-agnostic project/);
 });
 
-const gems = fileURLToPath(new URL('../../src/gems/', import.meta.url));
+const gems = fileURLToPath(new URL('../../src/ge-ms/', import.meta.url));
 const migration = join(gems, 'modules', 'migration');
 
 async function filesUnder(directory) {
@@ -57,7 +57,7 @@ test('gives every supported engine a knowledge pack, and every cited knowledge o
   const sources = (await filesUnder(gems)).filter(file => /\.(?:agent\.yaml|md)$/.test(file));
   const cited = new Map();
   for (const file of sources) {
-    for (const match of (await readFile(file, 'utf8')).matchAll(/_gems\/migration\/((?:knowledge|recipes)\/[A-Za-z0-9._/-]+\.md)/g)) {
+    for (const match of (await readFile(file, 'utf8')).matchAll(/_ge-ms\/migration\/((?:knowledge|recipes)\/[A-Za-z0-9._/-]+\.md)/g)) {
       cited.set(match[1], relative(gems, file));
     }
   }

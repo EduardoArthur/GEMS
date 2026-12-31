@@ -1,4 +1,4 @@
-/** A source in an engine GEMS has no adapter for: Lua in .script files, text scenes, an atlas and a tile map. */
+/** A source in an engine GE-MS has no adapter for: Lua in .script files, text scenes, an atlas and a tile map. */
 export const unknownSource = {
   'game.project': '[bootstrap]\nmain_collection = /main/main.collectionc\n',
   'main/main.collection': 'name: "main"\ninstances {\n  id: "player"\n  prototype: "/player/player.go"\n}\n',

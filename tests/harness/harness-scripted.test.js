@@ -29,7 +29,7 @@ test('runs a scripted migration end to end and catches a missing executable befo
 
     assert.equal(record.outcome.reason, 'completed');
     assert.equal(record.process.final_phase, 'complete');
-    // The executable is in migration-environment.json, so gems env check catches it during setup.
+    // The executable is in migration-environment.json, so ge-ms env check catches it during setup.
     assert.equal(record.process.replans, 0);
     assert.equal(record.process.environment_checks_failed, 1);
     assert.deepEqual(record.process.check_failures, {});
@@ -56,5 +56,5 @@ test('runs a scripted migration end to end and catches a missing executable befo
     assert.match(csv.split('\n')[1], /^selftest,env-failure,/);
     assert.match(csv.split('\n')[1], /,0\.5000,0\.5000,$/);
     assert.match(await readFile(report.summary, 'utf8'), /\| env-failure \| — \| gamemaker-2026 2024\.13 → godot-4 4\.3 \| 1 \| 1\/1/);
-  }, 'gems-harness-run');
+  }, 'ge-ms-harness-run');
 });

@@ -1,6 +1,6 @@
 # Architecture decision records
 
-These records explain the choices used by GEMS and the conditions that would justify revisiting them.
+These records explain the choices used by GE-MS and the conditions that would justify revisiting them.
 
 | Record | Decision | Status |
 | --- | --- | --- |

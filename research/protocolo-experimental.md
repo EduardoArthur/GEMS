@@ -1,4 +1,4 @@
-# Protocolo experimental do GEMS
+# Protocolo experimental do GE-MS
 
 Versão 1.1, 05/12/2026. Escrito para ser registrado (por exemplo no OSF) antes das execuções com LLM. Qualquer mudança depois do registro entra na seção 11, com data e motivo.
 
@@ -22,7 +22,7 @@ Cada hipótese tem uma medida principal, a direção esperada e uma regra de dec
 | --- | --- | --- | --- |
 | H1 Falhas de ambiente deixam de gerar replanejamento | `replans` com causa de ambiente (codificação, seção 8) | F × A; B × A | Mediana em F igual a 0 e diferença com IC 95 % abaixo de 0 |
 | H2 Validação incremental reduz o custo sem aumentar falhas finais | `tokens_total` por execução concluída; falhas na unidade final | F × A; C × B | Δ mediana negativa com IC 95 % abaixo de 0; falhas finais não maiores (teste de Fisher) |
-| H3 O conteúdo original é preservado e usado | `arr_bound` (harness, independente do GEMS) e `new_media` | F × A; D × C | `arr_bound` ≥ 0,95 e `new_media` = 0 em F; δ de Cliff a favor de F |
+| H3 O conteúdo original é preservado e usado | `arr_bound` (harness, independente do GE-MS) e `new_media` | F × A; D × C | `arr_bound` ≥ 0,95 e `new_media` = 0 em F; δ de Cliff a favor de F |
 | H4 Agentes como procedimentos aumentam a fidelidade | Taxa de critérios aprovados pelo Verificador; `attempts_failed` | F × A; E × D | δ de Cliff a favor de F com IC que exclui 0 |
 | H5 A migração segue o código de origem | `gems_symbol_coverage`; diferença entre o jogo canônico e o não canônico | E e F | Cobertura ≥ 0,95 no jogo não canônico |
 
@@ -30,11 +30,11 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 
 ## 3. Desenho
 
-- **Fator:** configuração do GEMS, com seis níveis que são os commits de cada fase ([ablation.json](experiments/ablation.json)): A `0809196` (linha de base), B `e28d5b0`, C `fd14d5e`, D `c8b3e0f`, E `ea082e3`, F `a23876c`.
+- **Fator:** configuração do GE-MS, com seis níveis que são os commits de cada fase ([ablation.json](experiments/ablation.json)): A `0809196` (linha de base), B `e28d5b0`, C `fd14d5e`, D `c8b3e0f`, E `ea082e3`, F `a23876c`.
 - **Blocos:** cada combinação de jogo e rota (célula). Toda configuração roda em todas as células.
 - **Repetições:** N = 5 por configuração e célula. Se o orçamento não permitir, N = 3, e o estudo é declarado exploratório.
 - **Comparações:** a principal é F × A. As secundárias são os pares adjacentes da ablação (B × A, C × B, D × C, E × D, F × E).
-- **Ordem:** as execuções rodam em ordem aleatória com semente registrada (`gems-harness schedule --seed`), para que a deriva do provedor ou da máquina não se confunda com a configuração. A posição de cada execução fica em `campaign_order`, o que permite verificar a deriva depois.
+- **Ordem:** as execuções rodam em ordem aleatória com semente registrada (`ge-ms-harness schedule --seed`), para que a deriva do provedor ou da máquina não se confunda com a configuração. A posição de cada execução fica em `campaign_order`, o que permite verificar a deriva depois.
 - **Controles:** mesmo modelo e esforço de raciocínio, mesma CLI do agente e versão, mesmas versões de engine (registradas em `engineProbes`), mesma máquina, sandbox `workspace-write`, mesmo desenvolvedor roteirizado (política padrão do harness) e mesmos limites de turnos, tempo e tokens.
 - **Piloto:** uma execução por célula em A e F para estimar o custo e calibrar os limites, descartada da análise. Roda com uma ordem própria (`schedule -n 1`) e `campaign --output-dir`, fora da pasta analisada.
 
@@ -53,31 +53,31 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 ## 5. Procedimento
 
 1. Preparar a máquina: engines e templates de exportação instalados, a CLI do agente autenticada, Node 20.
-2. Para cada célula, escrever uma especificação modelo e gerar a matriz: `gems-harness matrix <modelo> research/experiments/ablation.json --out <pasta>`.
+2. Para cada célula, escrever uma especificação modelo e gerar a matriz: `ge-ms-harness matrix <modelo> research/experiments/ablation.json --out <pasta>`.
 3. Rodar o piloto e ajustar `budget` sem mudar mais nada.
-4. Sortear a ordem com `gems-harness schedule <especificações> --seed <semente>` e rodá-la com `gems-harness campaign <ordem>`, uma execução por vez. Rodar de novo retoma depois da última concluída. Uma execução interrompida por falha da máquina (e não do agente) é repetida, fica marcada no log da campanha e entra na seção 11.
+4. Sortear a ordem com `ge-ms-harness schedule <especificações> --seed <semente>` e rodá-la com `ge-ms-harness campaign <ordem>`, uma execução por vez. Rodar de novo retoma depois da última concluída. Uma execução interrompida por falha da máquina (e não do agente) é repetida, fica marcada no log da campanha e entra na seção 11.
 5. Gerar `report`, `analyze` para cada comparação e `failures --blind` para a codificação.
-6. Rodar o oráculo de estado nos candidatos que chegaram a `complete`. Com `oracle` na especificação, o harness gera o traço do destino e compara ao fim da execução; sem ele, `gems-harness oracle <traço da origem> <traço do destino> --attach <execução>`. As regras de comparação (campos ignorados, tolerâncias, nomes equivalentes) são fixadas com o corpus, antes das execuções.
+6. Rodar o oráculo de estado nos candidatos que chegaram a `complete`. Com `oracle` na especificação, o harness gera o traço do destino e compara ao fim da execução; sem ele, `ge-ms-harness oracle <traço da origem> <traço do destino> --attach <execução>`. As regras de comparação (campos ignorados, tolerâncias, nomes equivalentes) são fixadas com o corpus, antes das execuções.
 
 ## 6. Medidas
 
 | Medida | Definição | Fonte | Melhor |
 | --- | --- | --- | --- |
-| `completed` | Execução terminou na fase `complete` | Histórico do GEMS | Maior |
+| `completed` | Execução terminou na fase `complete` | Histórico do GE-MS | Maior |
 | `tokens_total` | Entrada (com cache) + saída, todas as sessões da execução | Sessões locais do Codex ou do Claude Code, incluindo subagentes; sem elas, o fluxo do agente | Menor |
 | `wall_min` | Tempo de relógio da execução | Harness | Menor |
 | `turns`, `developer_decisions` | Mensagens do desenvolvedor roteirizado; mensagens que não são continuação | Harness | Menor |
 | `replans`, `attempts_failed` | Eventos `replanned` e tentativas sem sucesso | Histórico | Menor |
-| `arr_bound` | Mídias da origem com cópia referenciada no destino | Harness (independente do GEMS) | Maior |
+| `arr_bound` | Mídias da origem com cópia referenciada no destino | Harness (independente do GE-MS) | Maior |
 | `new_media` | Mídias novas no destino | Harness | Menor |
-| `gems_symbol_coverage` | Funções e eventos da origem com anotação `src:` | GEMS (E e F) | Maior |
+| `gems_symbol_coverage` | Funções e eventos da origem com anotação `src:` | GE-MS (E e F) | Maior |
 | Critérios aprovados | Critérios `passed` sobre o total, no relatório do Verificador | `migration-verification.json` | Maior |
 | `oracle_agreement` | Passos do traço da origem em que todos os campos comparados coincidem no destino; `oracle_field_agreement` é a proporção de campos | Oráculo de estado (harness) | Maior |
 
 ## 7. Análise
 
-- **Descrição:** mediana e quartis por configuração e célula (`gems-harness report`).
-- **Comparação de duas configurações** (`gems-harness analyze --baseline X --treatment Y`), em cada medida só com as células em que as duas têm valor:
+- **Descrição:** mediana e quartis por configuração e célula (`ge-ms-harness report`).
+- **Comparação de duas configurações** (`ge-ms-harness analyze --baseline X --treatment Y`), em cada medida só com as células em que as duas têm valor:
   - diferença de medianas com IC 95 % por bootstrap percentil, com 2.000 reamostragens e semente fixa;
   - δ de Cliff com a magnitude de Romano et al. (2006);
   - teste de Mann-Whitney sobre as execuções agrupadas (exato quando pequeno, também com empates);
@@ -100,7 +100,7 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 - **Procedimento:**
   1. Dois codificadores trabalham sobre `failures-blind.csv`, sem a configuração, o jogo ou a rota.
   2. Pelo menos 30 % das linhas, sorteadas, são codificadas pelos dois.
-  3. Calcular κ de Cohen por coluna (`gems-harness kappa`). A meta é κ ≥ 0,70; abaixo disso, o livro de códigos é revisado e a amostra é recodificada.
+  3. Calcular κ de Cohen por coluna (`ge-ms-harness kappa`). A meta é κ ≥ 0,70; abaixo disso, o livro de códigos é revisado e a amostra é recodificada.
   4. As divergências são resolvidas por consenso e registradas.
   5. A chave (`.key.csv`) só é aberta depois do consenso.
 
@@ -111,14 +111,14 @@ O sucesso (a execução chegar a `complete`) é medida coprincipal de todas as c
 | Interna | Deriva do modelo durante as execuções | Ordem aleatória; registrar data, versão da CLI e modelo de cada execução |
 | Interna | Diferenças entre commits além da intervenção da fase | Cada commit é uma fase; o histórico git documenta o conteúdo |
 | Construto | Tokens como proxy de custo | Relatar também tempo, turnos e custo em US$ quando disponível |
-| Construto | Critérios escritos pelo próprio sistema | Oráculo de estado e `arr_bound` independentes do GEMS |
+| Construto | Critérios escritos pelo próprio sistema | Oráculo de estado e `arr_bound` independentes do GE-MS |
 | Construto | Cobertura `src:` depende de anotação do agente | Ler H5 junto com a concordância com o oráculo |
 | Externa | Poucos jogos e rotas, jogos pequenos | Declarar o escopo; corpus com papéis diferentes |
 | Conclusão | N pequeno | Tamanhos de efeito com IC; nenhuma conclusão a partir de uma execução |
 
 ## 10. Gestão de dados
 
-- Cada execução guarda `run.json`, `turns.jsonl`, os logs JSONL do agente e o histórico do GEMS na pasta do destino.
+- Cada execução guarda `run.json`, `turns.jsonl`, os logs JSONL do agente e o histórico do GE-MS na pasta do destino.
 - Publicar `runs.csv`, as análises e a codificação. Antes de publicar logs brutos, revisar e remover caminhos locais e identificadores de conta.
 - Versionar as especificações, `ablation.json`, as regras do oráculo, a ordem sorteada e o log da campanha com o repositório; as pastas `runs/` ficam fora do git.
 

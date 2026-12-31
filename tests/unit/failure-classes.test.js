@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { locateExecutable, resolveCheck } from '../../src/gems/environment.js';
-import { engineAdapter } from '../../src/gems/engine-adapters.js';
-import { classifyFailure, outputLines } from '../../src/gems/failure-classes.js';
-import { spawnPlan } from '../../src/gems/technical-checks.js';
+import { locateExecutable, resolveCheck } from '../../src/ge-ms/environment.js';
+import { engineAdapter } from '../../src/ge-ms/engine-adapters.js';
+import { classifyFailure, outputLines } from '../../src/ge-ms/failure-classes.js';
+import { spawnPlan } from '../../src/ge-ms/technical-checks.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 const log = lines => [JSON.stringify({ id: 'run', command: ['x'] }), ...lines, JSON.stringify({ exit_code: 1 })].join('\n');
@@ -102,5 +102,5 @@ test('resolves plan checks from the environment record and locates executables',
     assert.equal(await locateExecutable('missing-tool', path, { PATH: join(path, 'bin') }), null);
     const found = await locateExecutable('tool', path, { PATH: join(path, 'bin'), PATHEXT: '.CMD' });
     assert.equal(found, process.platform === 'win32' ? join(path, 'bin', 'tool.CMD') : null);
-  }, 'gems-locate');
+  }, 'ge-ms-locate');
 });

@@ -28,9 +28,9 @@ async function writeRuns(root, runs) {
     await writeFile(join(directory, 'run.json'), JSON.stringify(record));
     if (oracle) await writeFile(join(directory, 'oracle.json'), JSON.stringify(oracle));
     if (history.length) {
-      await mkdir(join(directory, 'target', '_gems', '_state', 'history'), { recursive: true });
+      await mkdir(join(directory, 'target', '_ge-ms', '_state', 'history'), { recursive: true });
       for (const entry of history) {
-        await writeFile(join(directory, 'target', '_gems', '_state', 'history', `${String(entry.sequence).padStart(12, '0')}.json`), JSON.stringify({ schema_version: 1, state: { phase: entry.phase }, ...entry }));
+        await writeFile(join(directory, 'target', '_ge-ms', '_state', 'history', `${String(entry.sequence).padStart(12, '0')}.json`), JSON.stringify({ schema_version: 1, state: { phase: entry.phase }, ...entry }));
       }
       await writeFile(join(directory, 'turns.jsonl'), `${JSON.stringify({ turn: 1, started_at: '2026-12-05T10:00:00Z', text: 'The build failed on templates.' })}\n`);
     }
@@ -63,7 +63,7 @@ test('compares two configurations with medians, intervals, effect sizes and adju
     assert.match(markdown, /^# F versus A/);
     assert.match(markdown, /\| turns \| lower \| 10\/10 \| 23 \[22–24\] \| 13 \[12–14\] \| -10 /);
     await assert.rejects(analyze(path, { baseline: 'A', treatment: 'Z' }), /found 10 for A and 0 for Z/);
-  }, 'gems-analyze');
+  }, 'ge-ms-analyze');
 });
 
 test('compares only the cells both configurations measured', async () => {
@@ -86,7 +86,7 @@ test('compares only the cells both configurations measured', async () => {
 
     await writeRuns(path, [run('Z', 'other', 1, { turns: 1, tokens: 1 })]);
     await assert.rejects(analyze(path, { baseline: 'A', treatment: 'Z' }), /no game and route in common/);
-  }, 'gems-analyze-cells');
+  }, 'ge-ms-analyze-cells');
 });
 
 test('reads oracle agreement and campaign order from the run folders', async () => {
@@ -104,7 +104,7 @@ test('reads oracle agreement and campaign order from the run folders', async () 
     const first = rows.find(row => row.run_id === 'A-snake-1');
     assert.deepEqual([first.oracle_agreement, first.oracle_field_agreement, first.campaign_order], ['0.5100', '0.9000', '2']);
     assert.equal(rows.find(row => row.run_id === 'F-snake-5').oracle_agreement, '');
-  }, 'gems-analyze-oracle');
+  }, 'ge-ms-analyze-oracle');
 });
 
 test('writes one ablation specification per configuration with re-anchored paths', async () => {
@@ -122,7 +122,7 @@ test('writes one ablation specification per configuration with re-anchored paths
     const spec = JSON.parse(await readFile(files[1], 'utf8'));
     assert.deepEqual([spec.id, spec.label, spec.game, spec.gems, spec.source.path, spec.target.template, spec.outputDir],
       ['scenario-B', 'B', 'mini/env-failure', { ref: 'bbb' }, '../fixtures/source', '../fixtures/template', 'runs']);
-  }, 'gems-matrix');
+  }, 'ge-ms-matrix');
 });
 
 test('extracts failures for coding and measures agreement between coders', async () => {
@@ -153,5 +153,5 @@ test('extracts failures for coding and measures agreement between coders', async
     const second = `${header}a,FM-1.3\nb,FM-1.3\nc,FM-1.3\nd,FM-3.2\ne,FM-2.2\n`;
     const result = agreement(first, second, 'mast_mode');
     assert.deepEqual([result.items, result.kappa, result.disagreements], [4, 0.5, ['b']]);
-  }, 'gems-failures');
+  }, 'ge-ms-failures');
 });

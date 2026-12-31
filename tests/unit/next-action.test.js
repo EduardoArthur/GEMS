@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nextAction } from '../../src/gems/next-action.js';
+import { nextAction } from '../../src/ge-ms/next-action.js';
 
-const lead = 'gems-godot-gdscript-lead';
+const lead = 'ge-ms-godot-gdscript-lead';
 const base = (state, extra = {}) => ({
   state: { attempts: [], approval: null, source_inventory: {}, ...state }, contract: { passed: false, blockers: ['blocked'] }, lead,
   setupExists: true, diagnosisExists: true, environmentPassed: true, plan: null, ...extra
@@ -17,17 +17,17 @@ const plan = {
 test('walks the diagnosis from setup to the handoff', () => {
   assert.equal(nextAction(base({ phase: 'diagnosis' }, { setupExists: false })).command, '*init');
   assert.equal(nextAction(base({ phase: 'diagnosis' }, { environmentPassed: false })).capability, 'verify-environment');
-  assert.deepEqual(nextAction(base({ phase: 'diagnosis', source_inventory: undefined })).cli, ['gems source scan']);
+  assert.deepEqual(nextAction(base({ phase: 'diagnosis', source_inventory: undefined })).cli, ['ge-ms source scan']);
   const diagnose = nextAction(base({ phase: 'diagnosis' }, { diagnosisExists: false }));
-  assert.deepEqual([diagnose.agent, diagnose.capability], ['gems-source-analyst', 'diagnose-behavior']);
+  assert.deepEqual([diagnose.agent, diagnose.capability], ['ge-ms-source-analyst', 'diagnose-behavior']);
   assert.deepEqual(nextAction(base({ phase: 'diagnosis' })).blockers, ['blocked']);
   const ready = nextAction(base({ phase: 'diagnosis' }, { contract: { passed: true, blockers: [] } }));
   assert.equal(ready.waits_for_developer, true);
-  assert.deepEqual(ready.cli, ['gems handoff', 'gems advance --phase diagnosis --actor gems-orchestrator']);
+  assert.deepEqual(ready.cli, ['ge-ms handoff', 'ge-ms advance --phase diagnosis --actor ge-ms-orchestrator']);
 });
 
 test('routes planning between the planner and the developer', () => {
-  assert.equal(nextAction(base({ phase: 'planning' }, { plan: { error: 'Missing output artifact: migration-plan.json.' } })).agent, 'gems-migration-planner');
+  assert.equal(nextAction(base({ phase: 'planning' }, { plan: { error: 'Missing output artifact: migration-plan.json.' } })).agent, 'ge-ms-migration-planner');
   assert.match(nextAction(base({ phase: 'planning', replace_plan_revision: 'r1' }, { plan })).action, /new plan revision; r1 was replaced/);
   assert.equal(nextAction(base({ phase: 'planning' }, { plan })).command, '*review');
   assert.match(nextAction(base({ phase: 'planning', approval: { revision: 'r1' } }, { plan, contract: { passed: true } })).cli[1], /advance --phase planning/);
@@ -35,7 +35,7 @@ test('routes planning between the planner and the developer', () => {
 
 test('names the ready unit, the open attempt and the final approval during implementation', () => {
   const start = nextAction(base({ phase: 'implementation' }, { plan }));
-  assert.deepEqual([start.agent, start.unit, start.cli], [lead, 'first', [`gems attempt start --unit first --actor ${lead}`]]);
+  assert.deepEqual([start.agent, start.unit, start.cli], [lead, 'first', [`ge-ms attempt start --unit first --actor ${lead}`]]);
   const working = nextAction(base({ phase: 'implementation', attempts: [{ id: 'a1', unit_id: 'first', status: 'started' }] }, { plan }));
   assert.deepEqual([working.capability, working.attempt], ['port-unit', 'a1']);
   const passed = { id: 'a1', unit_id: 'first', status: 'passed', dependencies: {} };
@@ -49,9 +49,9 @@ test('names the ready unit, the open attempt and the final approval during imple
 
 test('puts blocks and replanning in front of the developer', () => {
   const environment = nextAction(base({ phase: 'implementation', environment_block: { check_id: 'build', reason: 'No export template.' } }, { plan }));
-  assert.deepEqual([environment.capability, environment.cli], ['route-failure', ['gems env check']]);
+  assert.deepEqual([environment.capability, environment.cli], ['route-failure', ['ge-ms env check']]);
   assert.match(nextAction(base({ phase: 'implementation', repair_block: { unit_id: 'first' } }, { plan })).action, /repair block on first/);
   assert.match(nextAction(base({ phase: 'implementation', replan_request: { reason: 'new scope' } }, { plan })).action, /new scope/);
-  assert.equal(nextAction(base({ phase: 'verification' })).agent, 'gems-equivalence-verifier');
+  assert.equal(nextAction(base({ phase: 'verification' })).agent, 'ge-ms-equivalence-verifier');
   assert.equal(nextAction(base({ phase: 'complete' })).role, 'Desenvolvedor');
 });

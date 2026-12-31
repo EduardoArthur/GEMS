@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:gems:schema:workflow",
-  "title": "GEMS Workflow Definition",
-  "description": "Schema for a GEMS workflow YAML file (workflow.yaml)",
+  "$id": "urn:ge-ms:schema:workflow",
+  "title": "GE-MS Workflow Definition",
+  "description": "Schema for a GE-MS workflow YAML file (workflow.yaml)",
   "type": "object",
   "required": [
     "name",

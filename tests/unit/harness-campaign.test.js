@@ -41,7 +41,7 @@ test('writes a seeded schedule that depends on the set of specifications, not th
     assert.equal(pilot.entries.length, 2);
     await assert.rejects(writeSchedule([a, a], { seed: 1, out: join(path, 'x.json') }), /share the id cell-A/);
     await assert.rejects(writeSchedule([a], { out: join(path, 'x.json') }), /integer seed/);
-  }, 'gems-schedule');
+  }, 'ge-ms-schedule');
 });
 
 test('runs a schedule in order, resumes after an interruption and records the repetition', async () => {
@@ -87,5 +87,5 @@ test('runs a schedule in order, resumes after an interruption and records the re
     await writeSchedule([b], { seed: 3, out: laterFile });
     await writeFile(b, (await readFile(b, 'utf8')).replace('"repetitions":2', '"repetitions":4'));
     await assert.rejects(runSchedule(laterFile, { run, log: () => {} }), /changed after the schedule was written/);
-  }, 'gems-campaign');
+  }, 'ge-ms-campaign');
 });

@@ -1,6 +1,6 @@
-# Contributing to GEMS
+# Contributing to GE-MS
 
-GEMS uses Node.js 20 or newer. Use the local CLI and package checks to verify changes before opening a pull request.
+GE-MS uses Node.js 20 or newer. Use the local CLI and package checks to verify changes before opening a pull request.
 
 ## How to Contribute
 
@@ -64,11 +64,11 @@ Example: `feat: extend Unreal migration diagnostics`
 ## Project Structure
 
 ```
-gems/
-├── bin/             # GEMS CLI entry point
+GEMS/
+├── bin/             # GE-MS CLI entry point
 ├── src/
 │   ├── cli/         # Installation and migration commands
-│   └── gems/        # Installer, agents, engine profiles, and migration workflow
+│   └── ge-ms/       # Installer, agents, engine profiles, and migration workflow
 ├── tools/
 │   ├── installer/   # Agent compilation, file operations, and IDE integration
 │   └── validator/   # Agent, workflow, profile, and artifact schemas

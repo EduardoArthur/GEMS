@@ -1,8 +1,8 @@
 import { appendFile, mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir, platform, release } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { prepareGems } from './gems-version.js';
-import { observe } from './gems-probe.js';
+import { prepareGems } from './ge-ms-version.js';
+import { observe } from './ge-ms-probe.js';
 import { compareManifests, contentMetrics, godotReferences, readHistory, summarizeHistory, summarizeTurns, sweepClaudeSessions, sweepCodexSessions } from './metrics.js';
 import { runOracle } from './oracle.js';
 import { decide, initialMessage, setupFacts } from './policy.js';
@@ -68,7 +68,7 @@ export async function runOnce(spec, repetition, { log = console.log, prepareOnly
   const logsDir = join(runDir, 'agent-logs');
   await mkdir(logsDir, { recursive: true });
   const gemsBuild = await prepareGems(spec.gems, join(spec.outputDir, '.gems-cache'));
-  log(`[${id}] GEMS ${gemsBuild.sha ?? gemsBuild.root}${gemsBuild.dirty ? ' (dirty)' : ''}`);
+  log(`[${id}] GE-MS ${gemsBuild.sha ?? gemsBuild.root}${gemsBuild.dirty ? ' (dirty)' : ''}`);
   const workspace = await prepareWorkspace(spec, gemsBuild, runDir);
   const { targetDir, sourceDir, outputFolder } = workspace;
   const runner = createRunner(spec, { entry: gemsBuild.entry, sourceDir, outputFolder });

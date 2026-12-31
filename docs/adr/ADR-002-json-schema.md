@@ -4,11 +4,11 @@
 
 ## Context
 
-GEMS reads YAML definitions for agents, workflows, and engine profiles. The CLI also reads structured migration records for setup, diagnosis, planning, implementation, and verification.
+GE-MS reads YAML definitions for agents, workflows, and engine profiles. The CLI also reads structured migration records for setup, diagnosis, planning, implementation, and verification.
 
 ## Decision
 
-Use JSON Schema Draft 2020-12 and AJV to validate the shape of these documents. Keep the schemas in `tools/validator/schema/` and use `urn:gems:schema:` identifiers. Check cross-record requirements, such as candidate identity and handoff prerequisites, in the migration contracts.
+Use JSON Schema Draft 2020-12 and AJV to validate the shape of these documents. Keep the schemas in `tools/validator/schema/` and use `urn:ge-ms:schema:` identifiers. Check cross-record requirements, such as candidate identity and handoff prerequisites, in the migration contracts.
 
 ## Consequences
 

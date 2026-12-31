@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { engineAdapter } from '../../src/gems/engine-adapters.js';
-import { exportPresetNames } from '../../src/gems/engine-profiles/godot-4/export-presets.js';
+import { engineAdapter } from '../../src/ge-ms/engine-adapters.js';
+import { exportPresetNames } from '../../src/ge-ms/engine-profiles/godot-4/export-presets.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 const godot = engineAdapter('godot-4');
@@ -43,7 +43,7 @@ test('writes the export presets a new Godot project lacks, for the setup platfor
     // Nothing changes once every named preset exists.
     assert.deepEqual(await godot.prepareEnvironment({ projectRoot: path, environment: environment('Windows Desktop', 'release'), setup }), { files: [], summary: [] });
     assert.equal(await readFile(file, 'utf8'), written);
-  }, 'gems-godot-presets');
+  }, 'ge-ms-godot-presets');
 });
 
 test('keeps the presets a developer made and adds only the missing one after them', async () => {
@@ -56,7 +56,7 @@ test('keeps the presets a developer made and adds only the missing one after the
     assert.ok(written.startsWith(own.trimEnd()), 'the developer\'s preset is kept byte for byte');
     assert.ok(!/[^\r]\n/.test(written), 'the added preset follows the file\'s line endings');
     assert.deepEqual(presets(written.replace(/\r\n/g, '\n')), ['0 | Mine | Windows Desktop | true', '1 | Linux | Linux | true']);
-  }, 'gems-godot-own-presets');
+  }, 'ge-ms-godot-own-presets');
 });
 
 test('names the export platform for the Godot version and refuses a platform it cannot tell', async () => {
@@ -67,5 +67,5 @@ test('names the export platform for the Godot version and refuses a platform it 
       godot.prepareEnvironment({ projectRoot: path, environment: environment('console-build'), setup: { platform: 'Nintendo Switch', target_version: '4.3' } }),
       /Cannot tell the Godot export platform of the preset "console-build" from the setup platform "Nintendo Switch"\. Name the preset after the platform/
     );
-  }, 'gems-godot-platforms');
+  }, 'ge-ms-godot-platforms');
 });

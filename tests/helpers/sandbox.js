@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 /** Run a test in its own temporary directory and remove it afterwards. */
-export async function withSandbox(run, label = 'gems') {
+export async function withSandbox(run, label = 'ge-ms') {
   const path = await mkdtemp(join(tmpdir(), `${label}-`));
   try {
     return await run({ path });

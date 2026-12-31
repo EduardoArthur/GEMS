@@ -18,7 +18,7 @@ async function files(directory) {
   return entries.filter(entry => entry.isFile()).map(entry => relative(root, join(entry.parentPath ?? entry.path, entry.name)).split('\\').join('/'));
 }
 
-const owned = path => /^src\/gems\/(?:engine-profiles\/[^/]+\/|assistants\/|assistants\.js$|languages\.js$|modules\/migration\/(?:knowledge|recipes)\/)/.test(path);
+const owned = path => /^src\/ge-ms\/(?:engine-profiles\/[^/]+\/|assistants\/|assistants\.js$|languages\.js$|modules\/migration\/(?:knowledge|recipes)\/)/.test(path);
 
 test('keeps engine and assistant names out of the core code', async () => {
   const code = [...await files('src'), ...await files('tools/installer'), ...await files('tools/validator'), ...await files('bin')]
@@ -35,7 +35,7 @@ test('keeps engine and assistant names out of the core code', async () => {
 });
 
 test('keeps engine and assistant names out of the prompts every migration loads', async () => {
-  const prompts = [...await files('src/gems/core'), ...await files('src/gems/modules/migration'), ...await files('src/gems/ide-configs')]
+  const prompts = [...await files('src/ge-ms/core'), ...await files('src/ge-ms/modules/migration'), ...await files('src/ge-ms/ide-configs')]
     .filter(path => /\.(?:ya?ml|md|json)$/.test(path) && !owned(path));
   assert.ok(prompts.length > 15);
   const findings = [];

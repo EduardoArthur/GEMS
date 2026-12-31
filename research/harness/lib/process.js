@@ -91,7 +91,7 @@ export function npmInvocation() {
   return { command: windows ? 'npm.cmd' : 'npm', prefix: [] };
 }
 
-/** Environment for child processes: the harness's Node comes first on PATH so agents run GEMS with it. */
+/** Environment for child processes: the harness's Node comes first on PATH so agents run GE-MS with it. */
 export function childEnvironment(extra = {}) {
   const key = Object.keys(process.env).find(name => name.toUpperCase() === 'PATH') ?? 'PATH';
   const separator = windows ? ';' : ':';

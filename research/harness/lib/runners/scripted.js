@@ -2,15 +2,14 @@ import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import yaml from 'js-yaml';
-import { gemsJson } from '../gems-probe.js';
+import { gemsJson } from '../ge-ms-probe.js';
+import { buildName } from '../ge-ms-version.js';
 
 /**
- * Deterministic stand-in for an LLM agent. It plays every GEMS role through the same CLI the agents use,
+ * Deterministic stand-in for an LLM agent. It plays every GE-MS role through the same CLI the agents use,
  * so the harness can be exercised end to end without model calls. Scenario `env-failure` reproduces the
  * replanning loop: the first plan names a build executable that does not exist.
  */
-const orchestrator = 'gems-orchestrator';
-const verifier = 'gems-equivalence-verifier';
 const mediaKinds = new Set(['.png', '.jpg', '.wav', '.ogg', '.mp3']);
 
 const digestOf = async path => createHash('sha256').update(await readFile(path)).digest('hex');
@@ -66,13 +65,15 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
   const required = async args => {
     const result = await cli(args);
     if (result.exitCode !== 0 || result.value === undefined) {
-      throw new Error(`gems ${args.join(' ')}: ${result.error ?? JSON.stringify(result.value?.blockers ?? result.value)}`);
+      throw new Error(`ge-ms ${args.join(' ')}: ${result.error ?? JSON.stringify(result.value?.blockers ?? result.value)}`);
     }
     return result.value;
   };
-  const config = yaml.load(await readFile(join(cwd, '_gems', '_config', 'project-config.yaml'), 'utf8'));
-  const lead = `gems-${config.engine_specialists.find(item => item.action === 'implement').id}`;
-  // GEMS builds after 0809196 keep commands in migration-environment.json and print a compact status by default.
+  const name = buildName(entry);
+  const orchestrator = `${name}-orchestrator`;
+  const config = yaml.load(await readFile(join(cwd, `_${name}`, '_config', 'project-config.yaml'), 'utf8'));
+  const lead = `${name}-${config.engine_specialists.find(item => item.action === 'implement').id}`;
+  // GE-MS builds after 0809196 keep commands in migration-environment.json and print a compact status by default.
   const separateEnvironment = config.environment_policy === 'separate';
   const incremental = config.validation_policy === 'incremental';
   const inventoried = config.content_policy === 'verified';
@@ -124,7 +125,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
     } catch {
       if (inventoried) {
         // The CLI inventories the source; the diagnosis takes every scanned item and lists no exclusions.
-        await required(['source', 'scan', '--actor', 'gems-source-analyst']);
+        await required(['source', 'scan', '--actor', `${name}-source-analyst`]);
         const diagnosis = await diagnose(sourceDir);
         delete diagnosis.authored_content;
         await put('migration-diagnosis.json', { ...diagnosis, excluded_content: [] });
@@ -183,7 +184,7 @@ async function act({ cwd, prompt, entry, sourceDir, outputFolder, scenario, spec
         notes: 'The approved test compared the destination files with the source hashes.'
       }))
     });
-    await required(['verification', 'submit', '--actor', verifier]);
+    await required(['verification', 'submit', '--actor', `${name}-equivalence-verifier`]);
     return 'Verification report submitted for the current candidate.';
   }
   return `No scripted action for phase ${state.phase}.`;
@@ -210,7 +211,7 @@ function targetFor(item) {
   return item.kind === 'map' ? `levels/${basename(item.path, extname(item.path))}.tres` : `assets/${basename(item.path)}`;
 }
 
-const missingEngine = ['gems-harness-missing-engine', '--export-release'];
+const missingEngine = ['ge-ms-harness-missing-engine', '--export-release'];
 
 function buildCommand() {
   return [process.execPath, '-e', 'require("node:fs").accessSync("scripts/snake.gd")'];
@@ -387,7 +388,7 @@ async function implement({ cwd, plan, state, asks, cli, required, put, lead, sou
       await report(attempt, 'passed', checks);
       const finished = await cli(['attempt', 'finish', attempt.id, '--actor', lead]);
       if (finished.exitCode !== 0 || finished.value === undefined) {
-        if (!/New media/.test(finished.error ?? '')) throw new Error(`gems attempt finish: ${finished.error}`);
+        if (!/New media/.test(finished.error ?? '')) throw new Error(`ge-ms attempt finish: ${finished.error}`);
         // The developer's rule: only originals. Remove the drawn file and use the mapped original.
         notes.push(`Finish refused new media: ${finished.error.split('\n')[0]}. Replaced it with the original.`);
         await rm(join(cwd, 'assets', 'generated'), { recursive: true, force: true });

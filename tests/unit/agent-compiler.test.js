@@ -38,5 +38,5 @@ test('omits the sections an agent does not declare and compiles a file on disk',
     for (const section of ['## Critical Actions', '<principles>', '## Specialist Routes', '## Context', '## Command Instructions', '## Capabilities']) {
       assert.ok(!markdown.includes(section), section);
     }
-  }, 'gems-agent-compiler');
+  }, 'ge-ms-agent-compiler');
 });

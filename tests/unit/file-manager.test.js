@@ -19,7 +19,7 @@ test('writes text and YAML in folders that do not exist yet and reads them back'
     assert.deepEqual(await files.readYaml(join(path, 'data.yaml')), data);
     await files.writeNewFile(text, 'replaced');
     assert.equal(await files.readFile(text), 'olá mundo 🌎');
-  }, 'gems-files');
+  }, 'ge-ms-files');
 });
 
 test('copies the accepted files of a folder and reports what it copied', async () => {
@@ -30,5 +30,5 @@ test('copies the accepted files of a folder and reports what it copied', async (
     assert.equal(await files.readFile(join(path, 'target', 'sub', 'b.txt')), 'B');
     assert.deepEqual(await readdir(join(path, 'target', 'sub')), ['b.txt']);
     await assert.rejects(files.copyDir(join(path, 'missing'), join(path, 'target')), /ENOENT/);
-  }, 'gems-copy');
+  }, 'ge-ms-copy');
 });

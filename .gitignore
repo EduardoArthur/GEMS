@@ -18,9 +18,9 @@ Thumbs.db
 .env
 .env.*
 
-# GEMS installations created during development
-_gems/
-_gems-output/
+# GE-MS installations created during development
+_ge-ms/
+_ge-ms-output/
 
 # Harness runs (copies of games, agent logs and metrics)
 research/**/runs/

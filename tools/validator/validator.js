@@ -10,7 +10,7 @@ const schemaNames = ['agent', 'workflow', 'migration-artifact', 'engine-profile'
 
 const formatError = ({ instancePath, message, params }) => `${instancePath || '(root)'}: ${message} ${JSON.stringify(params)}`;
 
-/** Validates GEMS definitions (YAML) and migration records (JSON) against the schemas in `schema/`. */
+/** Validates GE-MS definitions (YAML) and migration records (JSON) against the schemas in `schema/`. */
 class SchemaValidator {
   constructor() {
     this.ajv = new Ajv({ allErrors: true, strict: false });

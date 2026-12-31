@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
-import { supportedEngines } from '../../src/gems/engine-profiles.js';
+import { supportedEngines } from '../../src/ge-ms/engine-profiles.js';
 import { AgentCompiler } from '../../tools/installer/lib/agent-compiler.js';
 import { getValidator } from '../../tools/validator/validator.js';
 
-const root = fileURLToPath(new URL('../../src/gems/', import.meta.url));
+const root = fileURLToPath(new URL('../../src/ge-ms/', import.meta.url));
 const load = async path => yaml.load(await readFile(path, 'utf8'));
 const coreAgents = 5;
 let agents;
@@ -24,7 +24,7 @@ test('ships a definition and active command for each registered engine specialis
     assert.deepEqual(specialists.map(({ id }) => `${id}.agent.yaml`).sort(), (await readdir(join(folder, 'agents'))).sort());
     for (const { id, action } of specialists) {
       const agent = await load(join(folder, 'agents', `${id}.agent.yaml`));
-      assert.equal(agent.metadata.id, `_gems/migration/agents/${id}.md`);
+      assert.equal(agent.metadata.id, `_ge-ms/migration/agents/${id}.md`);
       assert.ok(agent.menu.some(entry => entry.trigger === action && entry.action === `#${action}`));
       assert.ok(agent.actions[action].trim());
     }

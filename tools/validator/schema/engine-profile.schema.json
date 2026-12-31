@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:gems:schema:engine-profile",
-  "title": "GEMS Engine Profile",
+  "$id": "urn:ge-ms:schema:engine-profile",
+  "title": "GE-MS Engine Profile",
   "description": "Describes engine paradigms and capabilities for migration diagnosis.",
   "type": "object",
   "required": ["schema_version", "engine", "paradigms", "capabilities"],
@@ -68,7 +68,7 @@
     "support": {
       "type": "object",
       "required": ["level", "status"],
-      "description": "Maturity of GEMS support for this engine: L1 agents, L2 environment and inventory, L3 content and validation tools, L4 validated on a migration corpus",
+      "description": "Maturity of GE-MS support for this engine: L1 agents, L2 environment and inventory, L3 content and validation tools, L4 validated on a migration corpus",
       "properties": {
         "level": { "enum": ["L1", "L2", "L3", "L4"] },
         "status": { "enum": ["experimental", "beta", "validated"] },

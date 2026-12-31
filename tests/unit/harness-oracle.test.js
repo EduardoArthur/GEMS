@@ -68,5 +68,5 @@ test('runs the trace command in the target folder and scores a missing trace as 
 
     const missing = await runOracle({ sourceTrace, targetTrace: 'nothing.jsonl', command: [process.execPath, '-e', 'process.exit(3)'] }, { targetDir: target });
     assert.deepEqual([missing.agreement, missing.steps, missing.command.exit_code, missing.error], [0, 4, 3, 'The target trace was not written.']);
-  }, 'gems-oracle');
+  }, 'ge-ms-oracle');
 });

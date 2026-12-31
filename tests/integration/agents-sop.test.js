@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
 import { AgentCompiler } from '../../tools/installer/lib/agent-compiler.js';
 
-const root = fileURLToPath(new URL('../../src/gems/', import.meta.url));
+const root = fileURLToPath(new URL('../../src/ge-ms/', import.meta.url));
 
 async function agents() {
   const entries = await readdir(root, { recursive: true, withFileTypes: true });
@@ -20,7 +20,7 @@ test('core roles and implementation leads are procedures traced to the migration
   const procedures = all.filter(({ agent }) => agent.capabilities);
   const ids = procedures.map(({ agent }) => agent.metadata.id.split('/').at(-1)).sort();
   assert.deepEqual(ids, [
-    'engine-specialist.md', 'equivalence-verifier.md', 'gamemaker-gml-lead.md', 'gems-orchestrator.md', 'godot-gdscript-lead.md',
+    'engine-specialist.md', 'equivalence-verifier.md', 'gamemaker-gml-lead.md', 'ge-ms-orchestrator.md', 'godot-gdscript-lead.md',
     'migration-planner.md', 'source-analyst.md', 'ue5-programmer-lead.md', 'unity-csharp-lead.md'
   ]);
   for (const { file, agent } of procedures) {
@@ -38,8 +38,8 @@ test('compiles a procedure with its steps, definition of done and rejection crit
   const markdown = new AgentCompiler().generateMarkdown(agent);
   assert.match(markdown, /## Role in the Migration Model\n\n- \*\*Agent type\*\* · Especialista de Destino/);
   assert.match(markdown, /### `\*implement`\n\n[^\n]+\n\n#### Capability `port-unit`/);
-  assert.match(markdown, /\*\*Steps\*\*\n\n1\. Run `gems attempt start/);
-  assert.match(markdown, /\*\*Done when\*\*\n\n- \[ \] `gems attempt finish` accepted the unit\./);
+  assert.match(markdown, /\*\*Steps\*\*\n\n1\. Run `ge-ms attempt start/);
+  assert.match(markdown, /\*\*Done when\*\*\n\n- \[ \] `ge-ms attempt finish` accepted the unit\./);
   assert.match(markdown, /\*\*Reject the result if\*\*\n\n- Media drawn, generated or downloaded/);
   assert.match(markdown, /## Capabilities\n\n### Capability `deliver-candidate`/);
   assert.match(markdown, /Do not read:\n\n- Raw logs/);

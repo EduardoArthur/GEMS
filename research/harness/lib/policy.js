@@ -1,5 +1,5 @@
 /**
- * Scripted developer. Each reply is a pure function of the GEMS records observed after the agent's turn,
+ * Scripted developer. Each reply is a pure function of the GE-MS records observed after the agent's turn,
  * so every configuration under comparison meets the same "human". The rule that produced each reply is
  * logged for the analysis of interventions.
  */
@@ -58,7 +58,7 @@ export function initialMessage(policy, facts) {
 
 /**
  * Decide the developer's next message.
- * @param observation result of gems-probe observe()
+ * @param observation result of ge-ms-probe observe()
  * @param context { facts, retriesUsed }
  * @param policy normalized spec.policy
  * @returns {{message: string, rule: string} | {stop: true, reason: string}}

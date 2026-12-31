@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseLenientJson } from '../../src/gems/engine-profiles/gamemaker-2026/project-records.js';
-import { staticChecks } from '../../src/gems/static-checks.js';
+import { parseLenientJson } from '../../src/ge-ms/engine-profiles/gamemaker-2026/project-records.js';
+import { staticChecks } from '../../src/ge-ms/static-checks.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const rules = issues => issues.map(issue => `${issue.severity}:${issue.rule}:${issue.file}`).sort();
@@ -24,7 +24,7 @@ test('resolves Godot resource paths in scenes, scripts and project settings', as
     assert.equal(issues.find(issue => issue.rule === 'godot-ext-resource').line, 3);
     await writeFiles(path, { 'scenes/start.tscn': '[gd_scene format=3]\n', 'assets/hero.png': 'png', 'scenes/food.tscn': '[gd_scene format=3]\n', 'scripts/score.gd': 'extends Node\n' });
     assert.deepEqual(await staticChecks('godot-4', path, ['project.godot', 'scenes/main.tscn', 'scripts/hero.gd']), []);
-  }, 'gems-static-godot');
+  }, 'ge-ms-static-godot');
 });
 
 test('parses GameMaker records with trailing commas and checks registration', async () => {
@@ -44,7 +44,7 @@ test('parses GameMaker records with trailing commas and checks registration', as
       'error:gamemaker-resource-path:Game.yyp',
       'error:gamemaker-resource-path:rooms/rm_c/rm_c.yy'
     ].sort());
-  }, 'gems-static-gamemaker');
+  }, 'ge-ms-static-gamemaker');
 });
 
 test('finds Unity assets without .meta, duplicated GUIDs and unresolved references', async () => {
@@ -65,7 +65,7 @@ test('finds Unity assets without .meta, duplicated GUIDs and unresolved referenc
       'error:unity-meta:Assets/Hero.png',
       'warning:unity-guid:Assets/Level.prefab'
     ].sort());
-  }, 'gems-static-unity');
+  }, 'ge-ms-static-unity');
 });
 
 test('checks Unreal modules and generated header includes', async () => {
@@ -85,5 +85,5 @@ test('checks Unreal modules and generated header includes', async () => {
       'error:unreal-generated-include:Source/Game/Snake.h',
       'error:unreal-module:Game.uproject'
     ].sort());
-  }, 'gems-static-unreal');
+  }, 'ge-ms-static-unreal');
 });

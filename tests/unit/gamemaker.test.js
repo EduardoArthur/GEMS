@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { eventFileName, objectEvents, parseEventFile, parseLenientJson, registerProject } from '../../src/gems/engine-profiles/gamemaker-2026/project-records.js';
-import { staticChecks } from '../../src/gems/static-checks.js';
+import { eventFileName, objectEvents, parseEventFile, parseLenientJson, registerProject } from '../../src/ge-ms/engine-profiles/gamemaker-2026/project-records.js';
+import { staticChecks } from '../../src/ge-ms/static-checks.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const project = [
@@ -78,5 +78,5 @@ test('reports event files the IDE would ignore and registers them with the proje
     assert.deepEqual(await staticChecks('gamemaker-2026', path, ['objects/obj_snake/Step_0.gml', 'objects/obj_food/Alarm_0.gml', 'Snake.yyp']), []);
     assert.deepEqual((await objectEvents(path, 'obj_snake')).unregistered, []);
     assert.deepEqual((await registerProject(path)).registered_resources, []);
-  }, 'gems-gamemaker');
+  }, 'ge-ms-gamemaker');
 });

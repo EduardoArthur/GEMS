@@ -1,6 +1,6 @@
-# Guia de publicação do GEMS no npm
+# Guia de publicação do GE-MS no npm
 
-Use Node.js 20 ou mais recente e uma conta npm com permissão para publicar `ge-ms`. O pacote não tem escopo, é público por padrão e instala o comando `gems`. Execute os comandos de preparação e publicação na raiz do repositório GEMS.
+Use Node.js 20 ou mais recente e uma conta npm com permissão para publicar `ge-ms`. O pacote não tem escopo, é público por padrão e instala o comando `ge-ms`. Execute os comandos de preparação e publicação na raiz do repositório GE-MS.
 
 ## Conferir o conteúdo do pacote
 
@@ -14,7 +14,7 @@ O `npm pack --dry-run` lista os arquivos que iriam para o `.tgz`. O campo `files
 | Caminho | Conteúdo | Arquivos |
 | --- | --- | ---: |
 | Raiz | `package.json`, `README.md`, `LICENSE` e `CHANGELOG.md` | 4 |
-| `bin/` | `gems.js`, o ponto de entrada da CLI | 1 |
+| `bin/` | `ge-ms.js`, o ponto de entrada da CLI | 1 |
 | `src/` | CLI, instalador, integrações com assistentes, adaptadores e perfis de engine, agentes, workflows, templates, pacotes de conhecimento e receitas | 106 |
 | `tools/` | Bibliotecas do instalador, validador e esquemas JSON | 9 |
 | **Total** | | **120** |
@@ -28,7 +28,7 @@ npm audit
 npm audit --omit=dev
 ```
 
-O segundo comando mostra só o que chega a quem instala o GEMS: as dependências de desenvolvimento não vão para o pacote. O `.npmrc` desativa o `package-lock.json`, então `npm audit fix` não funciona aqui. Corrija uma versão vulnerável em `overrides` de `package.json`, inclusive em dependências aninhadas (`{ ".": "<versão>", "<dependência>": "<versão>" }`), e reinstale com `node_modules` limpo para aplicar.
+O segundo comando mostra só o que chega a quem instala o GE-MS: as dependências de desenvolvimento não vão para o pacote. O `.npmrc` desativa o `package-lock.json`, então `npm audit fix` não funciona aqui. Corrija uma versão vulnerável em `overrides` de `package.json`, inclusive em dependências aninhadas (`{ ".": "<versão>", "<dependência>": "<versão>" }`), e reinstale com `node_modules` limpo para aplicar.
 
 ## Validar a instalação local
 
@@ -41,8 +41,8 @@ Esse comando roda o lint, valida os esquemas, executa os testes unitários e de 
 Para experimentar a CLI em um projeto de destino de teste, gere o arquivo com `npm pack`. Abra um terminal na raiz do projeto de destino e use o caminho absoluto do `.tgz` informado pelo npm.
 
 ```sh
-npm exec --package="<caminho absoluto para o arquivo .tgz>" -- gems --version
-npm exec --package="<caminho absoluto para o arquivo .tgz>" -- gems install
+npm exec --package="<caminho absoluto para o arquivo .tgz>" -- ge-ms --version
+npm exec --package="<caminho absoluto para o arquivo .tgz>" -- ge-ms install
 ```
 
 ## Configurar a autenticação para publicar
@@ -68,7 +68,7 @@ npm view ge-ms dist-tags
 npm view ge-ms@beta version
 ```
 
-Confira se a tag `beta` aponta para a versão publicada. A tag `latest` é a referência padrão de instalação sem tag. Na raiz de um projeto de destino de teste, experimente a versão publicada com `npm exec --package="ge-ms@beta" -- gems install`. [Documentação de dist-tags do npm](https://docs.npmjs.com/adding-dist-tags-to-packages/)
+Confira se a tag `beta` aponta para a versão publicada. A tag `latest` é a referência padrão de instalação sem tag. Na raiz de um projeto de destino de teste, experimente a versão publicada com `npm exec --package="ge-ms@beta" -- ge-ms install`. [Documentação de dist-tags do npm](https://docs.npmjs.com/adding-dist-tags-to-packages/)
 
 Para preparar a próxima beta na mesma linha de versão, use `npm version prerelease --preid=beta` com a árvore de trabalho limpa. O comando cria um commit e uma tag Git por padrão. Repita as verificações com a nova versão antes de publicar. [Documentação de `npm version`](https://docs.npmjs.com/cli/commands/npm-version/)
 

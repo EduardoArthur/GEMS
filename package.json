@@ -4,16 +4,16 @@
   "description": "Game Engine Migration System — agent-orchestrated migration for game projects.",
   "type": "module",
   "bin": {
-    "gems": "./bin/gems.js"
+    "ge-ms": "./bin/ge-ms.js"
   },
   "scripts": {
-    "start": "node bin/gems.js",
+    "start": "node bin/ge-ms.js",
     "test": "node scripts/run-tests.js tests/unit tests/integration",
     "test:unit": "node scripts/run-tests.js tests/unit",
     "test:integration": "node scripts/run-tests.js tests/integration",
-    "test:package": "node --test tests/package/gems-package.test.js",
+    "test:package": "node --test tests/package/ge-ms-package.test.js",
     "test:harness": "node --test tests/harness/harness-scripted.test.js",
-    "harness": "node research/harness/bin/gems-harness.js",
+    "harness": "node research/harness/bin/ge-ms-harness.js",
     "test:coverage": "c8 --reporter=text --reporter=lcov --reporter=html --reports-dir=coverage node scripts/run-tests.js tests/unit tests/integration",
     "test:watch": "node scripts/run-tests.js --watch tests/unit",
     "validate:schemas": "node scripts/validate-all.js",

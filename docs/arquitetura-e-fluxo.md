@@ -1,14 +1,14 @@
-# GEMS: arquitetura e fluxo completo
+# GE-MS: arquitetura e fluxo completo
 
-Referência do GEMS como está depois das Fases 0 a 6 do [roadmap](analise-causa-raiz-e-roadmap.md#7-roadmap). A §3 da análise descreve o código no commit `0809196`, antes das correções; este documento descreve o código atual.
+Referência do GE-MS como está depois das Fases 0 a 6 do [roadmap](analise-causa-raiz-e-roadmap.md#7-roadmap). A §3 da análise descreve o código no commit `0809196`, antes das correções; este documento descreve o código atual.
 
 ## 1. A ideia em uma frase
 
-O GEMS migra um jogo pronto de uma engine para outra com agentes de LLM, mas **quem decide se uma etapa terminou é um CLI determinístico**, não o modelo. Os agentes executam procedimentos; o CLI guarda o estado, confere os registros, roda as checagens e recusa o que não passa.
+O GE-MS migra um jogo pronto de uma engine para outra com agentes de LLM, mas **quem decide se uma etapa terminou é um CLI determinístico**, não o modelo. Os agentes executam procedimentos; o CLI guarda o estado, confere os registros, roda as checagens e recusa o que não passa.
 
 | Princípio | Como aparece no código |
 | --- | --- |
-| Estado registrado, não lembrado | Cada mudança é um evento numerado em `_gems/_state/history/`; nenhuma memória de conversa é fonte de verdade |
+| Estado registrado, não lembrado | Cada mudança é um evento numerado em `_ge-ms/_state/history/`; nenhuma memória de conversa é fonte de verdade |
 | Contratos de fase | Para avançar, o CLI confere registros, aprovações e evidências da fase (`migration-contracts.js`) |
 | Papéis separados | Quem implementa não verifica; quem aprova é o desenvolvedor; cada comando exige o `--actor` certo |
 | Travas que o modelo não contorna | Aprovação por SHA-256 do conteúdo revisado, recusa de mídia nova, bloqueio de ambiente, bloqueio de reparo |
@@ -20,47 +20,47 @@ O GEMS migra um jogo pronto de uma engine para outra com agentes de LLM, mas **q
 
 ```mermaid
 flowchart LR
-  I[gems install] --> S["*init<br/>setup + ambiente"]
+  I[ge-ms install] --> S["*init<br/>setup + ambiente"]
   S --> D["Diagnóstico<br/>Analista de Origem"]
-  D -->|gems advance| P["Planejamento<br/>Planejador"]
-  P -->|aprovação do desenvolvedor<br/>gems advance| M["Implementação<br/>Líder da engine"]
-  M -->|gems advance| V["Verificação<br/>Verificador"]
-  V -->|gems advance| C[complete]
-  M -. falha de escopo .-> R[gems replan]
+  D -->|ge-ms advance| P["Planejamento<br/>Planejador"]
+  P -->|aprovação do desenvolvedor<br/>ge-ms advance| M["Implementação<br/>Líder da engine"]
+  M -->|ge-ms advance| V["Verificação<br/>Verificador"]
+  V -->|ge-ms advance| C[complete]
+  M -. falha de escopo .-> R[ge-ms replan]
   R -.-> P
   R -. entradas mudaram .-> D
-  M -. falha de ambiente .-> E[environment_block<br/>gems env check]
+  M -. falha de ambiente .-> E[environment_block<br/>ge-ms env check]
   E -.-> M
 ```
 
-O Orquestrador conduz tudo: no começo de cada turno ele roda `gems next`, que diz, a partir do estado registrado, qual papel age, com qual comando e capacidade, e quais comandos de CLI usar.
+O Orquestrador conduz tudo: no começo de cada turno ele roda `ge-ms next`, que diz, a partir do estado registrado, qual papel age, com qual comando e capacidade, e quais comandos de CLI usar.
 
 ## 3. Estrutura do repositório
 
 ```text
 GEMS/
-├── bin/gems.js                 entrada do CLI (npm bin "gems")
+├── bin/ge-ms.js                entrada do CLI (npm bin "ge-ms")
 ├── src/
 │   ├── version.js              versão lida do package.json
 │   ├── cli/
-│   │   ├── gems.js             registra os comandos
+│   │   ├── ge-ms.js            registra os comandos
 │   │   └── commands/
-│   │       ├── gems-install.js     install / reinstall (detecção pelo adaptador, perguntas, instalador)
-│   │       └── gems-migration.js   todos os comandos de migração (status, next, env, check, attempt...)
-│   └── gems/
+│   │       ├── ge-ms-install.js     install / reinstall (detecção pelo adaptador, perguntas, instalador)
+│   │       └── ge-ms-migration.js   todos os comandos de migração (status, next, env, check, attempt...)
+│   └── ge-ms/
 │       ├── installer.js        instala módulos, agentes, perfis, configuração, estado inicial
 │       ├── migration.js        classe Migration: cada comando de migração é um método
 │       ├── migration-state.js  histórico de eventos (append-only, um arquivo por evento)
 │       ├── migration-artifacts.js  leitura e validação dos registros JSON do destino
 │       ├── migration-contracts.js  contratos de cada fase e transições
 │       ├── next-action.js      decisão de "próxima ação" a partir do estado
-│       ├── environment.js      registro de ambiente e gems env check
+│       ├── environment.js      registro de ambiente e ge-ms env check
 │       ├── technical-checks.js execução de comandos (build, teste, preflight, smoke, quick)
 │       ├── failure-classes.js  classe, assinatura e resumo de falhas
 │       ├── engine-adapters.js  registro dos adaptadores de engine e adaptador genérico
 │       ├── project-files.js    utilitários de arquivo compartilhados pelo núcleo e pelos adaptadores
 │       ├── static-checks.js    checagem genérica (JSON) + checagens do adaptador
-│       ├── quick-checks.js     gems check quick com cache por conteúdo
+│       ├── quick-checks.js     ge-ms check quick com cache por conteúdo
 │       ├── content.js          inventário da origem, transferência, relatório de conteúdo (partes da engine vêm do adaptador)
 │       ├── coverage.js         cobertura de símbolos por anotações src:
 │       ├── languages.js        linguagens de script (extensões e padrão de declaração), compartilhadas entre engines
@@ -90,15 +90,15 @@ GEMS/
 └── docs/                       documentação, análise e ADRs
 ```
 
-## 4. Instalação (`gems install`)
+## 4. Instalação (`ge-ms install`)
 
 O desenvolvedor roda o instalador na raiz do projeto de destino, um projeto vazio da engine de destino.
 
 1. **Escolhas.** Cada adaptador reconhece os marcadores da sua engine (`.uproject`, `project.godot`, `ProjectSettings/ProjectVersion.txt`, `.yyp`); `--engine` escolhe explicitamente. Pergunta o assistente (`--ide`: codex, claude-code, cursor, vscode, windsurf, none) e o perfil de validação (`--profile`: standard ou audit). Não há assistente padrão: com `--yes`, uma instalação nova exige `--ide`, e uma reinstalação usa o salvo.
-2. **Módulos.** `GemsInstaller` copia `core` e `migration` para `_gems/`; o manifesto lista exatamente o que foi copiado. A instalação conhece o destino, não a origem (que o setup nomeia depois), e `distributes` escolhe o que vai: as receitas que terminam no destino (`*-to-<destino>.md`), o pacote de conhecimento completo do destino e só o `project-format.md` das outras engines, que o Analista de Origem usa para ler a origem. Os perfis de todas as engines vão, porque o diagnóstico usa o perfil da origem.
-3. **Perfis e agentes da engine.** Os quatro perfis vão para `_gems/migration/engine-profiles/`; os agentes do perfil de destino (líder e consultores) vão para `_gems/migration/agents/`. O nível de suporte do perfil é impresso.
+2. **Módulos.** `GemsInstaller` copia `core` e `migration` para `_ge-ms/`; o manifesto lista exatamente o que foi copiado. A instalação conhece o destino, não a origem (que o setup nomeia depois), e `distributes` escolhe o que vai: as receitas que terminam no destino (`*-to-<destino>.md`), o pacote de conhecimento completo do destino e só o `project-format.md` das outras engines, que o Analista de Origem usa para ler a origem. Os perfis de todas as engines vão, porque o diagnóstico usa o perfil da origem.
+3. **Perfis e agentes da engine.** Os quatro perfis vão para `_ge-ms/migration/engine-profiles/`; os agentes do perfil de destino (líder e consultores) vão para `_ge-ms/migration/agents/`. O nível de suporte do perfil é impresso.
 4. **Compilação.** `AgentCompiler` transforma cada `*.agent.yaml` em Markdown (`*.md`): persona, contexto (`model`, `reads`, `never_read`), menu, ações e as capacidades como procedimentos.
-5. **Configuração.** `_gems/_config/project-config.yaml` recebe a engine, a lista `engine_specialists`, as políticas e os limites:
+5. **Configuração.** `_ge-ms/_config/project-config.yaml` recebe a engine, a lista `engine_specialists`, as políticas e os limites:
 
    | Campo | Valor | Efeito |
    | --- | --- | --- |
@@ -108,24 +108,24 @@ O desenvolvedor roda o instalador na raiz do projeto de destino, um projeto vazi
    | `content_policy` | `verified` | Inventário, transferência e checagem de conteúdo |
    | `max_replans` | 2 | Orçamento de replanejamentos |
    | `smoke_budget` | 3 | Execuções de smoke por tentativa, sem aprovação |
-   | `settings.output_folder` | `_gems-output` | Pasta dos registros |
-   | `runtime.entry` | caminho | Entrada do CLI, usada quando `gems` não está no PATH |
+   | `settings.output_folder` | `_ge-ms-output` | Pasta dos registros |
+   | `runtime.entry` | caminho | Entrada do CLI, usada quando `ge-ms` não está no PATH |
 
    As quatro políticas têm um único valor e o CLI não as consulta: registram o comportamento da versão instalada, e o harness as usa para distinguir as versões comparadas na ablação. Migrações iniciadas antes delas não continuam nesta versão.
 6. **`.gitignore`** da engine, quando o destino não tem um.
 7. **Estado inicial.** O instalador registra as mídias que o template já tem (`destination_baseline`) e grava o evento 1, `initialized`, na fase `diagnosis`.
-8. **Assistente e manifesto.** `installIdeConfig` escreve as instruções e os registros de agente conforme o descritor do assistante em `assistants.js`: arquivo de instruções, pasta de agentes e formato (TOML no Codex, Markdown com frontmatter nos outros). `_gems/_config/manifest.yaml` lista tudo o que foi distribuído.
+8. **Assistente e manifesto.** `installIdeConfig` escreve as instruções e os registros de agente conforme o descritor do assistante em `assistants.js`: arquivo de instruções, pasta de agentes e formato (TOML no Codex, Markdown com frontmatter nos outros). `_ge-ms/_config/manifest.yaml` lista tudo o que foi distribuído.
 
-Reinstalar (`gems reinstall`) atualiza agentes, workflows e instruções gerenciadas e preserva histórico, registros e personalizações. O que a instalação anterior distribuiu em `_gems/` e esta não distribui mais (uma receita de outra rota, um arquivo que mudou de lugar) é removido, conforme o manifesto anterior; configuração, estado e arquivos que o GEMS não listou ficam intactos.
+Reinstalar (`ge-ms reinstall`) atualiza agentes, workflows e instruções gerenciadas e preserva histórico, registros e personalizações. O que a instalação anterior distribuiu em `_ge-ms/` e esta não distribui mais (uma receita de outra rota, um arquivo que mudou de lugar) é removido, conforme o manifesto anterior; configuração, estado e arquivos que o GE-MS não listou ficam intactos.
 
 **O que fica no destino:**
 
 ```text
 <destino>/
-├── _gems/
+├── _ge-ms/
 │   ├── _config/project-config.yaml, manifest.yaml
 │   ├── _state/history/000000000001.json ...   um evento por arquivo
-│   ├── core/agents/gems-orchestrator.agent.yaml + .md
+│   ├── core/agents/ge-ms-orchestrator.agent.yaml + .md
 │   └── migration/
 │       ├── agents/          papéis + líder e consultores da engine (.agent.yaml + .md)
 │       ├── workflows/       diagnosis, planning, implementation, verification
@@ -133,7 +133,7 @@ Reinstalar (`gems reinstall`) atualiza agentes, workflows e instruções gerenci
 │       ├── knowledge/       <destino>/ completo; nas outras engines, só project-format.md
 │       ├── recipes/         só as rotas que terminam no destino (por exemplo, num projeto Godot: gamemaker-2026-to-godot-4.md)
 │       └── engine-profiles/ <engine>.yaml
-├── _gems-output/            registros da migração (§8)
+├── _ge-ms-output/           registros da migração (§8)
 └── AGENTS.md / CLAUDE.md / .cursor / .github / .windsurf   conforme o assistente
 ```
 
@@ -141,31 +141,31 @@ Reinstalar (`gems reinstall`) atualiza agentes, workflows e instruções gerenci
 
 ### 5.1 Histórico de eventos
 
-`MigrationState` grava cada mudança como `_gems/_state/history/<sequência de 12 dígitos>.json`, com `sequence`, `timestamp`, `phase`, `type`, `actor`, os detalhes e o **estado completo** depois da mudança. A gravação é atômica (arquivo temporário + `link`): dois processos não conseguem gravar a mesma sequência. O estado atual é o do último evento; `gems history` lê todos.
+`MigrationState` grava cada mudança como `_ge-ms/_state/history/<sequência de 12 dígitos>.json`, com `sequence`, `timestamp`, `phase`, `type`, `actor`, os detalhes e o **estado completo** depois da mudança. A gravação é atômica (arquivo temporário + `link`): dois processos não conseguem gravar a mesma sequência. O estado atual é o do último evento; `ge-ms history` lê todos.
 
 | Evento | Quando |
 | --- | --- |
 | `initialized` | Instalação |
-| `environment-checked` | `gems env check` |
-| `source-scanned` | `gems source scan` |
-| `plan-approved` | `gems approve` |
-| `phase-advanced` / `advance-blocked` | `gems advance` com ou sem sucesso |
+| `environment-checked` | `ge-ms env check` |
+| `source-scanned` | `ge-ms source scan` |
+| `plan-approved` | `ge-ms approve` |
+| `phase-advanced` / `advance-blocked` | `ge-ms advance` com ou sem sucesso |
 | `attempt-started` / `attempt-finished` / `attempt-abandoned` | Ciclo de vida de uma tentativa |
-| `quick-check` | `gems check quick`, também dentro de `attempt finish` |
-| `assets-transferred` | `gems assets transfer` |
-| `project-registered` | `gems project register` (engines com registro de projeto: GameMaker) |
-| `content-checked` / `coverage-checked` | `gems check content` / `gems check coverage`, ou no handoff |
-| `final-validation-approved` | `gems attempt approve-validation` |
-| `technical-check-started` / `technical-check-finished` | `gems attempt run` (smoke, build, teste) |
-| `repair-retry-authorized` | `gems attempt allow-retry` |
-| `replanned` | `gems replan` |
-| `verification-submitted` | `gems verification submit` |
+| `quick-check` | `ge-ms check quick`, também dentro de `attempt finish` |
+| `assets-transferred` | `ge-ms assets transfer` |
+| `project-registered` | `ge-ms project register` (engines com registro de projeto: GameMaker) |
+| `content-checked` / `coverage-checked` | `ge-ms check content` / `ge-ms check coverage`, ou no handoff |
+| `final-validation-approved` | `ge-ms attempt approve-validation` |
+| `technical-check-started` / `technical-check-finished` | `ge-ms attempt run` (smoke, build, teste) |
+| `repair-retry-authorized` | `ge-ms attempt allow-retry` |
+| `replanned` | `ge-ms replan` |
+| `verification-submitted` | `ge-ms verification submit` |
 
 Campos principais do estado: `phase`, `approval` (revisão, digest do plano, digest de cada unidade), `attempts`, `environment_check`, `source_inventory`, `destination_baseline`, `environment_block`, `repair_block`, `replan_request`, `failure_signatures`, `replan_count`, `carryover`, `verification_submission` e `failed_criteria` (critérios reprovados que o próximo plano precisa responder).
 
 ### 5.2 Contratos de fase
 
-`gems validate` confere o contrato da fase sem mudar nada; `gems handoff` mostra o que o próximo papel recebe e os bloqueios; `gems advance` confere de novo e grava a transição.
+`ge-ms validate` confere o contrato da fase sem mudar nada; `ge-ms handoff` mostra o que o próximo papel recebe e os bloqueios; `ge-ms advance` confere de novo e grava a transição.
 
 | Transição | Recebe | O CLI exige |
 | --- | --- | --- |
@@ -174,15 +174,15 @@ Campos principais do estado: `phase`, `approval` (revisão, digest do plano, dig
 | implementation → verification | Verificador | Tentativa aprovada e atual para cada unidade, arquivos iguais aos registrados, evidência técnica íntegra, nenhuma mídia nova, nenhum original ausente ou sem uso; grava `content_report` e `coverage_report` |
 | verification → complete | Desenvolvedor | Plano e candidato iguais aos verificados, resultado para todo critério, evidência para todo resultado aprovado |
 
-### 5.3 `gems next`
+### 5.3 `ge-ms next`
 
 `next-action.js` decide a próxima ação só com o estado e o contrato, nesta ordem:
 
-1. Bloqueio de ambiente → Orquestrador mostra a falha; corrigir e `gems env check`.
+1. Bloqueio de ambiente → Orquestrador mostra a falha; corrigir e `ge-ms env check`.
 2. Bloqueio de reparo → Orquestrador pergunta ao desenvolvedor: nova correção (`attempt allow-retry`) ou replanejamento.
-3. Pedido de replanejamento, do Especialista ou do Verificador → Orquestrador explica e, com acordo, `gems replan`.
+3. Pedido de replanejamento, do Especialista ou do Verificador → Orquestrador explica e, com acordo, `ge-ms replan`.
 4. Por fase:
-   - **diagnosis:** sem setup → `*init`; ambiente sem checagem aprovada → `gems env check`; sem inventário → Analista roda `gems source scan`; sem diagnóstico ou com bloqueios → Analista escreve ou corrige; senão, handoff.
+   - **diagnosis:** sem setup → `*init`; ambiente sem checagem aprovada → `ge-ms env check`; sem inventário → Analista roda `ge-ms source scan`; sem diagnóstico ou com bloqueios → Analista escreve ou corrige; senão, handoff.
    - **planning:** sem plano (ou revisão substituída) → Planejador; sem aprovação → `*review`; aprovado e válido → handoff.
    - **implementation:** tentativa aberta na unidade final sem aprovação de validação → `*review-validation`; tentativa aberta → líder continua (`assets transfer`, `check quick`, `attempt finish`, ou build e teste na final); sem tentativa → abrir a próxima unidade pronta; tudo aprovado → handoff.
    - **verification:** Verificador avalia e envia o relatório; depois, handoff.
@@ -197,12 +197,12 @@ Os agentes são YAML (validados por `agent.schema.json`) compilados para Markdow
 
 | Agente | Tipo no modelo | Capacidades | Comando do menu |
 | --- | --- | --- | --- |
-| `gems-orchestrator` | Orquestrador | `dispatch-next`, `configure-migration`, `verify-environment`, `report-progress`, `obtain-approval`, `route-failure`, `run-phase-transition` | `*next`, `*init`, `*status`, `*handoff`, `*review`, `*approve`, `*review-validation`, `*approve-validation`, `*resume`, `*diagnose`, `*plan`, `*implement`, `*verify` |
-| `gems-source-analyst` | Analista de Origem | `inventory-source`, `diagnose-behavior`, `define-scenarios` | `*diagnose` |
-| `gems-migration-planner` | Planejador de Migração | `assess-route`, `map-content`, `plan-units`, `derive-criteria` | `*plan` |
+| `ge-ms-orchestrator` | Orquestrador | `dispatch-next`, `configure-migration`, `verify-environment`, `report-progress`, `obtain-approval`, `route-failure`, `run-phase-transition` | `*next`, `*init`, `*status`, `*handoff`, `*review`, `*approve`, `*review-validation`, `*approve-validation`, `*resume`, `*diagnose`, `*plan`, `*implement`, `*verify` |
+| `ge-ms-source-analyst` | Analista de Origem | `inventory-source`, `diagnose-behavior`, `define-scenarios` | `*diagnose` |
+| `ge-ms-migration-planner` | Planejador de Migração | `assess-route`, `map-content`, `plan-units`, `derive-criteria` | `*plan` |
 | Líder da engine (`godot-gdscript-lead`, `gamemaker-gml-lead`, `unity-csharp-lead`, `ue5-programmer-lead`) | Especialista de Destino | `port-unit`, `deliver-candidate` | `*implement` |
-| `gems-engine-specialist` | Especialista de Destino | `port-unit`, `deliver-candidate`, `consult-engine` | `*implement`, `*consult` (sem líder para a linguagem, ou questão da engine de origem) |
-| `gems-equivalence-verifier` | Verificador de Equivalência | `judge-equivalence` | `*verify` |
+| `ge-ms-engine-specialist` | Especialista de Destino | `port-unit`, `deliver-candidate`, `consult-engine` | `*implement`, `*consult` (sem líder para a linguagem, ou questão da engine de origem) |
+| `ge-ms-equivalence-verifier` | Verificador de Equivalência | `judge-equivalence` | `*verify` |
 
 Os comandos `*diagnose`, `*plan`, `*implement` e `*verify` do Orquestrador despacham para o papel dono; o Orquestrador não executa o trabalho dos outros papéis.
 
@@ -241,16 +241,16 @@ O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica 
 
 ### 7.1 Configuração (`*init`, Orquestrador)
 
-1. Confirma com o desenvolvedor caminho da origem, engines e versões, plataforma e perfil de validação → `_gems-output/migration-setup.json`.
+1. Confirma com o desenvolvedor caminho da origem, engines e versões, plataforma e perfil de validação → `_ge-ms-output/migration-setup.json`.
 2. Escreve `migration-environment.json` a partir do template e da orientação `environment` do perfil: ferramentas (executável, argumentos de versão) e checagens com `kind` `preflight`, `quick`, `smoke`, `build` e `test`.
-3. `gems env check` primeiro grava os arquivos de projeto que os comandos registrados exigem e que um projeto novo não tem, pelo adaptador da engine de destino, sem alterar os existentes (no Godot, os presets de `export_presets.cfg` que os comandos de exportação nomeiam). Depois localiza cada executável, confere versões, roda os preflights (por exemplo uma importação headless) e grava `environment-checked`, com logs em `environment-checks/`. Falhas aparecem aqui, com classe e resumo, antes de existir plano.
+3. `ge-ms env check` primeiro grava os arquivos de projeto que os comandos registrados exigem e que um projeto novo não tem, pelo adaptador da engine de destino, sem alterar os existentes (no Godot, os presets de `export_presets.cfg` que os comandos de exportação nomeiam). Depois localiza cada executável, confere versões, roda os preflights (por exemplo uma importação headless) e grava `environment-checked`, com logs em `environment-checks/`. Falhas aparecem aqui, com classe e resumo, antes de existir plano.
 
 ### 7.2 Diagnóstico (`*diagnose`, Analista de Origem)
 
-0. Se o GEMS não tem adaptador para a engine de origem, o Analista primeiro a descreve em `source-description.json` (capacidade `describe-source`, que o `gems next` indica). A varredura usa essa descrição, e o handoff é recusado sem ela, se ela mudou depois da varredura ou se uma extensão declarada não corresponde a nenhum arquivo.
-1. `gems source scan` calcula o hash de todo arquivo da origem, classifica o conteúdo autoral (assets, mapas, animações) e lista quem referencia cada item → `source-inventory.json`, evento `source-scanned`. Nenhum arquivo entra na conversa.
+0. Se o GE-MS não tem adaptador para a engine de origem, o Analista primeiro a descreve em `source-description.json` (capacidade `describe-source`, que o `ge-ms next` indica). A varredura usa essa descrição, e o handoff é recusado sem ela, se ela mudou depois da varredura ou se uma extensão declarada não corresponde a nenhum arquivo.
+1. `ge-ms source scan` calcula o hash de todo arquivo da origem, classifica o conteúdo autoral (assets, mapas, animações) e lista quem referencia cada item → `source-inventory.json`, evento `source-scanned`. Nenhum arquivo entra na conversa.
 2. O Analista lê os scripts e a configuração em escopo e escreve `migration-diagnosis.json`: revisão da origem, inventário de comportamentos, `excluded_content` (com motivo), cenários de referência, cobertura da rota e bloqueios.
-3. `gems handoff` / `gems advance --phase diagnosis`: o contrato exige ambiente aprovado, inventário, cenários e todo original coberto ou excluído com motivo.
+3. `ge-ms handoff` / `ge-ms advance --phase diagnosis`: o contrato exige ambiente aprovado, inventário, cenários e todo original coberto ou excluído com motivo.
 
 ### 7.3 Planejamento (`*plan`, Planejador; `*review` e `*approve`, Orquestrador)
 
@@ -261,9 +261,9 @@ O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica 
    - `content_mappings`: cada item do inventário em escopo com `copy`, `import` ou `adapt` e o destino;
    - `criteria` de equivalência, pelo menos um obrigatório;
    - `strategy` e `limitations`.
-2. `gems plan review` mostra o plano e o digest SHA-256; o Orquestrador apresenta no chat.
-3. O desenvolvedor responde explicitamente (por exemplo "Aprovo r1"); `gems approve --revision r1 --digest <sha> --actor <desenvolvedor>` grava `plan-approved` com o digest de cada unidade. Editar o plano depois exige nova revisão. Substituições e exclusões de conteúdo pedem `--accept-content-exceptions`.
-4. `gems advance --phase planning`.
+2. `ge-ms plan review` mostra o plano e o digest SHA-256; o Orquestrador apresenta no chat.
+3. O desenvolvedor responde explicitamente (por exemplo "Aprovo r1"); `ge-ms approve --revision r1 --digest <sha> --actor <desenvolvedor>` grava `plan-approved` com o digest de cada unidade. Editar o plano depois exige nova revisão. Substituições e exclusões de conteúdo pedem `--accept-content-exceptions`.
+4. `ge-ms advance --phase planning`.
 
 ### 7.4 Implementação (`*implement`, líder da engine)
 
@@ -271,71 +271,71 @@ O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica 
 sequenceDiagram
   participant O as Orquestrador
   participant L as Líder da engine
-  participant G as CLI gems
+  participant G as CLI ge-ms
   participant D as Desenvolvedor
-  O->>G: gems next
+  O->>G: ge-ms next
   O->>L: unidade pronta, revisão, caminhos
-  L->>G: gems attempt start --unit U
-  L->>G: gems assets transfer
+  L->>G: ge-ms attempt start --unit U
+  L->>G: ge-ms assets transfer
   L->>L: porta o código com anotações src:
-  L->>G: gems check quick (até zerar erros)
+  L->>G: ge-ms check quick (até zerar erros)
   opt unidade jogável
-    L->>G: gems attempt run --check smoke
+    L->>G: ge-ms attempt run --check smoke
   end
-  L->>G: gems attempt finish
+  L->>G: ge-ms attempt finish
   Note over G: recusa se quick falha, se há mídia nova<br/>ou se o smoke é de arquivos antigos
-  O->>G: gems next (unidade final)
+  O->>G: ge-ms next (unidade final)
   O->>D: comandos de build e teste
   D-->>O: aprova
-  O->>G: gems attempt approve-validation
-  L->>G: gems attempt run --check build / test
-  L->>G: gems attempt finish
+  O->>G: ge-ms attempt approve-validation
+  L->>G: ge-ms attempt run --check build / test
+  L->>G: ge-ms attempt finish
 ```
 
 Por unidade:
 
-1. `gems attempt start --unit <id> --actor <líder>` registra a tentativa e os arquivos planejados **antes** de qualquer edição.
-2. `gems assets transfer` copia os originais mapeados byte a byte (`copy` e `import` do mesmo formato), escreve os `.meta` do Unity com GUID estável e prepara `unreal-import.py` para o Unreal. Mapeamentos `adapt` ficam com o líder.
+1. `ge-ms attempt start --unit <id> --actor <líder>` registra a tentativa e os arquivos planejados **antes** de qualquer edição.
+2. `ge-ms assets transfer` copia os originais mapeados byte a byte (`copy` e `import` do mesmo formato), escreve os `.meta` do Unity com GUID estável e prepara `unreal-import.py` para o Unreal. Mapeamentos `adapt` ficam com o líder.
 3. O líder porta scripts e cenas pela receita e anota cada função ou evento portado com a origem (`src: objects/obj_snake/Step_0.gml`).
-4. `gems check quick` roda as checagens estáticas da engine nos arquivos da tentativa (referências `res://`, registros `.yy`/`.yyp` e `eventList`, `.meta` e GUIDs, módulos do `.uproject`, JSON) e os comandos `quick` do ambiente, com cache por conteúdo.
-5. Nas engines que mantêm um registro de projeto, `gems project register` registra o que é novo. Hoje só o GameMaker tem: recursos no `.yyp` e eventos na `eventList`, copiando uma entrada que o projeto já tem. Nas outras engines o comando informa que não há o que registrar.
-6. Na unidade jogável, `gems attempt run <id> --check <smoke>` roda o smoke sem aprovação, até `smoke_budget` vezes.
-7. O líder escreve `attempts/<id>.json` e roda `gems attempt finish <id>`. O CLI recusa a unidade se a checagem rápida falha, se há mídia nova (nem original, nem do template) ou se o smoke não cobre os arquivos atuais.
+4. `ge-ms check quick` roda as checagens estáticas da engine nos arquivos da tentativa (referências `res://`, registros `.yy`/`.yyp` e `eventList`, `.meta` e GUIDs, módulos do `.uproject`, JSON) e os comandos `quick` do ambiente, com cache por conteúdo.
+5. Nas engines que mantêm um registro de projeto, `ge-ms project register` registra o que é novo. Hoje só o GameMaker tem: recursos no `.yyp` e eventos na `eventList`, copiando uma entrada que o projeto já tem. Nas outras engines o comando informa que não há o que registrar.
+6. Na unidade jogável, `ge-ms attempt run <id> --check <smoke>` roda o smoke sem aprovação, até `smoke_budget` vezes.
+7. O líder escreve `attempts/<id>.json` e roda `ge-ms attempt finish <id>`. O CLI recusa a unidade se a checagem rápida falha, se há mídia nova (nem original, nem do template) ou se o smoke não cobre os arquivos atuais.
 
 Na unidade final:
 
-1. `gems attempt review-validation <id>` mostra os comandos resolvidos de build e teste e o digest da aprovação.
-2. O desenvolvedor aprova no chat; `gems attempt approve-validation <id> --digest <sha>` vincula a aprovação à tentativa, ao plano e aos hashes do candidato.
-3. `gems attempt run <id> --check <build>` e depois `--check <test>`; cada execução registra resultado, classe da falha, assinatura e resumo do log (`technical-checks/`).
-4. `gems attempt finish <id>`.
+1. `ge-ms attempt review-validation <id>` mostra os comandos resolvidos de build e teste e o digest da aprovação.
+2. O desenvolvedor aprova no chat; `ge-ms attempt approve-validation <id> --digest <sha>` vincula a aprovação à tentativa, ao plano e aos hashes do candidato.
+3. `ge-ms attempt run <id> --check <build>` e depois `--check <test>`; cada execução registra resultado, classe da falha, assinatura e resumo do log (`technical-checks/`).
+4. `ge-ms attempt finish <id>`.
 
 **Quando algo falha:**
 
-| Situação | O que o GEMS faz | Saída |
+| Situação | O que o GE-MS faz | Saída |
 | --- | --- | --- |
-| Falha de classe `environment` (executável ausente, template, SDK) | Fecha a tentativa com `environment_block` e recusa replanejamento | Corrigir a máquina ou o registro, `gems env check`, nova tentativa; o plano continua aprovado |
+| Falha de classe `environment` (executável ausente, template, SDK) | Fecha a tentativa com `environment_block` e recusa replanejamento | Corrigir a máquina ou o registro, `ge-ms env check`, nova tentativa; o plano continua aprovado |
 | Falha `import`, `compile` ou `test` | O líder decide `autofix` (corrige na unidade) ou `replan` | Nova tentativa, ou pedido de replanejamento |
-| Mesma assinatura depois de uma correção (ou de um `gems env check` aprovado, numa falha de ambiente), ou 3 tentativas sem sucesso | `repair_block` | O desenvolvedor autoriza (`gems attempt allow-retry`) ou replaneja |
-| Plano errado | `gems replan --reason` volta ao planejamento (ou ao diagnóstico, se as entradas mudaram) | Unidades com definição e origem inalteradas mantêm as tentativas aprovadas (`carried_units`); mudança em script ou configuração da origem refaz todas, e em um asset, as que o mapeiam e as que dependem delas; acima de `max_replans` exige `--override-budget` |
-| Critério obrigatório reprovado na verificação | `gems verification submit` abre um pedido de replanejamento com as notas do Verificador | Com o acordo do desenvolvedor, `gems replan`; o Planejador lê o parecer e escreve uma nova revisão. O CLI recusa a que mantém todas as unidades e o critério reprovado como estavam |
-| Sessão interrompida | `gems resume` mostra a tentativa aberta e os arquivos alterados | Continuar, ou `gems attempt abandon <id> --reason` (com `--reconciled` depois de revisar arquivos parciais) |
+| Mesma assinatura depois de uma correção (ou de um `ge-ms env check` aprovado, numa falha de ambiente), ou 3 tentativas sem sucesso | `repair_block` | O desenvolvedor autoriza (`ge-ms attempt allow-retry`) ou replaneja |
+| Plano errado | `ge-ms replan --reason` volta ao planejamento (ou ao diagnóstico, se as entradas mudaram) | Unidades com definição e origem inalteradas mantêm as tentativas aprovadas (`carried_units`); mudança em script ou configuração da origem refaz todas, e em um asset, as que o mapeiam e as que dependem delas; acima de `max_replans` exige `--override-budget` |
+| Critério obrigatório reprovado na verificação | `ge-ms verification submit` abre um pedido de replanejamento com as notas do Verificador | Com o acordo do desenvolvedor, `ge-ms replan`; o Planejador lê o parecer e escreve uma nova revisão. O CLI recusa a que mantém todas as unidades e o critério reprovado como estavam |
+| Sessão interrompida | `ge-ms resume` mostra a tentativa aberta e os arquivos alterados | Continuar, ou `ge-ms attempt abandon <id> --reason` (com `--reconciled` depois de revisar arquivos parciais) |
 
-Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas e grava `content_report` (com o ARR) e `coverage_report`.
+Ao fim, `ge-ms advance --phase implementation` exige todas as unidades aprovadas e grava `content_report` (com o ARR) e `coverage_report`.
 
 ### 7.5 Verificação (`*verify`, Verificador)
 
 1. O Verificador, um papel separado do implementador, avalia cada critério no candidato atual, reaproveitando evidência compatível, e escreve `migration-verification.json` com resultado, evidência e notas por critério.
-2. `gems evidence bundle <id>` indexa os arquivos de uma execução para vários critérios.
-3. `gems verification submit --actor gems-equivalence-verifier` registra o relatório para o candidato exato. Um critério obrigatório reprovado abre o pedido de replanejamento (§7.4); um inconclusivo continua com o Verificador.
-4. `gems advance --phase verification` → `complete`.
+2. `ge-ms evidence bundle <id>` indexa os arquivos de uma execução para vários critérios.
+3. `ge-ms verification submit --actor ge-ms-equivalence-verifier` registra o relatório para o candidato exato. Um critério obrigatório reprovado abre o pedido de replanejamento (§7.4); um inconclusivo continua com o Verificador.
+4. `ge-ms advance --phase verification` → `complete`.
 
-## 8. Arquivos em `_gems-output/`
+## 8. Arquivos em `_ge-ms-output/`
 
 | Arquivo | Quem escreve | Conteúdo |
 | --- | --- | --- |
 | `migration-setup.json` | Orquestrador | Origem, engines, versões, plataforma, perfil |
 | `migration-environment.json` | Orquestrador | Ferramentas e checagens desta máquina |
-| `environment-checks/` | CLI | Logs de `gems env check` |
+| `environment-checks/` | CLI | Logs de `ge-ms env check` |
 | `source-description.json` | Analista | Descrição de uma engine de origem sem adaptador: linguagens, padrões de conteúdo e de referência |
 | `source-inventory.json` | CLI | Hashes, conteúdo autoral e referências da origem |
 | `route-mapping.md` | Planejador | Mapeamento de uma rota sem receita, aprovado com o plano |
@@ -357,8 +357,8 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 
 | Comando | Papel | O que faz |
 | --- | --- | --- |
-| `*next` | Orquestrador | Roda `gems next` e despacha a próxima ação |
-| `*init` | Orquestrador | Setup, registro de ambiente e `gems env check` |
+| `*next` | Orquestrador | Roda `ge-ms next` e despacha a próxima ação |
+| `*init` | Orquestrador | Setup, registro de ambiente e `ge-ms env check` |
 | `*diagnose` | Analista de Origem | Inventário e diagnóstico |
 | `*plan` | Planejador | Plano versionado |
 | `*review` / `*approve` | Orquestrador | Mostra o plano no chat / grava a aprovação explícita |
@@ -368,7 +368,7 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 | `*handoff`, `*status`, `*resume` | Orquestrador | Transição, situação e retomada |
 | `*consult` | Consultor ou Especialista de Engine | Pergunta delimitada sobre a engine |
 
-### 9.2 CLI (`gems`, na raiz do destino)
+### 9.2 CLI (`ge-ms`, na raiz do destino)
 
 | Grupo | Comando | Efeito |
 | --- | --- | --- |
@@ -403,7 +403,7 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 
 | Módulo | Responsabilidade | Funções e classes |
 | --- | --- | --- |
-| `cli/commands/gems-migration.js` | Liga cada comando a um método de `Migration` e formata a saída | definição dos comandos com `commander` |
+| `cli/commands/ge-ms-migration.js` | Liga cada comando a um método de `Migration` e formata a saída | definição dos comandos com `commander` |
 | `migration.js` | Todos os comandos de migração | `Migration.load`, `status`, `next`, `checkEnvironment`, `scanSource`, `transferAssets`, `registerProject`, `quickCheck`, `contentCheck`, `coverageCheck`, `reviewPlan`, `approve`, `replan`, `start`, `reviewValidation`, `approveValidation`, `runCheck` (com `runSmoke` e `executeRun`), `finish`, `submitVerification`, `resume`, `abandon`, `allowRetry`, `advance`, `handoff`, `validate` |
 | `migration-contracts.js` | Contratos e regras dos registros | `MigrationContracts.check`, `diagnosis`, `plan`, `implementation`, `verification`, `contentReport`, `coverageReport`; `handoffs`, `unitDigests`, `passedAttempts`, `unitScope` |
 | `migration-state.js` | Histórico de eventos | `MigrationState.current`, `history`, `initialize`, `commit` |
@@ -433,14 +433,14 @@ Ao fim, `gems advance --phase implementation` exige todas as unidades aprovadas 
 
 | Nível | Quando | O que roda | Aprovação |
 | --- | --- | --- | --- |
-| Ambiente | Configuração e diagnóstico | `gems env check`: executáveis, versões, preflights | Nenhuma |
+| Ambiente | Configuração e diagnóstico | `ge-ms env check`: executáveis, versões, preflights | Nenhuma |
 | Rápida | Depois de cada edição e dentro de `attempt finish` | Checagens estáticas + comandos `quick`, com cache | Nenhuma |
 | Smoke | Unidade jogável | Comando `smoke` por `attempt run`, até `smoke_budget` | Nenhuma |
 | Build e teste | Unidade final | Comandos `build` e `test` por `attempt run` | Desenvolvedor |
 
 ## 12. Pesquisa
 
-`research/` não faz parte do pacote npm. O [harness](../research/harness/README.md) instala uma versão do GEMS, roda a migração com um agente (Codex, Claude Code ou o agente roteirizado) e um desenvolvedor roteirizado, e mede tokens, turnos, replanejamentos, conteúdo e concordância com o oráculo de estado, de fora do GEMS. `matrix`, `schedule`, `campaign`, `analyze`, `failures`, `kappa` e `oracle` implementam o [protocolo experimental](../research/protocolo-experimental.md).
+`research/` não faz parte do pacote npm. O [harness](../research/harness/README.md) instala uma versão do GE-MS, roda a migração com um agente (Codex, Claude Code ou o agente roteirizado) e um desenvolvedor roteirizado, e mede tokens, turnos, replanejamentos, conteúdo e concordância com o oráculo de estado, de fora do GE-MS. `matrix`, `schedule`, `campaign`, `analyze`, `failures`, `kappa` e `oracle` implementam o [protocolo experimental](../research/protocolo-experimental.md).
 
 ## 13. Limites atuais
 

@@ -4,10 +4,10 @@ import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import zlib from 'node:zlib';
-import { claudeUsage } from '../../src/gems/assistants/claude-usage.js';
-import { codexUsage } from '../../src/gems/assistants/codex-usage.js';
-import { readLogText } from '../../src/gems/session-logs.js';
-import { totalUsage } from '../../src/gems/usage-counters.js';
+import { claudeUsage } from '../../src/ge-ms/assistants/claude-usage.js';
+import { codexUsage } from '../../src/ge-ms/assistants/codex-usage.js';
+import { readLogText } from '../../src/ge-ms/session-logs.js';
+import { totalUsage } from '../../src/ge-ms/usage-counters.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 const lines = events => events.map(event => JSON.stringify(event)).join('\n');
@@ -73,7 +73,7 @@ test('reads Claude Code transcripts once per response, with subagents and thinki
     await assert.rejects(claudeUsage.readSamples(file, target, '11111111-2222-3333-4444-555555555555', ranges), /does not match/);
     await assert.rejects(claudeUsage.collect('-', { source: 'claude-session', from: '2026-12-05T10:00:00Z', to: '2026-12-05T10:01:00Z', projectRoot: target }), /transcript file/);
     await withEnv('CLAUDE_CODE_SESSION_ID', session.toUpperCase(), () => assert.equal(claudeUsage.currentSession(), session));
-  }, 'gems-claude-usage');
+  }, 'ge-ms-claude-usage');
 });
 
 const codexTotals = (input, output) => ({ input_tokens: input, cached_input_tokens: 0, output_tokens: output, reasoning_output_tokens: 0, cache_write_input_tokens: 0 });
@@ -130,7 +130,7 @@ test('counts a Codex session\'s first turn and only a subagent\'s own usage, and
         assert.equal(totalUsage(ranges[0].samples).total_tokens, 77);
       });
     }
-  }, 'gems-codex-usage');
+  }, 'ge-ms-codex-usage');
 });
 
 test('explains how to read a compressed log when neither Node.js nor the system can decompress it', async () => {
@@ -141,5 +141,5 @@ test('explains how to read a compressed log when neither Node.js nor the system 
     const file = join(path, 'rollout.jsonl.zst');
     await writeFile(file, 'not really compressed');
     await assert.rejects(readLogText(file), /Node\.js 22\.15 or newer, or install the zstd command/);
-  }, 'gems-zstd-missing');
+  }, 'ge-ms-zstd-missing');
 });

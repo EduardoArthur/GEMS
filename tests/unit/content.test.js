@@ -3,12 +3,12 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { contentReport, scanSource, transferContent } from '../../src/gems/content.js';
+import { contentReport, scanSource, transferContent } from '../../src/ge-ms/content.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const artifactsAt = root => ({
-  projectRoot: root, outputRoot: join(root, '_gems-output'),
+  projectRoot: root, outputRoot: join(root, '_ge-ms-output'),
   destinationPath: name => join(root, name)
 });
 
@@ -38,7 +38,7 @@ test('inventories GameMaker sprites, rooms and sounds with their references', as
     assert.equal(inventory.files['.git/HEAD'], undefined);
     assert.deepEqual(inventory.scripts, ['objects/obj_p/Step_0.gml']);
     assert.equal((await scanSource(path, 'gamemaker-2026')).source_revision, inventory.source_revision);
-  }, 'gems-scan-gm');
+  }, 'ge-ms-scan-gm');
 });
 
 test('classifies Godot tile maps and sprite frames and follows res:// references', async () => {
@@ -51,7 +51,7 @@ test('classifies Godot tile maps and sprite frames and follows res:// references
     });
     const kinds = Object.fromEntries((await scanSource(path, 'godot-4')).authored_content.map(item => [item.path, [item.kind, item.used]]));
     assert.deepEqual(kinds, { 'anim/run.tres': ['animation', true], 'art/tiles.png': ['asset', true], 'levels/one.tscn': ['map', false] });
-  }, 'gems-scan-godot');
+  }, 'ge-ms-scan-godot');
 });
 
 test('reports new media and unused originals in a Godot destination', async () => {
@@ -62,7 +62,7 @@ test('reports new media and unused originals in a Godot destination', async () =
       'assets/food.png': 'food',
       'assets/drawn.png': 'made by the agent',
       'scenes/main.tscn': '[ext_resource type="Texture2D" path="res://assets/hero.png" id="1"]\n[ext_resource type="Texture2D" path="res://assets/drawn.png" id="2"]\n',
-      '_gems-output/evidence.png': 'evidence is not game content'
+      '_ge-ms-output/evidence.png': 'evidence is not game content'
     });
     const authored = [
       { id: 'hero', path: 'art/hero.png', sha256: sha('hero') },
@@ -82,7 +82,7 @@ test('reports new media and unused originals in a Godot destination', async () =
     assert.deepEqual(report.unbound_targets, ['assets/food.png']);
     assert.deepEqual(report.missing_targets, ['assets/music.ogg']);
     assert.deepEqual([report.bound, report.in_scope, report.arr], [1, 3, 1 / 3]);
-  }, 'gems-content-godot');
+  }, 'ge-ms-content-godot');
 });
 
 test('skips only the generated folders of the project\'s own engine, where that engine writes them', async () => {
@@ -100,7 +100,7 @@ test('skips only the generated folders of the project\'s own engine, where that 
     assert.deepEqual(await invented('unreal-5'), ['.godot/imported.png', 'Library/cache.png', ...always].sort());
     assert.ok('Saved/drawn.png' in (await scanSource(path, 'godot-4')).files);
     assert.ok(!('Saved/drawn.png' in (await scanSource(path, 'unreal-5')).files));
-  }, 'gems-content-folders');
+  }, 'ge-ms-content-folders');
 });
 
 test('checks Unity bindings through .meta GUIDs and Unreal as unknown', async () => {
@@ -120,7 +120,7 @@ test('checks Unity bindings through .meta GUIDs and Unreal as unknown', async ()
     // An engine without a reference graph cannot tell an unused original from a used one.
     const other = await contentReport({ artifacts: artifactsAt(path), engineId: 'other-engine', authored, mappings, baseline: {} });
     assert.deepEqual([other.unknown_binding, other.unbound, other.arr], [2, 0, 1]);
-  }, 'gems-content-unity');
+  }, 'ge-ms-content-unity');
 });
 
 test('transfers originals, writes Unity metadata and stages Unreal imports', async () => {
@@ -128,7 +128,7 @@ test('transfers originals, writes Unity metadata and stages Unreal imports', asy
     const source = join(path, 'source');
     const destination = join(path, 'destination');
     await writeFiles(source, { 'art/hero.png': 'hero', 'audio/theme.wav': 'theme', 'levels/one.json': '{}' });
-    await mkdir(join(destination, '_gems-output'), { recursive: true });
+    await mkdir(join(destination, '_ge-ms-output'), { recursive: true });
     const originals = new Map([
       ['hero', { id: 'hero', path: 'art/hero.png', sha256: sha('hero') }],
       ['theme', { id: 'theme', path: 'audio/theme.wav', sha256: sha('theme') }],
@@ -155,9 +155,9 @@ test('transfers originals, writes Unity metadata and stages Unreal imports', asy
       mappings: [{ source_id: 'theme', target: 'Content/Audio/Theme.uasset', mode: 'import' }]
     });
     assert.equal(unreal.items[0].result, 'staged-for-import');
-    const script = await readFile(join(destination, '_gems-output', unreal.import_script), 'utf8');
+    const script = await readFile(join(destination, '_ge-ms-output', unreal.import_script), 'utf8');
     assert.match(script, /task\.destination_path = "\/Game\/Audio"/);
     assert.match(script, /task\.destination_name = "Theme"/);
     assert.match(script, /import_asset_tasks\(tasks\)/);
-  }, 'gems-transfer');
+  }, 'ge-ms-transfer');
 });

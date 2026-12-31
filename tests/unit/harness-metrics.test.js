@@ -3,14 +3,15 @@ import { copyFile, mkdir, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import zlib from 'node:zlib';
-import { compareManifests, contentMetrics, summarizeHistory, summarizeTurns, sweepClaudeSessions, sweepCodexSessions } from '../../research/harness/lib/metrics.js';
+import { prepareGems } from '../../research/harness/lib/ge-ms-version.js';
+import { compareManifests, contentMetrics, readHistory, summarizeHistory, summarizeTurns, sweepClaudeSessions, sweepCodexSessions } from '../../research/harness/lib/metrics.js';
 import { quantile, wilson } from '../../research/harness/lib/report.js';
 import { hashTree, targetCaches } from '../../research/harness/lib/workspace.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const at = seconds => new Date(Date.UTC(2026, 11, 4, 12, 0, seconds)).toISOString();
 
-test('derives process measures from the GEMS history', () => {
+test('derives process measures from the GE-MS history', () => {
   const entries = [
     { type: 'initialized', timestamp: at(0), phase: 'diagnosis', state: { phase: 'diagnosis' } },
     { type: 'phase-advanced', timestamp: at(10), phase: 'diagnosis', state: { phase: 'planning' } },
@@ -69,12 +70,22 @@ const codexTotals = (input, cached, output, reasoning) => ({
   cache_write_input_tokens: 0, total_tokens: input + output
 });
 
+test('runs and reads the builds from before the rename to GE-MS', async () => {
+  await withSandbox(async ({ path }) => {
+    await writeFiles(path, { 'bin/gems.js': '', 'node_modules/.keep': '', 'target/_gems/_state/history/000000000001.json': '{"type":"initialized"}' });
+    assert.equal((await prepareGems({ path })).entry, join(path, 'bin', 'gems.js'));
+    assert.deepEqual(await readHistory(join(path, 'target')), [{ type: 'initialized' }]);
+    await writeFiles(path, { 'bin/ge-ms.js': '' });
+    assert.equal((await prepareGems({ path })).entry, join(path, 'bin', 'ge-ms.js'));
+  }, 'ge-ms-harness-old-build');
+});
+
 test('leaves out of the destination only the caches of its own engine', async () => {
   await withSandbox(async ({ path }) => {
-    await writeFiles(path, { '.godot/a.png': 'a', 'Saved/drawn.png': 'b', 'Library/c.png': 'c', '_gems/d.png': 'd' });
+    await writeFiles(path, { '.godot/a.png': 'a', 'Saved/drawn.png': 'b', 'Library/c.png': 'c', '_ge-ms/d.png': 'd', '_gems/e.png': 'e' });
     assert.deepEqual(Object.keys(await hashTree(path, targetCaches('godot-4'))), ['Library/c.png', 'Saved/drawn.png']);
     assert.deepEqual(Object.keys(await hashTree(path, targetCaches('unreal-5'))), ['.godot/a.png', 'Library/c.png']);
-  }, 'gems-harness-caches');
+  }, 'ge-ms-harness-caches');
 });
 
 test('sweeps the Codex sessions of the run, counting a subagent\'s inherited context once', async () => {
@@ -128,7 +139,7 @@ test('sweeps the Codex sessions of the run, counting a subagent\'s inherited con
       assert.equal(archived.sessions.find(item => item.id === 'archived').usage.input_total, 50);
       assert.equal(archived.total_tokens, 1485);
     }
-  }, 'gems-harness-sweep');
+  }, 'ge-ms-harness-sweep');
 });
 
 test('sweeps the Claude Code transcripts of the run with their subagents, counting each response once', async () => {
@@ -167,7 +178,7 @@ test('sweeps the Claude Code transcripts of the run with their subagents, counti
     assert.deepEqual(result.sessions.map(item => [item.id, item.subagents, item.responses]), [[session, 1, 3]]);
     assert.deepEqual(result.usage, { input_total: 3023, input_cached: 2700, input_cache_write: 300, output: 120, reasoning: 30 });
     assert.equal(result.total_tokens, 3143);
-  }, 'gems-harness-claude-sweep');
+  }, 'ge-ms-harness-claude-sweep');
 });
 
 test('computes quantiles and Wilson intervals for the report', () => {
