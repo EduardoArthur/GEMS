@@ -1,5 +1,5 @@
 import { basename, dirname, extname, join, posix } from 'node:path';
-import { exists, readText } from '../../project-files.js';
+import { exists, readText } from '../../shared/project-files.js';
 
 /** `Content/Audio/music.uasset` → package `/Game/Audio`, asset `music`. */
 function packageOf(target) {

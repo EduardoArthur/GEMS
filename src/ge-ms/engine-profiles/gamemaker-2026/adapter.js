@@ -1,6 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { addReference, listFiles, missingReferences, readText } from '../../project-files.js';
+import { addReference, listFiles, missingReferences, readText } from '../../shared/project-files.js';
 import { objectEvents, parseLenientJson, registerProject, resourceFolders } from './project-records.js';
 
 /** `objects/<object>/<Event>_<n>.gml`: the file is the event handler. */

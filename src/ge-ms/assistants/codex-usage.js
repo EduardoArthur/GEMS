@@ -2,11 +2,11 @@ import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import { text as streamText } from 'node:stream/consumers';
-import { sha256 } from '../project-files.js';
+import { sha256 } from '../shared/project-files.js';
 import {
   assignReadings, directoryEntries, logLines, parseWindow, readLogEvents, readLogText, retrospectiveUsage, sessionFromEnvironment, uuid, validSession
-} from '../session-logs.js';
-import { delta, hasUsage, readCounters, totalUsage } from '../usage-counters.js';
+} from '../usage/session-logs.js';
+import { delta, hasUsage, readCounters, totalUsage } from '../usage/usage-counters.js';
 
 /**
  * Token usage from Codex. Codex records each chat (thread) in a session log under

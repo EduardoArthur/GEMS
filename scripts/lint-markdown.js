@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listFiles } from '../src/ge-ms/project-files.js';
+import { listFiles } from '../src/ge-ms/shared/project-files.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const files = (await Promise.all(['src', 'docs'].map(folder => listFiles(root, join(root, folder), name => name.endsWith('.md'))))).flat();

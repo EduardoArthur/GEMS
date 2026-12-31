@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import { extensionOf, languages } from './languages.js';
-import { addReference, globToRegExp } from './project-files.js';
+import { addReference, globToRegExp } from '../shared/project-files.js';
 
 /**
  * A source engine GE-MS has no adapter for is described once, as data, in the output folder: which files are

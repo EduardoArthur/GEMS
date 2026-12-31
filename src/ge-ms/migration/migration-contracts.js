@@ -1,14 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { contentReport, contentSummary, inventoryFile } from './content.js';
-import { coverageReport, coverageSummary, destinationAnnotations, sourceSymbols } from './coverage.js';
-import { engineAdapter, engineAdapters } from './engine-adapters.js';
-import { resolveCheck } from './environment.js';
-import { extensionOf } from './languages.js';
-import { exists, sha256, toPosix } from './project-files.js';
-import { describedAdapter, sourceDescriptionFile } from './source-description.js';
-import { technicalKinds } from './technical-checks.js';
+import { contentReport, contentSummary, inventoryFile } from '../content/content.js';
+import { coverageReport, coverageSummary, destinationAnnotations, sourceSymbols } from '../content/coverage.js';
+import { engineAdapter, engineAdapters } from '../engine-adapters.js';
+import { resolveCheck } from '../checks/environment.js';
+import { extensionOf } from '../content/languages.js';
+import { exists, sha256, toPosix } from '../shared/project-files.js';
+import { describedAdapter, sourceDescriptionFile } from '../content/source-description.js';
+import { technicalKinds } from '../checks/technical-checks.js';
 
 export const handoffs = {
   diagnosis: {

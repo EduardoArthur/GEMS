@@ -72,7 +72,7 @@ GEMS/
 ├── tools/
 │   ├── installer/   # Agent compilation, file operations, and IDE integration
 │   └── validator/   # Agent, workflow, profile, and artifact schemas
-├── research/        # Experiment harness, protocol and ablation specifications
+├── research/        # Experiment harness, protocol and specifications
 ├── scripts/         # Test runner, Markdown lint and schema validation
 ├── docs/            # Documentation
 └── tests/           # Unit, integration, package and harness tests

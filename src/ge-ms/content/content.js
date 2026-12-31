@@ -1,8 +1,8 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, join, relative } from 'node:path';
-import { engineAdapter, projectSkip } from './engine-adapters.js';
+import { engineAdapter, projectSkip } from '../engine-adapters.js';
 import { isScript } from './languages.js';
-import { exists, fileDigest, listFiles, sha256, toPosix } from './project-files.js';
+import { exists, fileDigest, listFiles, sha256, toPosix } from '../shared/project-files.js';
 
 /**
  * Original content without the model: a deterministic inventory of the source, transfer of mapped files,

@@ -3,7 +3,6 @@ import { createReadStream } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import yaml from 'js-yaml';
-import { buildName } from './ge-ms-version.js';
 import { childEnvironment, mustRun, runProcess } from './process.js';
 
 const identity = ['-c', 'user.name=ge-ms-harness', '-c', 'user.email=harness@localhost', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false'];
@@ -13,11 +12,8 @@ const engineCaches = {
   'unreal-5': ['Intermediate', 'Saved', 'DerivedDataCache']
 };
 
-/** Folders a build installs into. Commits before the rename to GE-MS, and the runs recorded with them, use `_gems`. */
-export const installFolders = ['_ge-ms', '_gems'];
-
 /** Destination folders left out of the measures. Another engine's cache name is an ordinary folder there. */
-export const targetCaches = engine => ['.git', ...installFolders, ...(engineCaches[engine] ?? [])];
+export const targetCaches = engine => ['.git', '_ge-ms', ...(engineCaches[engine] ?? [])];
 
 const toPosix = path => path.split(sep).join('/');
 
@@ -93,7 +89,7 @@ export async function prepareWorkspace(spec, gemsBuild, runDirectory) {
   await writeFile(join(runDirectory, 'ge-ms-install.log'), `${install.stdout}\n${install.stderr}`);
   if (install.exitCode !== 0) throw new Error(`GE-MS install failed (${install.exitCode}). See ${join(runDirectory, 'ge-ms-install.log')}.`);
 
-  const configPath = join(targetDir, `_${buildName(gemsBuild.entry)}`, '_config', 'project-config.yaml');
+  const configPath = join(targetDir, '_ge-ms', '_config', 'project-config.yaml');
   const config = yaml.load(await readFile(configPath, 'utf8'));
   if (spec.install.communicationLanguage) {
     config.settings.communication_language = spec.install.communicationLanguage;
@@ -108,7 +104,7 @@ export async function prepareWorkspace(spec, gemsBuild, runDirectory) {
 export async function destinationDiff(targetDir, baseline, outputFolder) {
   await git(targetDir, ['add', '-A']);
   const { stdout } = await git(targetDir, [
-    'diff', '--cached', '--numstat', baseline, '--', '.', ...installFolders.map(folder => `:(exclude)${folder}`), `:(exclude)${outputFolder}`
+    'diff', '--cached', '--numstat', baseline, '--', '.', ':(exclude)_ge-ms', `:(exclude)${outputFolder}`
   ]);
   let insertions = 0;
   let deletions = 0;

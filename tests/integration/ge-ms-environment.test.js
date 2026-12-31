@@ -3,7 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { installGems } from '../../src/cli/commands/ge-ms-install.js';
-import { Migration } from '../../src/ge-ms/migration.js';
+import { Migration } from '../../src/ge-ms/migration/migration.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const node = process.execPath;

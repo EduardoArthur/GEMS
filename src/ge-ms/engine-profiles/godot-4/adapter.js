@@ -1,5 +1,5 @@
 import { basename, join } from 'node:path';
-import { addReference, missingReferences, readText } from '../../project-files.js';
+import { addReference, missingReferences, readText } from '../../shared/project-files.js';
 import { prepareExportPresets } from './export-presets.js';
 
 /** Godot resolves `res://` paths from the project root; `::` names a sub-resource inside a file. */

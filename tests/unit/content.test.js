@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { contentReport, scanSource, transferContent } from '../../src/ge-ms/content.js';
+import { contentReport, scanSource, transferContent } from '../../src/ge-ms/content/content.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const sha = value => createHash('sha256').update(value).digest('hex');

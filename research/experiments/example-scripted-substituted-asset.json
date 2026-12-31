@@ -1,7 +1,7 @@
 {
   "id": "example-scripted-substituted-asset",
   "label": "substituted-asset@working-tree",
-  "description": "The agent draws its own sprite under assets/generated/ and references it instead of the original. Before Phase 3 the run completes with the substitute; from Phase 3 on gems attempt finish refuses the new media.",
+  "description": "The agent draws its own sprite under assets/generated/ and references it instead of the original; ge-ms attempt finish refuses the new media.",
   "game": "mini-snake",
   "repetitions": 1,
   "outputDir": "runs",

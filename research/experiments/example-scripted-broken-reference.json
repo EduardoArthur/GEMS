@@ -1,7 +1,7 @@
 {
   "id": "example-scripted-broken-reference",
   "label": "broken-reference@working-tree",
-  "description": "The first scene references res://scripts/snak.gd, a typo. Before Phase 2 the error surfaces only in the final test; from Phase 2 on gems check quick reports it inside the unit.",
+  "description": "The first scene references res://scripts/snak.gd, a typo; ge-ms check quick reports it inside the unit.",
   "game": "mini-snake",
   "repetitions": 1,
   "outputDir": "runs",

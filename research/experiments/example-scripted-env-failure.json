@@ -1,7 +1,7 @@
 {
   "id": "example-scripted-env-failure",
   "label": "env-failure@working-tree",
-  "description": "The build executable does not exist. Before Phase 1 it sits in the plan and forces a replan (RC-1, RC-4, RC-5); from Phase 1 on it sits in migration-environment.json and gems env check catches it during setup.",
+  "description": "The build executable recorded in migration-environment.json does not exist; ge-ms env check catches it during setup.",
   "game": "mini-snake",
   "repetitions": 1,
   "outputDir": "runs",

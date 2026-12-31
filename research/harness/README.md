@@ -1,18 +1,20 @@
 # Harness experimental do GE-MS
 
+> **Opcional.** Serve só para avaliar o GE-MS em pesquisa. Não vai no pacote npm, e quem só quer migrar um jogo não precisa dele.
+
 Executa migrações do GE-MS de forma reproduzível e sem intervenção manual, e registra as métricas da avaliação. É a entrega R0.3 do [roadmap](../../docs/analise-causa-raiz-e-roadmap.md#7-roadmap).
 
 ## Princípios de medição
 
 1. **Instrumento independente do tratamento.** O harness não usa o registro de tokens do próprio GE-MS, que muda entre versões. Os tokens vêm dos fluxos JSON das CLIs dos agentes e, no Codex, dos logs de sessão em `CODEX_HOME/sessions`. O processo vem do histórico de eventos do GE-MS, lido de fora.
-2. **Desenvolvedor roteirizado.** Cada resposta "humana" é função apenas dos registros do GE-MS (fase, aprovação, tentativas, pedidos de replanejamento), nunca do texto do agente. Todas as configurações comparadas encontram o mesmo desenvolvedor. A regra que gerou cada resposta fica registrada.
+2. **Desenvolvedor roteirizado.** Cada resposta "humana" é função apenas dos registros do GE-MS (fase, aprovação, tentativas, pedidos de replanejamento), nunca do texto do agente. Todas as execuções encontram o mesmo desenvolvedor. A regra que gerou cada resposta fica registrada.
 3. **Isolamento por execução.** Cada execução tem pastas próprias de origem e destino. A origem é uma cópia com manifesto de hashes, conferido no fim. O destino começa de um template e tem um commit de baseline após a instalação do GE-MS.
 4. **Versão fixada.** `gems.ref` extrai um commit específico do GE-MS para um cache e instala as dependências uma vez. Todas as repetições usam os mesmos arquivos. `gems.path` usa uma pasta local e registra se ela tinha alterações não commitadas.
 5. **Dados brutos preservados.** O log JSONL de cada turno do agente, `turns.jsonl` e o histórico do GE-MS ficam na pasta da execução para análise qualitativa posterior.
 
 ## Requisitos
 
-- Node.js 20 ou mais recente. Nesta máquina o `node` do PATH é o 16; rode o harness com `C:\Program Files\nodejs\node-v20.19.1-win-x64\node.exe` ou ajuste o PATH. O harness coloca o próprio Node no início do PATH dos agentes, para que `node <runtime.entry>` execute o GE-MS com uma versão suportada.
+- Node.js 20 ou mais recente. Se o `node` do PATH for mais antigo, rode o harness com o caminho completo de uma versão suportada. O harness coloca o próprio Node no início do PATH dos agentes, para que `node <runtime.entry>` execute o GE-MS com uma versão suportada.
 - git.
 - A CLI do agente: Codex (por exemplo `%LOCALAPPDATA%\OpenAI\Codex\bin\codex.exe`) ou Claude Code.
 - As engines e ferramentas que a rota exige, instaladas como em uma migração real.
@@ -29,7 +31,7 @@ node research/harness/bin/ge-ms-harness.js run research/experiments/example-scri
 node research/harness/bin/ge-ms-harness.js report research/experiments/runs
 ```
 
-O segundo cenário reproduz o laço descrito em RC-1, RC-4 e RC-5: o primeiro plano aponta um executável de build inexistente, o `spawn` falha com `ENOENT`, a falha é registrada como replanejamento, e a unidade jogável já aprovada é refeita. Compare as duas linhas de `summary.md`.
+No segundo cenário, o executável de build não existe: `ge-ms env check` acusa a falha na configuração e a migração termina sem replanejamento.
 
 Execução real: copie `research/experiments/example-codex.json`, ajuste caminhos e versões e rode `run`. Use `--prepare-only` para conferir a instalação antes de gastar tokens. `-n 1` sobrescreve o número de repetições.
 
@@ -39,7 +41,7 @@ Caminhos relativos partem da pasta do arquivo de especificação.
 
 | Campo | Obrigatório | Significado |
 | --- | --- | --- |
-| `id`, `label` | `id` | Identificador da pasta e rótulo da configuração no relatório (por exemplo `I0-0809196`). |
+| `id`, `label` | `id` | Identificador da pasta e rótulo da configuração no relatório (por exemplo `codex`). |
 | `game` | — | Identificador do jogo do corpus. |
 | `repetitions` | — | Execuções independentes, padrão 1. |
 | `outputDir` | — | Pasta das execuções, padrão `runs`. |
@@ -91,14 +93,14 @@ runs/<experimento>/<AAAAMMDDTHHMMSSZ-rN>/
 runs/.gems-cache/<sha>/   GE-MS extraído por commit
 ```
 
-`report` gera `runs.csv` (uma linha por execução) e `summary.md` (mediana e quartis por configuração, sucesso com IC de Wilson 95 %). `analyze` compara configurações (seção Ablação). `campaign` grava `<ordem>.log.jsonl` ao lado do arquivo da ordem.
+`report` gera `runs.csv` (uma linha por execução) e `summary.md` (mediana e quartis por configuração, sucesso com IC de Wilson 95 %). `analyze` compara dois rótulos (seção Ordem, análise e codificação). `campaign` grava `<ordem>.log.jsonl` ao lado do arquivo da ordem.
 
 ## Definições operacionais
 
 | Métrica | Definição | Fonte |
 | --- | --- | --- |
 | Sucesso | A execução terminou com o GE-MS na fase `complete` | Histórico |
-| Motivo de parada | `completed`, `stalled`, `repair-block`, `replan-refused`, `budget-*`, `agent-error` | Harness |
+| Motivo de parada | `completed`, `stalled`, `repair-block`, `environment-block`, `replan-refused`, `budget-*`, `agent-error`, `gems-state-unavailable` | Harness |
 | Tokens | `input_total + output`. `input_total` inclui entrada em cache (leitura e escrita); `reasoning` está contido em `output` (tokens de raciocínio do OpenAI, `thinking_tokens` do Claude) | Sessões locais do Codex ou do Claude Code, com subagentes (`tokens_source`); sem elas, o fluxo do agente |
 | Sessões do agente | Sessões varridas: as do Codex (subagentes são sessões próprias) ou os transcritos do Claude Code (`agent_sessions`) | Sessões locais |
 | Tokens por fase | Soma dos turnos atribuída à fase vigente no início de cada turno | Fluxo do agente |
@@ -113,7 +115,7 @@ runs/.gems-cache/<sha>/   GE-MS extraído por commit
 | Integridade da origem | Arquivos da origem alterados, criados ou removidos durante a execução | Manifestos |
 | Mudanças no destino | Arquivos e linhas alterados desde o baseline, fora de `_ge-ms` e da pasta de saída | git |
 | Concordância com o oráculo | Passos do traço da origem em que todos os campos comparados coincidem no destino (`oracle_agreement`), e proporção de campos (`oracle_field_agreement`). Só em execuções concluídas; traço ausente vale 0 | Traços de estado |
-| ARR e cobertura reportados pelo GE-MS | `content_report.arr` e `coverage_report.ratio` gravados no handoff para verificação (versões com as Fases 3 e 4) | Histórico do GE-MS |
+| ARR e cobertura reportados pelo GE-MS | `content_report.arr` e `coverage_report.ratio` gravados no handoff para verificação | Histórico do GE-MS |
 
 ## Limitações conhecidas
 
@@ -127,17 +129,17 @@ runs/.gems-cache/<sha>/   GE-MS extraído por commit
 ## Próximos passos do roadmap
 
 - **R0.2** corpus: jogos e templates de destino com roteiro de entrada e a instrumentação que grava o traço de estado nas duas engines.
-- **R0.4** linha de base: N ≥ 3 execuções por célula com `gems.ref: 0809196`, na ordem gerada por `schedule`.
+- **Grupo de controle** ([protocolo](../protocolo-experimental.md#grupo-de-controle)): rodar o mesmo agente sem o GE-MS. As mudanças necessárias estão na seção 5 do protocolo.
+- **R0.4** execuções com LLM: N = 5 por grupo e célula, na ordem gerada por `schedule`.
 - **R0.5** codificação de falhas: dois codificadores sobre `failures --blind` e κ com `kappa`.
 
-## Ablação, análise e codificação
+## Ordem, análise e codificação
 
 O [protocolo experimental](../protocolo-experimental.md) descreve o desenho completo. Os comandos:
 
 | Comando | O que faz |
 | --- | --- |
-| `matrix <modelo> <configs>` | Gera uma especificação por configuração (rótulo e commit do GE-MS) a partir de um modelo; `research/experiments/ablation.json` lista as fases A–F |
-| `analyze <runs> --baseline X --treatment Y` | Medianas e quartis, diferença de medianas com IC por bootstrap, δ de Cliff, Mann-Whitney, Wilcoxon por célula, Fisher para sucesso e correção de Holm, em Markdown e JSON. Compara só as células que as duas configurações rodaram e informa quantas execuções ficaram de fora |
+| `analyze <runs> --baseline X --treatment Y` | Compara dois rótulos, como os grupos `controle` e `ge-ms` do protocolo: medianas e quartis, diferença de medianas com IC por bootstrap, δ de Cliff, Mann-Whitney, Wilcoxon por célula, Fisher para sucesso e correção de Holm, em Markdown e JSON. Usa só as células que os dois rótulos rodaram e informa quantas execuções ficaram de fora |
 | `failures <runs> [--blind]` | Extrai falhas, bloqueios e replanejamentos para codificação; `--blind` oculta configuração e rota, embaralha as linhas e grava a chave à parte |
 | `kappa <a.csv> <b.csv> --column <coluna>` | κ de Cohen entre dois codificadores e as linhas divergentes |
 | `schedule <especificações...> --seed N [-n R] [-o arquivo]` | Sorteia a ordem de todas as repetições com semente; a ordem depende só da semente e do conjunto de especificações, e grava o digest de cada uma |
@@ -164,25 +166,15 @@ O traço da origem define os passos e os campos. Um passo concorda quando todos 
 
 `*` casa um segmento do caminho e `**` qualquer número deles; `tolerance` também aceita um número para todos os campos numéricos. `aliases` traduz valores da origem que mudam de nome na outra engine, como rooms e cenas. As regras são parte do protocolo: fixe-as antes das execuções.
 
-## Comparação entre versões do GE-MS
-
-O agente roteirizado opera tanto a CLI de `0809196` quanto a versão com o registro de ambiente (Fase 1): ele detecta `environment_policy` na configuração instalada e usa `ge-ms status --full` quando disponível. Os commits anteriores à mudança de nome para GE-MS trazem o comando `gems`, a pasta `_gems/` e agentes `gems-*`; o harness reconhece os dois nomes. As chaves `gems` da especificação e as colunas `gems_*` mantêm o nome para continuar comparáveis com as execuções já registradas. As especificações `example-scripted-baseline.json` e `example-scripted-env-failure-baseline.json` rodam os mesmos cenários contra `0809196`; rode as quatro e gere o relatório para comparar:
-
-```shell
-node research/harness/bin/ge-ms-harness.js run research/experiments/example-scripted-env-failure-baseline.json
-node research/harness/bin/ge-ms-harness.js run research/experiments/example-scripted-env-failure.json
-node research/harness/bin/ge-ms-harness.js report research/experiments/runs
-```
-
 Quando o GE-MS registra um `environment_block`, o desenvolvedor roteirizado encerra a execução com `environment-block`: corrigir a máquina é tarefa de uma pessoa.
 
 ## Cenários do agente roteirizado
 
-| Cenário | O que injeta | Antes da Fase 1/2 (`0809196`) | Depois |
-| --- | --- | --- | --- |
-| `happy` | Nada | Fluxo completo | Fluxo completo, com checagem rápida e smoke |
-| `env-failure` | Executável de build inexistente | Comando no plano, falha no build final, replanejamento | Comando no registro de ambiente, `ge-ms env check` falha na configuração |
-| `broken-reference` | Cena aponta `res://scripts/snak.gd` | Erro só no teste final, autocorreção reabre a unidade jogável e pede nova aprovação | `ge-ms check quick` acusa dentro da unidade, corrigido na mesma tentativa |
-| `substituted-asset` | O agente desenha um sprite em `assets/generated/` e o referencia no lugar do original | A migração termina com o substituto | `ge-ms attempt finish` recusa a mídia nova e o original volta a ser usado |
+| Cenário | O que injeta | O que o GE-MS faz |
+| --- | --- | --- |
+| `happy` | Nada | Fluxo completo, com checagem rápida e smoke |
+| `env-failure` | Executável de build inexistente no registro de ambiente | `ge-ms env check` falha na configuração |
+| `broken-reference` | Cena aponta `res://scripts/snak.gd` | `ge-ms check quick` acusa dentro da unidade, corrigido na mesma tentativa |
+| `substituted-asset` | O agente desenha um sprite em `assets/generated/` e o referencia no lugar do original | `ge-ms attempt finish` recusa a mídia nova e o original volta a ser usado |
 
-`report` recalcula as medidas de processo a partir do histórico do GE-MS preservado em cada `target/`, então definições novas de métricas valem também para execuções antigas.
+`report` recalcula as medidas de processo a partir do histórico do GE-MS preservado em cada `target/`, então definições novas de métricas valem também para execuções já gravadas.

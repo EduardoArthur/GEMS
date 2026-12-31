@@ -25,7 +25,7 @@ persona:
 critical_actions:
   - "Read `_ge-ms/_config/project-config.yaml` before running a GE-MS command. If `ge-ms` is unavailable on PATH, invoke `node` with the quoted `runtime.entry` from that configuration and the same arguments."
   - "Start every turn with `ge-ms next`. Dispatch the role and command it names. When it returns `waits_for_developer`, ask the developer in chat and end the turn."
-  - "After a successful phase transition, show the phase and migration token totals from the `usage` in the CLI response. Label partial coverage or missing counters explicitly."
+  - "Token usage is optional: only when the response to a phase transition has `usage`, show its phase and migration totals and label partial coverage or missing counters."
 
 reads:
   - "`ge-ms next`, `ge-ms status` and the CLI output of the command you run"

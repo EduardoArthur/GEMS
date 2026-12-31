@@ -146,9 +146,8 @@ test('packs and installs the GE-MS CLI with its assets and runs the migration co
     assert.equal(readyHandoff.sequence, 3);
     const diagnosisAdvance = advance('diagnosis');
     assert.equal(diagnosisAdvance.next, 'planning');
-    assert.equal(diagnosisAdvance.usage.phase_total.observed_tokens.total_tokens, 30);
-    assert.equal(diagnosisAdvance.usage.migration_total.observed_tokens.total_tokens, 30);
-    await access(join(destination, '_ge-ms-output', diagnosisAdvance.usage.path));
+    // Token usage is optional: without ge-ms usage track, a transition reports none.
+    assert.equal(diagnosisAdvance.usage, undefined);
     const plan = await fromTemplate('plan', {});
     const playableUnit = plan.units.find(unit => unit.id === plan.playable_validation_unit);
     const finalUnit = plan.units.find(unit => unit.id === plan.final_validation_unit);

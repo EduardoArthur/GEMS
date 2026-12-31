@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nextAction } from '../../src/ge-ms/next-action.js';
+import { nextAction } from '../../src/ge-ms/migration/next-action.js';
 
 const lead = 'ge-ms-godot-gdscript-lead';
 const base = (state, extra = {}) => ({

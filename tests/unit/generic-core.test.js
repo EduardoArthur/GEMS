@@ -18,7 +18,7 @@ async function files(directory) {
   return entries.filter(entry => entry.isFile()).map(entry => relative(root, join(entry.parentPath ?? entry.path, entry.name)).split('\\').join('/'));
 }
 
-const owned = path => /^src\/ge-ms\/(?:engine-profiles\/[^/]+\/|assistants\/|assistants\.js$|languages\.js$|modules\/migration\/(?:knowledge|recipes)\/)/.test(path);
+const owned = path => /^src\/ge-ms\/(?:engine-profiles\/[^/]+\/|assistants\/|assistants\.js$|content\/languages\.js$|modules\/migration\/(?:knowledge|recipes)\/)/.test(path);
 
 test('keeps engine and assistant names out of the core code', async () => {
   const code = [...await files('src'), ...await files('tools/installer'), ...await files('tools/validator'), ...await files('bin')]

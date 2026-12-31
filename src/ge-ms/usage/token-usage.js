@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { assistant, usageReaders } from './assistants.js';
-import { publishRecord, recordDirectory } from './output-records.js';
+import { assistant, usageReaders } from '../assistants.js';
+import { publishRecord, recordDirectory } from '../shared/output-records.js';
 import { hasUsage, totalUsage } from './usage-counters.js';
 
 export const metricsDirectory = 'metrics';

@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { installGems } from '../../src/cli/commands/ge-ms-install.js';
-import { Migration } from '../../src/ge-ms/migration.js';
-import { renderPlanReview } from '../../src/ge-ms/plan-review.js';
-import { executeTechnicalCheck } from '../../src/ge-ms/technical-checks.js';
-import { bundleEvidence } from '../../src/ge-ms/evidence-runs.js';
+import { Migration } from '../../src/ge-ms/migration/migration.js';
+import { renderPlanReview } from '../../src/ge-ms/migration/plan-review.js';
+import { executeTechnicalCheck } from '../../src/ge-ms/checks/technical-checks.js';
+import { bundleEvidence } from '../../src/ge-ms/migration/evidence-runs.js';
 import { codexUsage } from '../../src/ge-ms/assistants/codex-usage.js';
-import { importUsage, readUsageRecords, summarizeUsageRecords } from '../../src/ge-ms/token-usage.js';
-import { checkpointUsage, migrationUsageReport, trackUsage } from '../../src/ge-ms/automatic-usage.js';
+import { importUsage, readUsageRecords, summarizeUsageRecords } from '../../src/ge-ms/usage/token-usage.js';
+import { autoTrackUsage, checkpointUsage, migrationUsageReport, trackUsage } from '../../src/ge-ms/usage/automatic-usage.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const node = process.execPath;
@@ -189,7 +189,7 @@ test('reads only the selected session interval and excludes overlapping imports'
   }, 'ge-ms-session-usage');
 });
 
-test('automatically counts only tracked Codex logs and their subagents, by phase and at a durable checkpoint', async () => {
+test('measures tokens only after usage track, counting tracked Codex logs and their subagents by phase', async () => {
   await withSandbox(async ({ path }) => {
     const { destination, migration: realMigration } = await fixture(path);
     const thread = '019ad000-abcd-7000-8000-0123456789ab';
@@ -216,7 +216,9 @@ test('automatically counts only tracked Codex logs and their subagents, by phase
       { type: 'event_msg', timestamp: '2026-11-29T15:00:25Z', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: 60, output_tokens: 12 } } } }
     ].map(JSON.stringify).join('\n'));
     const oldCodexHome = process.env.CODEX_HOME;
+    const oldThread = process.env.CODEX_THREAD_ID;
     process.env.CODEX_HOME = codexHome;
+    process.env.CODEX_THREAD_ID = child;
     try {
       const events = [
         { type: 'initialized', phase: 'diagnosis', timestamp: '2026-11-29T15:00:10Z', sequence: 1 },
@@ -226,6 +228,12 @@ test('automatically counts only tracked Codex logs and their subagents, by phase
         artifacts: realMigration.artifacts, history: async () => events,
         state: { current: async () => events.at(-1) }
       };
+      // The developer has not asked for token usage: a session of the configured assistant is neither read nor recorded.
+      const inCodex = { ...migration.artifacts, config: { ...migration.artifacts.config, settings: { ...migration.artifacts.config.settings, ide: 'codex' } } };
+      assert.equal(await autoTrackUsage(inCodex), undefined);
+      assert.equal(await checkpointUsage(migration, 'diagnosis'), undefined);
+      await assert.rejects(access(join(destination, '_ge-ms-output', 'metrics')), { code: 'ENOENT' });
+
       // The project is installed for manual loading, so the assistant is named explicitly.
       const track = () => trackUsage(migration.artifacts, { assistant: 'codex', session: thread });
       await Promise.all([track(), track()]);
@@ -242,8 +250,8 @@ test('automatically counts only tracked Codex logs and their subagents, by phase
       assert.equal(report.tracking.subagent_sessions, 1);
       assert.equal(report.by_phase.diagnosis, undefined);
 
-      // GE-MS also tracks the subagent when it runs a command itself; its tokens still count once.
-      await trackUsage(migration.artifacts, { assistant: 'codex', session: child });
+      // With tracking on, the subagent is tracked when it runs a command itself; its tokens still count once.
+      assert.equal(await autoTrackUsage(inCodex), undefined);
       const both = await migrationUsageReport(migration, 'planning', Date.parse('2026-11-29T15:00:30Z'));
       assert.equal(both.total.observed_tokens.total_tokens, 74);
       assert.deepEqual([both.tracking.tracked_threads, both.tracking.subagent_sessions], [2, 0]);
@@ -258,6 +266,8 @@ test('automatically counts only tracked Codex logs and their subagents, by phase
     } finally {
       if (oldCodexHome === undefined) delete process.env.CODEX_HOME;
       else process.env.CODEX_HOME = oldCodexHome;
+      if (oldThread === undefined) delete process.env.CODEX_THREAD_ID;
+      else process.env.CODEX_THREAD_ID = oldThread;
     }
   }, 'ge-ms-auto-usage');
 });
@@ -570,21 +580,6 @@ test('walks the phases, preserves approval across reloads and validates a delive
     assert.match(await blockers(), /evidence changed after completion/);
     assert.equal((await migration.handoff()).passed, false);
   }, 'ge-ms-workflows');
-});
-
-test('refuses a migration started by a version without the destination baseline but keeps its history readable', async () => {
-  await withSandbox(async ({ path }) => {
-    const { destination, migration } = await fixture(path);
-    const file = join(destination, '_ge-ms', '_state', 'history', '000000000001.json');
-    const event = JSON.parse(await readFile(file, 'utf8'));
-    delete event.state.destination_baseline;
-    await writeFile(file, JSON.stringify(event));
-    await installGems({ yes: true }, destination);
-    for (const command of ['status', 'next', 'resume', 'validate']) {
-      await assert.rejects(migration[command](), /started by an earlier GE-MS version/, command);
-    }
-    assert.deepEqual((await migration.history()).map(({ type }) => type), ['initialized']);
-  }, 'ge-ms-earlier-version');
 });
 
 test('returns to diagnosis when its inputs changed before a new plan', async () => {

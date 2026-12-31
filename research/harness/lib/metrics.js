@@ -3,21 +3,18 @@ import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import zlib from 'node:zlib';
 import { fromClaude, fromCodex, sumUsage, totalTokens } from './runners/usage.js';
-import { installFolders } from './workspace.js';
 
 const windows = process.platform === 'win32';
 
 export async function readHistory(targetDir) {
-  for (const folder of installFolders) {
-    const directory = join(targetDir, folder, '_state', 'history');
-    try {
-      const names = (await readdir(directory)).filter(name => /^\d{12}\.json$/.test(name)).sort();
-      return await Promise.all(names.map(async name => JSON.parse(await readFile(join(directory, name), 'utf8'))));
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
+  const directory = join(targetDir, '_ge-ms', '_state', 'history');
+  let names = [];
+  try {
+    names = (await readdir(directory)).filter(name => /^\d{12}\.json$/.test(name)).sort();
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
   }
-  return [];
+  return Promise.all(names.map(async name => JSON.parse(await readFile(join(directory, name), 'utf8'))));
 }
 
 const increment = (object, key) => {
@@ -82,7 +79,7 @@ export function summarizeHistory(entries) {
     retry_authorizations: of('repair-retry-authorized').length,
     validation_approvals: of('final-validation-approved').length,
     verification_submissions: of('verification-submitted').length,
-    // Reported by GE-MS at the handoff to verification (Phase 3 and 4 builds); null for older builds.
+    // Reported by GE-MS at the handoff to verification; null when the run stopped before it.
     gems_content_arr: of('phase-advanced').findLast(entry => entry.content_report)?.content_report.arr ?? null,
     gems_symbol_coverage: of('phase-advanced').findLast(entry => entry.coverage_report)?.coverage_report.ratio ?? null,
     phase_time_ms: phaseTime

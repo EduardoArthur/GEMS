@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
 import { open, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { engineAdapter } from './engine-adapters.js';
+import { engineAdapter } from '../engine-adapters.js';
 import { classifyFailure } from './failure-classes.js';
-import { recordDirectory } from './output-records.js';
+import { recordDirectory } from '../shared/output-records.js';
 
 export const technicalKinds = ['build', 'test'];
 

@@ -1,9 +1,9 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { FileManager } from '../../tools/installer/lib/file-manager.js';
-import { getValidator } from '../../tools/validator/validator.js';
+import { FileManager } from '../../../tools/installer/lib/file-manager.js';
+import { getValidator } from '../../../tools/validator/validator.js';
 import { evidenceRunsDirectory } from './evidence-runs.js';
-import { fileDigest, inside, sha256 } from './project-files.js';
+import { fileDigest, inside, sha256 } from '../shared/project-files.js';
 
 export class MigrationArtifacts {
   constructor(projectRoot, outputRoot, config) {

@@ -1,7 +1,7 @@
 import { access, copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import yaml from 'js-yaml';
-import { toPosix } from '../../../src/ge-ms/project-files.js';
+import { toPosix } from '../../../src/ge-ms/shared/project-files.js';
 
 /** File operations of the installer; every write creates the parent folders it needs. */
 export class FileManager {

@@ -1,11 +1,12 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { assistant, usageReaders } from './assistants.js';
-import { publishRecord, recordDirectory } from './output-records.js';
+import { assistant, usageReaders } from '../assistants.js';
+import { publishRecord, recordDirectory } from '../shared/output-records.js';
 import { metricsDirectory, readUsageRecords, summarizeUsageRecords } from './token-usage.js';
 import { totalUsage } from './usage-counters.js';
 
 /**
- * Automatic token usage: a tracked assistant session is bound to the migration with a record
+ * Optional token usage: nothing is read or recorded until the developer runs `ge-ms usage track` in the
+ * migration. A tracked assistant session is bound to it with a record
  * `<assistant>-<session>.json` in the metrics folder, and its local session log is read by phase. How to
  * find and read a session log is up to the assistant's usage reader (see assistants.js).
  */
@@ -59,12 +60,12 @@ export async function trackUsage(artifacts, { assistant: assistantId, session: r
   return { assistant: id, thread_id: session, tracking: true };
 }
 
-/** Track the current session of the configured assistant, when it has a usage reader and runs inside one. */
+/** With tracking on, also track the current session of the configured assistant, when it has a usage reader. */
 export async function autoTrackUsage(artifacts) {
   const usage = assistant(artifacts.config.settings?.ide)?.usage;
   if (!usage?.currentSession()) return;
   try {
-    await trackUsage(artifacts);
+    if ((await trackedSessions(artifacts)).length) await trackUsage(artifacts);
   } catch (error) {
     return error.message;
   }
@@ -153,13 +154,15 @@ export async function migrationUsageReport(migration, phase, cutoff = Date.now()
   };
 }
 
+/** Usage of the phase that just closed; undefined when the developer did not turn tracking on. */
 export async function checkpointUsage(migration, expectedPhase, warning) {
+  if (!(await trackedSessions(migration.artifacts)).length) return;
   const closed = await migration.state.current();
   if (closed.type !== 'phase-advanced' || closed.phase !== expectedPhase) {
     return { warning: 'The migration state changed before usage could be recorded.' };
   }
   const result = await migrationUsageReport(migration, undefined, Date.parse(closed.timestamp));
-  if (warning && !result.tracking.tracked_threads) result.tracking.warnings.push(warning);
+  if (warning) result.tracking.warnings.push(warning);
   const checkpoint = {
     schema_version: 1, event_sequence: closed.sequence, phase: closed.phase, closed_at: closed.timestamp,
     phase_total: result.by_phase[closed.phase] ?? null,

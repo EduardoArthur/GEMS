@@ -3,8 +3,7 @@ import { copyFile, mkdir, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import zlib from 'node:zlib';
-import { prepareGems } from '../../research/harness/lib/ge-ms-version.js';
-import { compareManifests, contentMetrics, readHistory, summarizeHistory, summarizeTurns, sweepClaudeSessions, sweepCodexSessions } from '../../research/harness/lib/metrics.js';
+import { compareManifests, contentMetrics, summarizeHistory, summarizeTurns, sweepClaudeSessions, sweepCodexSessions } from '../../research/harness/lib/metrics.js';
 import { quantile, wilson } from '../../research/harness/lib/report.js';
 import { hashTree, targetCaches } from '../../research/harness/lib/workspace.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
@@ -70,19 +69,9 @@ const codexTotals = (input, cached, output, reasoning) => ({
   cache_write_input_tokens: 0, total_tokens: input + output
 });
 
-test('runs and reads the builds from before the rename to GE-MS', async () => {
-  await withSandbox(async ({ path }) => {
-    await writeFiles(path, { 'bin/gems.js': '', 'node_modules/.keep': '', 'target/_gems/_state/history/000000000001.json': '{"type":"initialized"}' });
-    assert.equal((await prepareGems({ path })).entry, join(path, 'bin', 'gems.js'));
-    assert.deepEqual(await readHistory(join(path, 'target')), [{ type: 'initialized' }]);
-    await writeFiles(path, { 'bin/ge-ms.js': '' });
-    assert.equal((await prepareGems({ path })).entry, join(path, 'bin', 'ge-ms.js'));
-  }, 'ge-ms-harness-old-build');
-});
-
 test('leaves out of the destination only the caches of its own engine', async () => {
   await withSandbox(async ({ path }) => {
-    await writeFiles(path, { '.godot/a.png': 'a', 'Saved/drawn.png': 'b', 'Library/c.png': 'c', '_ge-ms/d.png': 'd', '_gems/e.png': 'e' });
+    await writeFiles(path, { '.godot/a.png': 'a', 'Saved/drawn.png': 'b', 'Library/c.png': 'c', '_ge-ms/d.png': 'd' });
     assert.deepEqual(Object.keys(await hashTree(path, targetCaches('godot-4'))), ['Library/c.png', 'Saved/drawn.png']);
     assert.deepEqual(Object.keys(await hashTree(path, targetCaches('unreal-5'))), ['.godot/a.png', 'Library/c.png']);
   }, 'ge-ms-harness-caches');

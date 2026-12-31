@@ -1,11 +1,11 @@
 import { Option } from 'commander';
-import { Migration } from '../../ge-ms/migration.js';
-import { nextPhase } from '../../ge-ms/migration-contracts.js';
+import { Migration } from '../../ge-ms/migration/migration.js';
+import { nextPhase } from '../../ge-ms/migration/migration-contracts.js';
 import { usageReaders } from '../../ge-ms/assistants.js';
-import { importUsage, usageSources } from '../../ge-ms/token-usage.js';
-import { autoTrackUsage, checkpointUsage, migrationUsageReport, trackUsage } from '../../ge-ms/automatic-usage.js';
-import { bundleEvidence } from '../../ge-ms/evidence-runs.js';
-import { renderPlanReview } from '../../ge-ms/plan-review.js';
+import { importUsage, usageSources } from '../../ge-ms/usage/token-usage.js';
+import { autoTrackUsage, checkpointUsage, migrationUsageReport, trackUsage } from '../../ge-ms/usage/automatic-usage.js';
+import { bundleEvidence } from '../../ge-ms/migration/evidence-runs.js';
+import { renderPlanReview } from '../../ge-ms/migration/plan-review.js';
 
 const print = value => console.log(JSON.stringify(value, null, 2));
 

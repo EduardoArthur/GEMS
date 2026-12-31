@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { globToRegExp } from './project-files.js';
+import { globToRegExp } from './shared/project-files.js';
 
 /**
  * Engine adapters. What GE-MS does without the engine but differently per engine lives in the engine's

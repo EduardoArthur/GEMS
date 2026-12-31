@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { engineAdapter, projectSkip } from './engine-adapters.js';
+import { engineAdapter, projectSkip } from '../engine-adapters.js';
 import { isScript, languageOf } from './languages.js';
-import { listFiles } from './project-files.js';
+import { listFiles } from '../shared/project-files.js';
 
 /**
  * Symbol coverage: every source function or event should have a destination counterpart annotated with

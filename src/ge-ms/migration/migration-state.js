@@ -30,12 +30,7 @@ export class MigrationState {
   async current() {
     const latest = (await this.files()).at(-1);
     if (!latest) throw new Error('Migration state is missing. Run ge-ms install in the destination project.');
-    const event = await this.read(latest);
-    // Every installation since the source inventory records the baseline; the contracts cannot judge content without it.
-    if (!event.state.destination_baseline) {
-      throw new Error('This migration was started by an earlier GE-MS version and cannot continue in this one. Finish it with that version or start again in a new destination project.');
-    }
-    return event;
+    return this.read(latest);
   }
 
   async history() {

@@ -1,6 +1,6 @@
 # GE-MS: arquitetura e fluxo completo
 
-Referência do GE-MS como está depois das Fases 0 a 6 do [roadmap](analise-causa-raiz-e-roadmap.md#7-roadmap). A §3 da análise descreve o código no commit `0809196`, antes das correções; este documento descreve o código atual.
+Referência da arquitetura, do fluxo e dos comandos do GE-MS.
 
 ## 1. A ideia em uma frase
 
@@ -9,8 +9,8 @@ O GE-MS migra um jogo pronto de uma engine para outra com agentes de LLM, mas **
 | Princípio | Como aparece no código |
 | --- | --- |
 | Estado registrado, não lembrado | Cada mudança é um evento numerado em `_ge-ms/_state/history/`; nenhuma memória de conversa é fonte de verdade |
-| Contratos de fase | Para avançar, o CLI confere registros, aprovações e evidências da fase (`migration-contracts.js`) |
-| Papéis separados | Quem implementa não verifica; quem aprova é o desenvolvedor; cada comando exige o `--actor` certo |
+| Contratos de fase | Para avançar, o CLI confere registros, aprovações e evidências da fase (`migration/migration-contracts.js`) |
+| Papéis separados | Quem implementa não verifica, e quem aprova é o desenvolvedor. O CLI confere o papel declarado em `--actor` para abrir, executar e fechar tentativas, liberar um bloqueio, submeter o parecer e, com um plano aprovado, avançar ou replanejar. O nome é declarado, não autenticado: nas aprovações ele só fica registrado |
 | Travas que o modelo não contorna | Aprovação por SHA-256 do conteúdo revisado, recusa de mídia nova, bloqueio de ambiente, bloqueio de reparo |
 | Conteúdo original verificado | Inventário por hash, cópia determinística e checagem de uso, sem o modelo |
 | Validação incremental | Ambiente → rápida → smoke → build e teste, cada nível onde o erro é mais barato |
@@ -26,6 +26,7 @@ flowchart LR
   P -->|aprovação do desenvolvedor<br/>ge-ms advance| M["Implementação<br/>Líder da engine"]
   M -->|ge-ms advance| V["Verificação<br/>Verificador"]
   V -->|ge-ms advance| C[complete]
+  V -. critério reprovado .-> R
   M -. falha de escopo .-> R[ge-ms replan]
   R -.-> P
   R -. entradas mudaram .-> D
@@ -49,28 +50,35 @@ GEMS/
 │   │       └── ge-ms-migration.js   todos os comandos de migração (status, next, env, check, attempt...)
 │   └── ge-ms/
 │       ├── installer.js        instala módulos, agentes, perfis, configuração, estado inicial
-│       ├── migration.js        classe Migration: cada comando de migração é um método
-│       ├── migration-state.js  histórico de eventos (append-only, um arquivo por evento)
-│       ├── migration-artifacts.js  leitura e validação dos registros JSON do destino
-│       ├── migration-contracts.js  contratos de cada fase e transições
-│       ├── next-action.js      decisão de "próxima ação" a partir do estado
-│       ├── environment.js      registro de ambiente e ge-ms env check
-│       ├── technical-checks.js execução de comandos (build, teste, preflight, smoke, quick)
-│       ├── failure-classes.js  classe, assinatura e resumo de falhas
 │       ├── engine-adapters.js  registro dos adaptadores de engine e adaptador genérico
-│       ├── project-files.js    utilitários de arquivo compartilhados pelo núcleo e pelos adaptadores
-│       ├── static-checks.js    checagem genérica (JSON) + checagens do adaptador
-│       ├── quick-checks.js     ge-ms check quick com cache por conteúdo
-│       ├── content.js          inventário da origem, transferência, relatório de conteúdo (partes da engine vêm do adaptador)
-│       ├── coverage.js         cobertura de símbolos por anotações src:
-│       ├── languages.js        linguagens de script (extensões e padrão de declaração), compartilhadas entre engines
-│       ├── plan-review.js      renderização do plano para revisão
-│       ├── evidence-runs.js, output-records.js  pacotes de evidência e registros publicados
+│       ├── engine-profiles.js  engines suportadas e carga dos perfis
 │       ├── assistants.js       integrações com assistentes (instruções, formato dos agentes, leitor de tokens)
 │       ├── assistants/codex-usage.js, claude-usage.js  leitura das sessões do Codex e dos transcritos do Claude Code
-│       ├── session-logs.js     o que os logs de sessão dos assistentes têm em comum: leitura (inclusive .jsonl.zst), intervalos e registros
-│       ├── token-usage.js, automatic-usage.js, usage-counters.js  registros e relatórios de tokens, independentes do assistente
-│       ├── engine-profiles.js  engines suportadas e carga dos perfis
+│       ├── migration/          fluxo da migração
+│       │   ├── migration.js            classe Migration: cada comando de migração é um método
+│       │   ├── migration-state.js      histórico de eventos (append-only, um arquivo por evento)
+│       │   ├── migration-artifacts.js  leitura e validação dos registros JSON do destino
+│       │   ├── migration-contracts.js  contratos de cada fase e transições
+│       │   ├── next-action.js          decisão de "próxima ação" a partir do estado
+│       │   ├── plan-review.js          renderização do plano para revisão
+│       │   └── evidence-runs.js        pacotes de evidência
+│       ├── content/            conteúdo e código da origem
+│       │   ├── content.js              inventário da origem, transferência, relatório de conteúdo (partes da engine vêm do adaptador)
+│       │   ├── coverage.js             cobertura de símbolos por anotações src:
+│       │   ├── languages.js            linguagens de script (extensões e padrão de declaração), compartilhadas entre engines
+│       │   └── source-description.js   adaptador de uma engine de origem desconhecida, a partir da descrição em JSON
+│       ├── checks/             checagens e falhas
+│       │   ├── environment.js          registro de ambiente e ge-ms env check
+│       │   ├── technical-checks.js     execução de comandos (build, teste, preflight, smoke, quick)
+│       │   ├── static-checks.js        checagem genérica (JSON) + checagens do adaptador
+│       │   ├── quick-checks.js         ge-ms check quick com cache por conteúdo
+│       │   └── failure-classes.js      classe, assinatura e resumo de falhas
+│       ├── usage/              medição opcional de tokens, independente do assistente
+│       │   ├── token-usage.js, automatic-usage.js, usage-counters.js  registros, relatórios e contadores
+│       │   └── session-logs.js         o que os logs de sessão têm em comum: leitura (inclusive .jsonl.zst), intervalos e registros
+│       ├── shared/             apoio usado pelos outros grupos
+│       │   ├── project-files.js        utilitários de arquivo do núcleo e dos adaptadores
+│       │   └── output-records.js       gravação de registros sem sobrescrever
 │       ├── ide-configs/instructions.md  bloco de instruções gerenciado por IDE
 │       ├── core/               módulo core: o Orquestrador
 │       ├── modules/migration/  módulo migration
@@ -84,7 +92,7 @@ GEMS/
 ├── tools/
 │   ├── installer/lib/          compilador de agentes, IDE, arquivos, .gitignore
 │   └── validator/              validador AJV e schemas (agente, workflow, perfil, registros)
-├── research/                   harness, protocolo experimental e especificações da ablação
+├── research/                   harness, protocolo experimental e especificações
 ├── scripts/                    execução dos testes, lint de Markdown e validação de schemas
 ├── tests/                      unit, integration, package e harness
 └── docs/                       documentação, análise e ADRs
@@ -98,23 +106,18 @@ O desenvolvedor roda o instalador na raiz do projeto de destino, um projeto vazi
 2. **Módulos.** `GemsInstaller` copia `core` e `migration` para `_ge-ms/`; o manifesto lista exatamente o que foi copiado. A instalação conhece o destino, não a origem (que o setup nomeia depois), e `distributes` escolhe o que vai: as receitas que terminam no destino (`*-to-<destino>.md`), o pacote de conhecimento completo do destino e só o `project-format.md` das outras engines, que o Analista de Origem usa para ler a origem. Os perfis de todas as engines vão, porque o diagnóstico usa o perfil da origem.
 3. **Perfis e agentes da engine.** Os quatro perfis vão para `_ge-ms/migration/engine-profiles/`; os agentes do perfil de destino (líder e consultores) vão para `_ge-ms/migration/agents/`. O nível de suporte do perfil é impresso.
 4. **Compilação.** `AgentCompiler` transforma cada `*.agent.yaml` em Markdown (`*.md`): persona, contexto (`model`, `reads`, `never_read`), menu, ações e as capacidades como procedimentos.
-5. **Configuração.** `_ge-ms/_config/project-config.yaml` recebe a engine, a lista `engine_specialists`, as políticas e os limites:
+5. **Configuração.** `_ge-ms/_config/project-config.yaml` recebe a engine, a lista `engine_specialists` e os limites:
 
    | Campo | Valor | Efeito |
    | --- | --- | --- |
-   | `execution_policy` | `separated-roles` | Unidade jogável e unidade final; build e teste só na final |
-   | `environment_policy` | `separate` | Comandos ficam em `migration-environment.json`; o plano só os referencia |
-   | `validation_policy` | `incremental` | Checagem rápida e smoke |
-   | `content_policy` | `verified` | Inventário, transferência e checagem de conteúdo |
    | `max_replans` | 2 | Orçamento de replanejamentos |
    | `smoke_budget` | 3 | Execuções de smoke por tentativa, sem aprovação |
    | `settings.output_folder` | `_ge-ms-output` | Pasta dos registros |
    | `runtime.entry` | caminho | Entrada do CLI, usada quando `ge-ms` não está no PATH |
 
-   As quatro políticas têm um único valor e o CLI não as consulta: registram o comportamento da versão instalada, e o harness as usa para distinguir as versões comparadas na ablação. Migrações iniciadas antes delas não continuam nesta versão.
 6. **`.gitignore`** da engine, quando o destino não tem um.
 7. **Estado inicial.** O instalador registra as mídias que o template já tem (`destination_baseline`) e grava o evento 1, `initialized`, na fase `diagnosis`.
-8. **Assistente e manifesto.** `installIdeConfig` escreve as instruções e os registros de agente conforme o descritor do assistante em `assistants.js`: arquivo de instruções, pasta de agentes e formato (TOML no Codex, Markdown com frontmatter nos outros). `_ge-ms/_config/manifest.yaml` lista tudo o que foi distribuído.
+8. **Assistente e manifesto.** `installIdeConfig` escreve as instruções e os registros de agente conforme o descritor do assistente em `assistants.js`: arquivo de instruções, pasta de agentes e formato (TOML no Codex, Markdown com frontmatter nos outros). `_ge-ms/_config/manifest.yaml` lista tudo o que foi distribuído.
 
 Reinstalar (`ge-ms reinstall`) atualiza agentes, workflows e instruções gerenciadas e preserva histórico, registros e personalizações. O que a instalação anterior distribuiu em `_ge-ms/` e esta não distribui mais (uma receita de outra rota, um arquivo que mudou de lugar) é removido, conforme o manifesto anterior; configuração, estado e arquivos que o GE-MS não listou ficam intactos.
 
@@ -129,7 +132,7 @@ Reinstalar (`ge-ms reinstall`) atualiza agentes, workflows e instruções gerenc
 │   └── migration/
 │       ├── agents/          papéis + líder e consultores da engine (.agent.yaml + .md)
 │       ├── workflows/       diagnosis, planning, implementation, verification
-│       ├── templates/       setup, environment, diagnosis, plan, implementation, verification, engine-specialists.md
+│       ├── templates/       setup, environment, source-description, diagnosis, plan, implementation, verification (.json), route-mapping.md, engine-specialists.md
 │       ├── knowledge/       <destino>/ completo; nas outras engines, só project-format.md
 │       ├── recipes/         só as rotas que terminam no destino (por exemplo, num projeto Godot: gamemaker-2026-to-godot-4.md)
 │       └── engine-profiles/ <engine>.yaml
@@ -172,11 +175,11 @@ Campos principais do estado: `phase`, `approval` (revisão, digest do plano, dig
 | diagnosis → planning | Planejador | Setup válido, checagem de ambiente aprovada para o registro atual, inventário da origem, diagnóstico com cenários de referência, conteúdo autoral coberto (ou excluído com motivo) e bloqueios declarados |
 | planning → implementation | Líder da engine | Diagnóstico aceito, unidades e dependências válidas, checagens que referenciam o ambiente por `uses`, critério de equivalência obrigatório, mapeamento do conteúdo em escopo e aprovação do conteúdo exato do plano |
 | implementation → verification | Verificador | Tentativa aprovada e atual para cada unidade, arquivos iguais aos registrados, evidência técnica íntegra, nenhuma mídia nova, nenhum original ausente ou sem uso; grava `content_report` e `coverage_report` |
-| verification → complete | Desenvolvedor | Plano e candidato iguais aos verificados, resultado para todo critério, evidência para todo resultado aprovado |
+| verification → complete | Desenvolvedor | Plano e candidato iguais aos verificados, resultado para todo critério, critérios obrigatórios aprovados, evidência para todo resultado aprovado |
 
 ### 5.3 `ge-ms next`
 
-`next-action.js` decide a próxima ação só com o estado e o contrato, nesta ordem:
+`migration/next-action.js` decide a próxima ação só com o estado e o contrato, nesta ordem:
 
 1. Bloqueio de ambiente → Orquestrador mostra a falha; corrigir e `ge-ms env check`.
 2. Bloqueio de reparo → Orquestrador pergunta ao desenvolvedor: nova correção (`attempt allow-retry`) ou replanejamento.
@@ -198,7 +201,7 @@ Os agentes são YAML (validados por `agent.schema.json`) compilados para Markdow
 | Agente | Tipo no modelo | Capacidades | Comando do menu |
 | --- | --- | --- | --- |
 | `ge-ms-orchestrator` | Orquestrador | `dispatch-next`, `configure-migration`, `verify-environment`, `report-progress`, `obtain-approval`, `route-failure`, `run-phase-transition` | `*next`, `*init`, `*status`, `*handoff`, `*review`, `*approve`, `*review-validation`, `*approve-validation`, `*resume`, `*diagnose`, `*plan`, `*implement`, `*verify` |
-| `ge-ms-source-analyst` | Analista de Origem | `inventory-source`, `diagnose-behavior`, `define-scenarios` | `*diagnose` |
+| `ge-ms-source-analyst` | Analista de Origem | `describe-source` (origem sem adaptador), `inventory-source`, `diagnose-behavior`, `define-scenarios` | `*diagnose` |
 | `ge-ms-migration-planner` | Planejador de Migração | `assess-route`, `map-content`, `plan-units`, `derive-criteria` | `*plan` |
 | Líder da engine (`godot-gdscript-lead`, `gamemaker-gml-lead`, `unity-csharp-lead`, `ue5-programmer-lead`) | Especialista de Destino | `port-unit`, `deliver-candidate` | `*implement` |
 | `ge-ms-engine-specialist` | Especialista de Destino | `port-unit`, `deliver-candidate`, `consult-engine` | `*implement`, `*consult` (sem líder para a linguagem, ou questão da engine de origem) |
@@ -228,7 +231,7 @@ Uma capacidade nomeia os arquivos que carrega; o resto não entra no contexto.
 
 ### 6.4 Adaptadores de engine
 
-O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica em `engine-profiles/<engine>/adapter.js`, junto do perfil e dos agentes, e o registro descobre os adaptadores pelas pastas: adicionar uma engine é adicionar uma pasta. O adaptador traz marcadores de detecção, pastas geradas e `.gitignore`, quais registros são conteúdo autoral, o grafo de referências do projeto, as checagens estáticas, as mensagens de falha das ferramentas da engine, o passo extra da transferência (`.meta` do Unity, script de importação do Unreal), o registro de projeto (GameMaker) e os arquivos de evento. Uma engine sem adaptador recebe o genérico: só mídia é conteúdo, vínculos ficam `unknown` e só a checagem de JSON roda. Como origem, uma engine sem adaptador é descrita como dados em `source-description.json` (linguagens, padrões de conteúdo, padrões de referência com a pasta de onde resolvem e pastas geradas); um jogo sem engine, como Java com Swing, é descrito da mesma forma, e `source-description.js` constrói dela um adaptador com a mesma interface; o diagnóstico só passa com essa descrição.
+O núcleo não compara IDs de engine. O que muda por engine e roda sem ela fica em `engine-profiles/<engine>/adapter.js`, junto do perfil e dos agentes, e o registro descobre os adaptadores pelas pastas: adicionar uma engine é adicionar uma pasta. O adaptador traz marcadores de detecção, pastas geradas e `.gitignore`, quais registros são conteúdo autoral, o grafo de referências do projeto, as checagens estáticas, as mensagens de falha das ferramentas da engine, o passo extra da transferência (`.meta` do Unity, script de importação do Unreal), o registro de projeto (GameMaker), os arquivos de evento e os arquivos de projeto que os comandos do ambiente exigem (presets de exportação do Godot). Uma engine sem adaptador recebe o genérico: só mídia é conteúdo, vínculos ficam `unknown` e só a checagem de JSON roda. Como origem, uma engine sem adaptador é descrita como dados em `source-description.json` (linguagens, padrões de conteúdo, padrões de referência com a pasta de onde resolvem e pastas geradas); um jogo sem engine, como Java com Swing, é descrito da mesma forma, e `content/source-description.js` constrói dela um adaptador com a mesma interface; o diagnóstico só passa com essa descrição.
 
 | Engine | Grafo de referências | Passo extra na transferência | Registro de projeto |
 | --- | --- | --- | --- |
@@ -349,7 +352,7 @@ Ao fim, `ge-ms advance --phase implementation` exige todas as unidades aprovadas
 | `coverage-report.json` | CLI | Símbolos da origem com e sem anotação `src:` |
 | `migration-verification.json` | Verificador | Resultado por critério |
 | `evidence-runs/` | CLI | Pacotes de evidência reutilizáveis |
-| `metrics/` | CLI | Uso de tokens por fase e por tentativa |
+| `metrics/` | CLI | Uso de tokens por fase e por tentativa; só existe depois de `ge-ms usage track` ou `usage import` |
 
 ## 9. Comandos
 
@@ -397,35 +400,42 @@ Ao fim, `ge-ms advance --phase implementation` exige todas as unidades aprovadas
 | | `resume` | Tentativa aberta e arquivos alterados |
 | Verificação | `verification submit --actor` | Registra o relatório do Verificador |
 | | `evidence bundle <id>` | Pacote de evidência |
-| Tokens | `usage track [--assistant]`, `usage import <arquivo> [--source]`, `usage report` | Tokens por fase e tentativa, com subagentes, lidos pelo leitor do assistente (Codex e Claude Code) |
+| Tokens (opcional) | `usage track [--assistant]`, `usage import <arquivo> [--source]`, `usage report` | Tokens por fase e tentativa, com subagentes, lidos pelo leitor do assistente (Codex e Claude Code) |
 
 ## 10. Módulos e funções principais
 
 | Módulo | Responsabilidade | Funções e classes |
 | --- | --- | --- |
 | `cli/commands/ge-ms-migration.js` | Liga cada comando a um método de `Migration` e formata a saída | definição dos comandos com `commander` |
-| `migration.js` | Todos os comandos de migração | `Migration.load`, `status`, `next`, `checkEnvironment`, `scanSource`, `transferAssets`, `registerProject`, `quickCheck`, `contentCheck`, `coverageCheck`, `reviewPlan`, `approve`, `replan`, `start`, `reviewValidation`, `approveValidation`, `runCheck` (com `runSmoke` e `executeRun`), `finish`, `submitVerification`, `resume`, `abandon`, `allowRetry`, `advance`, `handoff`, `validate` |
-| `migration-contracts.js` | Contratos e regras dos registros | `MigrationContracts.check`, `diagnosis`, `plan`, `implementation`, `verification`, `contentReport`, `coverageReport`; `handoffs`, `unitDigests`, `passedAttempts`, `unitScope` |
-| `migration-state.js` | Histórico de eventos | `MigrationState.current`, `history`, `initialize`, `commit` |
-| `migration-artifacts.js` | Leitura e validação dos registros | `read`, `verifySource`, `verifyContent`, `fingerprints`, `evidence` |
-| `next-action.js` | Próxima ação | `nextAction(facts)` |
-| `environment.js` | Ambiente | `resolveCheck`, `locateExecutable`, `checkEnvironment` |
-| `technical-checks.js` | Execução de comandos | `executeTechnicalCheck`, `spawnPlan` (`.cmd`/`.bat` pelo shell no Windows) |
-| `failure-classes.js` | Classificação | `classifyFailure`, `reasonSignature`, `outputLines` |
+| `migration/migration.js` | Todos os comandos de migração | `Migration.load`, `status`, `next`, `checkEnvironment`, `scanSource`, `transferAssets`, `registerProject`, `quickCheck`, `contentCheck`, `coverageCheck`, `reviewPlan`, `approve`, `replan`, `start`, `reviewValidation`, `approveValidation`, `runCheck` (com `runSmoke` e `executeRun`), `finish`, `submitVerification`, `resume`, `abandon`, `allowRetry`, `advance`, `handoff`, `validate` |
+| `migration/migration-contracts.js` | Contratos e regras dos registros | `MigrationContracts.check`, `diagnosis`, `plan`, `implementation`, `verification`, `contentReport`, `coverageReport`; `handoffs`, `unitDigests`, `passedAttempts`, `unitScope` |
+| `migration/migration-state.js` | Histórico de eventos | `MigrationState.current`, `history`, `initialize`, `commit` |
+| `migration/migration-artifacts.js` | Leitura e validação dos registros | `read`, `verifySource`, `verifyContent`, `fingerprints`, `evidence` |
+| `migration/next-action.js` | Próxima ação | `nextAction(facts)` |
+| `migration/plan-review.js` | Plano para revisão | `renderPlanReview` |
+| `migration/evidence-runs.js` | Pacotes de evidência | `bundleEvidence` |
+| `checks/environment.js` | Ambiente | `resolveCheck`, `locateExecutable`, `checkEnvironment` |
+| `checks/technical-checks.js` | Execução de comandos | `executeTechnicalCheck`, `spawnPlan` (`.cmd`/`.bat` pelo shell no Windows) |
+| `checks/failure-classes.js` | Classificação | `classifyFailure`, `reasonSignature`, `outputLines` |
 | `engine-adapters.js` | Adaptadores de engine | `engineAdapter(id)`, `engineAdapters`, `genericAdapter`, `detectEngines`, `projectSkip` |
-| `engine-profiles/<engine>/adapter.js` | O que muda por engine | `id`, `name`, `detect`, `generatedFolders`, `gitignore`, `contentKind`, `references`, `staticChecks`, `failureSignatures`, `afterCopy`, `nativeImport`, `register`, `eventScript` (cada engine implementa o que precisa) |
-| `static-checks.js` | Checagens sem engine | `staticChecks(engine, raiz, arquivos)`: JSON + checagens do adaptador |
-| `quick-checks.js` | Checagem rápida | `runQuickChecks` com cache |
-| `content.js` | Conteúdo original | `scanSource`, `transferContent`, `destinationMedia`, `contentReport`, `contentSummary` |
-| `coverage.js` | Cobertura de símbolos | `sourceSymbols`, `destinationAnnotations`, `coverageReport` |
-| `languages.js` | Linguagens de script | `languages`, `languageOf`, `isScript` |
+| `engine-profiles.js` | Perfis de engine | `supportedEngines`, `loadEngineProfile` |
+| `engine-profiles/<engine>/adapter.js` | O que muda por engine | `id`, `name`, `detect`, `generatedFolders`, `gitignore`, `contentKind`, `references`, `staticChecks`, `failureSignatures`, `afterCopy`, `nativeImport`, `register`, `eventScript`, `prepareEnvironment` (cada engine implementa o que precisa) |
+| `checks/static-checks.js` | Checagens sem engine | `staticChecks(engine, raiz, arquivos)`: JSON + checagens do adaptador |
+| `checks/quick-checks.js` | Checagem rápida | `runQuickChecks` com cache |
+| `content/content.js` | Conteúdo original | `scanSource`, `transferContent`, `destinationMedia`, `contentReport`, `contentSummary` |
+| `content/coverage.js` | Cobertura de símbolos | `sourceSymbols`, `destinationAnnotations`, `coverageReport` |
+| `content/languages.js` | Linguagens de script | `languages`, `languageOf`, `isScript` |
+| `content/source-description.js` | Origem sem adaptador | `describedAdapter` |
 | `engine-profiles/gamemaker-2026/project-records.js` | Registros do GameMaker | `parseLenientJson`, `objectEvents`, `eventFileName`, `registerProject` |
 | `installer.js` | Instalação | `GemsInstaller.install` e etapas (§4) |
 | `tools/installer/lib/agent-compiler.js` | YAML → Markdown | `AgentCompiler.compile`, `generateMarkdown` |
 | `assistants.js` | Integrações com assistentes | `assistants`, `assistant(id)`, `usageReaders` |
 | `assistants/codex-usage.js` | Tokens do Codex | `codexUsage`: `currentSession`, `findSessionLogs`, `childSessions`, `readSamples`, `collect` |
 | `assistants/claude-usage.js` | Tokens do Claude Code | `claudeUsage`: `currentSession`, `findSessionLogs`, `readSamples` (com subagentes), `collect` |
-| `token-usage.js`, `automatic-usage.js` | Registros e relatórios de tokens | `importUsage`, `trackUsage`, `autoTrackUsage`, `migrationUsageReport`, `checkpointUsage` |
+| `usage/token-usage.js`, `usage/automatic-usage.js` | Registros e relatórios de tokens | `importUsage`, `trackUsage`, `autoTrackUsage`, `migrationUsageReport`, `checkpointUsage` |
+| `usage/session-logs.js`, `usage/usage-counters.js` | Leitura dos logs de sessão e contas com os contadores | `readLogEvents`, `parseWindow`, `retrospectiveUsage`; `readCounters`, `totalUsage`, `delta` |
+| `shared/project-files.js` | Arquivos e hashes, para o núcleo e os adaptadores | `listFiles`, `fileDigest`, `inside`, `globToRegExp` |
+| `shared/output-records.js` | Registros publicados uma única vez | `recordDirectory`, `publishRecord` |
 | `tools/installer/lib/ide-config.js` | Escrita da integração | `installIdeConfig`, `ideChoices` |
 | `tools/validator/validator.js` | Schemas | `getValidator` |
 
@@ -440,7 +450,7 @@ Ao fim, `ge-ms advance --phase implementation` exige todas as unidades aprovadas
 
 ## 12. Pesquisa
 
-`research/` não faz parte do pacote npm. O [harness](../research/harness/README.md) instala uma versão do GE-MS, roda a migração com um agente (Codex, Claude Code ou o agente roteirizado) e um desenvolvedor roteirizado, e mede tokens, turnos, replanejamentos, conteúdo e concordância com o oráculo de estado, de fora do GE-MS. `matrix`, `schedule`, `campaign`, `analyze`, `failures`, `kappa` e `oracle` implementam o [protocolo experimental](../research/protocolo-experimental.md).
+`research/` serve só para avaliar o GE-MS: não faz parte do pacote npm e nenhuma migração depende dele. O [harness](../research/harness/README.md) instala uma versão do GE-MS, roda a migração com um agente (Codex, Claude Code ou o agente roteirizado) e um desenvolvedor roteirizado, e mede tokens, turnos, replanejamentos, conteúdo e concordância com o oráculo de estado, de fora do GE-MS. `schedule`, `campaign`, `analyze`, `failures`, `kappa` e `oracle` implementam o [protocolo experimental](../research/protocolo-experimental.md).
 
 ## 13. Limites atuais
 

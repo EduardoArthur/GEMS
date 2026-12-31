@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import zlib from 'node:zlib';
 import { claudeUsage } from '../../src/ge-ms/assistants/claude-usage.js';
 import { codexUsage } from '../../src/ge-ms/assistants/codex-usage.js';
-import { readLogText } from '../../src/ge-ms/session-logs.js';
-import { totalUsage } from '../../src/ge-ms/usage-counters.js';
+import { readLogText } from '../../src/ge-ms/usage/session-logs.js';
+import { totalUsage } from '../../src/ge-ms/usage/usage-counters.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 const lines = events => events.map(event => JSON.stringify(event)).join('\n');

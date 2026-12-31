@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { eventFileName, objectEvents, parseEventFile, parseLenientJson, registerProject } from '../../src/ge-ms/engine-profiles/gamemaker-2026/project-records.js';
-import { staticChecks } from '../../src/ge-ms/static-checks.js';
+import { staticChecks } from '../../src/ge-ms/checks/static-checks.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const project = [

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
-import { engineAdapter } from './engine-adapters.js';
+import { engineAdapter } from '../engine-adapters.js';
 import { executeTechnicalCheck } from './technical-checks.js';
 import { outputLines } from './failure-classes.js';
 

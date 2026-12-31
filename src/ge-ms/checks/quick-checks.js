@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import { recordDirectory } from './output-records.js';
-import { sha256 } from './project-files.js';
+import { recordDirectory } from '../shared/output-records.js';
+import { sha256 } from '../shared/project-files.js';
 import { staticChecks } from './static-checks.js';
 import { executeTechnicalCheck } from './technical-checks.js';
 

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { addReference, exists, lineOf, listFiles, readText, sha256, toPosix } from '../../project-files.js';
+import { addReference, exists, lineOf, listFiles, readText, sha256, toPosix } from '../../shared/project-files.js';
 
 /** Serialized Unity files that reference assets by GUID. */
 const serialized = /\.(?:unity|prefab|asset|mat|controller|anim|overrideController)$/i;

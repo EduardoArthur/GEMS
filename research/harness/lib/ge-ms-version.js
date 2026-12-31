@@ -1,20 +1,8 @@
 import { access, mkdir, rm, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { mustRun, npmInvocation, runProcess } from './process.js';
 
 const exists = path => access(path).then(() => true, () => false);
-
-/** Name a build gives its CLI, its agents' prefix and, after an underscore, its installation folder. */
-export const buildName = entry => basename(entry, '.js');
-
-/** The CLI of a build. Commits before the rename to GE-MS, such as the baseline, ship it as `gems`. */
-async function cliEntry(root) {
-  for (const file of ['ge-ms.js', 'gems.js']) {
-    const entry = join(root, 'bin', file);
-    if (await exists(entry)) return entry;
-  }
-  throw new Error(`No GE-MS entry in ${join(root, 'bin')}.`);
-}
 
 async function git(repository, args) {
   return (await mustRun('git', ['-C', repository, ...args])).stdout.trim();
@@ -38,7 +26,8 @@ async function installDependencies(directory) {
  */
 export async function prepareGems(gems, cacheDirectory) {
   if (gems.path) {
-    const entry = await cliEntry(gems.path);
+    const entry = join(gems.path, 'bin', 'ge-ms.js');
+    if (!(await exists(entry))) throw new Error(`No GE-MS entry at ${entry}.`);
     if (!(await exists(join(gems.path, 'node_modules')))) await installDependencies(gems.path);
     const head = await runProcess('git', ['-C', gems.path, 'rev-parse', 'HEAD']);
     const status = await runProcess('git', ['-C', gems.path, 'status', '--porcelain']);
@@ -58,5 +47,5 @@ export async function prepareGems(gems, cacheDirectory) {
     await installDependencies(root);
     await writeFile(ready, `${sha}\n`);
   }
-  return { source: 'ref', root, entry: await cliEntry(root), ref: gems.ref, sha, dirty: false };
+  return { source: 'ref', root, entry: join(root, 'bin', 'ge-ms.js'), ref: gems.ref, sha, dirty: false };
 }

@@ -40,7 +40,7 @@ Add `src/ge-ms/engine-profiles/<engine-id>/adapter.js`, exporting by default an 
 | `register(projectRoot)` | `ge-ms project register` for engines that keep a project registry (GameMaker's `.yyp` and `eventList`) | The command reports there is nothing to register |
 | `eventScript(file)` | Marks script files that are event handlers, counted as one symbol by `ge-ms check coverage` | Symbols come from the language rules |
 
-Scripting languages are shared between engines (C# serves Unity and Godot), so they have their own registry, [languages.js](../src/ge-ms/languages.js): extensions, headers and the declaration pattern used by `ge-ms source scan` and `ge-ms check coverage`. Add an entry when the new engine brings another language. `tests/unit/generic-core.test.js` fails if an engine or assistant name appears in the core code or in the prompts every migration loads.
+Scripting languages are shared between engines (C# serves Unity and Godot), so they have their own registry, [languages.js](../src/ge-ms/content/languages.js): extensions, headers and the declaration pattern used by `ge-ms source scan` and `ge-ms check coverage`. Add an entry when the new engine brings another language. `tests/unit/generic-core.test.js` fails if an engine or assistant name appears in the core code or in the prompts every migration loads.
 
 An engine used only as a source does not need an adapter to be migrated: the Source Analyst describes it per migration in `source-description.json` (see the README), and GE-MS builds an adapter from that description. Write an adapter when the engine should be a destination, or when its sources are common enough to describe once for every migration.
 

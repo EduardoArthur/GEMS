@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import { engineAdapter, projectSkip } from './engine-adapters.js';
-import { exists, readText, toPosix } from './project-files.js';
+import { engineAdapter, projectSkip } from '../engine-adapters.js';
+import { exists, readText, toPosix } from '../shared/project-files.js';
 
 /**
  * Deterministic project checks that need no engine installation. They resolve the references the engine

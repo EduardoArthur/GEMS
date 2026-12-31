@@ -5,11 +5,11 @@ import { AgentCompiler } from '../../tools/installer/lib/agent-compiler.js';
 import { installIdeConfig } from '../../tools/installer/lib/ide-config.js';
 import { FileManager } from '../../tools/installer/lib/file-manager.js';
 import { generateGitignore } from '../../tools/installer/lib/gitignore-generator.js';
-import { destinationMedia } from './content.js';
+import { destinationMedia } from './content/content.js';
 import { engineAdapter } from './engine-adapters.js';
 import { loadEngineProfile, supportedEngines } from './engine-profiles.js';
-import { MigrationState } from './migration-state.js';
-import { inside, toPosix } from './project-files.js';
+import { MigrationState } from './migration/migration-state.js';
+import { inside, toPosix } from './shared/project-files.js';
 
 const sourceDir = fileURLToPath(new URL('./', import.meta.url));
 const installFolder = '_ge-ms';
@@ -139,11 +139,6 @@ export class GemsInstaller {
       project: { name: projectName, ...existing?.project },
       target_engine: targetEngine,
       engine_specialists: engineSpecialists,
-      // GE-MS has one behavior for each policy. The experiment harness reads them to tell its builds apart.
-      execution_policy: 'separated-roles',
-      environment_policy: 'separate',
-      validation_policy: 'incremental',
-      content_policy: 'verified',
       max_replans: existing?.max_replans ?? 2,
       smoke_budget: existing?.smoke_budget ?? 3,
       runtime: { entry: runtimeEntry },

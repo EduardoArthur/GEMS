@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseLenientJson } from '../../src/ge-ms/engine-profiles/gamemaker-2026/project-records.js';
-import { staticChecks } from '../../src/ge-ms/static-checks.js';
+import { staticChecks } from '../../src/ge-ms/checks/static-checks.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 const rules = issues => issues.map(issue => `${issue.severity}:${issue.rule}:${issue.file}`).sort();

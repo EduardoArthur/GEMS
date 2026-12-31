@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assistant, assistants, usageReaders } from '../../src/ge-ms/assistants.js';
-import { usageSources } from '../../src/ge-ms/token-usage.js';
+import { usageSources } from '../../src/ge-ms/usage/token-usage.js';
 import { ideChoices } from '../../tools/installer/lib/ide-config.js';
 
 test('describes every assistant integration by data, with a known agent format', () => {

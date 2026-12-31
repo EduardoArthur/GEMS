@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { locateExecutable, resolveCheck } from '../../src/ge-ms/environment.js';
+import { locateExecutable, resolveCheck } from '../../src/ge-ms/checks/environment.js';
 import { engineAdapter } from '../../src/ge-ms/engine-adapters.js';
-import { classifyFailure, outputLines } from '../../src/ge-ms/failure-classes.js';
-import { spawnPlan } from '../../src/ge-ms/technical-checks.js';
+import { classifyFailure, outputLines } from '../../src/ge-ms/checks/failure-classes.js';
+import { spawnPlan } from '../../src/ge-ms/checks/technical-checks.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
 const log = lines => [JSON.stringify({ id: 'run', command: ['x'] }), ...lines, JSON.stringify({ exit_code: 1 })].join('\n');

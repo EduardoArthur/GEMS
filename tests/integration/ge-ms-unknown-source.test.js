@@ -4,8 +4,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { installGems } from '../../src/cli/commands/ge-ms-install.js';
-import { Migration } from '../../src/ge-ms/migration.js';
-import { renderPlanReview } from '../../src/ge-ms/plan-review.js';
+import { Migration } from '../../src/ge-ms/migration/migration.js';
+import { renderPlanReview } from '../../src/ge-ms/migration/plan-review.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 import { javaDescription, javaSource, unknownDescription, unknownSource } from '../helpers/unknown-source.js';
 

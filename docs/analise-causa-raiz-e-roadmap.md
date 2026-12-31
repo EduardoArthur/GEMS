@@ -3,6 +3,8 @@
 > **Base analisada:** commit `0809196` (branch `token-usage`), 04/12/2026. **Linha de base do gdks:** commit `aacb139` (último antes do fork `ba7111f`).
 > **Natureza:** análise estática do código, mineração do histórico git e métricas de composição dos prompts. Os logs das execuções (v1, v2 e a migração para Godot) não estavam disponíveis. Por isso cada afirmação traz um nível de evidência.
 
+> **Como ler:** este documento analisa o commit `0809196`, e os números de linha são os dele. Nomes e caminhos seguem o código atual, descrito em [Arquitetura e fluxo completo](arquitetura-e-fluxo.md).
+
 **Níveis de evidência**
 
 - **[C]** confirmado no código, com referência a arquivo e linha;
@@ -20,7 +22,7 @@
 7. **O suporte a GameMaker está no nível "declarado".** Há perfil e 4 agentes curtos, mas não há receita de rota, conhecimento do formato `.yyp`/`.yy`, adaptador de build (Igor) nem execução de referência [C].
 8. **Meta-causa: correção por restrição.** Cada falha observada gerou uma regra em prosa e um bloqueio no CLI, sem acrescentar a capacidade (ferramenta ou conhecimento) que tornaria fácil a ação correta. Um agente bloqueado gasta tokens em tentativa e erro contra mensagens de erro.
 
-**Proposta:** manter o modelo Prometheus como contrato de papéis e mover para **adaptadores de engine executáveis** tudo o que é determinístico: sondagem de ambiente, inventário da origem, transferência de assets, checagens rápidas e classificação de falhas. Os agentes passam a ser **procedimentos operacionais (SOPs) com capacidades rastreáveis ao diagrama**, e o conhecimento de engine é carregado sob demanda (§6). O roadmap começa por uma linha de base experimental e pela quebra do laço de replanejamento (§7).
+**Proposta:** manter o modelo Prometheus como contrato de papéis e mover para **adaptadores de engine executáveis** tudo o que é determinístico: sondagem de ambiente, inventário da origem, transferência de assets, checagens rápidas e classificação de falhas. Os agentes passam a ser **procedimentos operacionais (SOPs) com capacidades rastreáveis ao diagrama**, e o conhecimento de engine é carregado sob demanda (§6). O roadmap começa pela base experimental e pela quebra do laço de replanejamento (§7).
 
 ## 1. Fontes e método
 
@@ -50,7 +52,7 @@ A imagem tem 2000×1128 px para um quadro muito grande, e os textos ficam com 2 
 
 | Artefato Prometheus | Implementação no GE-MS | Situação |
 | --- | --- | --- |
-| Fases e objetivos | `diagnosis → planning → implementation → verification → complete` em [`handoffs`](../src/ge-ms/migration-contracts.js#L3) | Conforme |
+| Fases e objetivos | `diagnosis → planning → implementation → verification → complete` em [`handoffs`](../src/ge-ms/migration/migration-contracts.js#L3) | Conforme |
 | Tipos de agente (5 mais o ator) | Orquestrador, Analista, Planejador, Especialista e Verificador. Os 17 especialistas de engine são subpapéis do Especialista de Destino | Conforme, com extensão |
 | Dados | `migration-*.json`, `attempts/<id>.json` e o histórico em `_ge-ms/_state/history/` | Conforme |
 | Diagrama de interação e protocolos | Não há camada de mensagens. A comunicação usa a delegação da IDE e arquivos. O CLI só registra eventos | Desvio já documentado |
@@ -60,6 +62,8 @@ A imagem tem 2000×1128 px para um quadro muito grande, e os textos ficam com 2 
 | Autocorreção e replanejamento | `failure.action` e `repair_block` | Parcial: erros de ambiente seguem a rota de falha de plano (§5.2) |
 | Checkpoint e invalidação seletiva | `ge-ms replan` descarta todas as tentativas [C] | Desvio reconhecido |
 | Integridade da origem | Checagem de caminhos, sem snapshot | Parcial, reconhecido |
+
+A matriz retrata `0809196`. Depois dela, as falhas de ambiente ganharam classe e rota próprias e o `ge-ms replan` passou a manter as unidades inalteradas (Fase 1), o inventário passou a guardar o hash de cada arquivo da origem (Fase 3) e as capacidades dos papéis viraram procedimentos (Fase 4). A situação atual de cada desvio está em [Desvios da modelagem](prometheus-implementation-deviations.md).
 
 ### 2.3 O que falta para concluir a conferência
 
@@ -117,14 +121,14 @@ stateDiagram-v2
   complete --> [*]
 ```
 
-| Transição | O que o contrato exige ([migration-contracts.js](../src/ge-ms/migration-contracts.js)) |
+| Transição | O que o contrato exige ([migration-contracts.js](../src/ge-ms/migration/migration-contracts.js)) |
 | --- | --- |
 | diagnosis → planning | Setup válido, origem legível e separada do destino, sem `blockers`, ao menos 1 cenário de referência e `authored_content` declarado. |
 | planning → implementation | Diagnóstico inalterado, unidades sem ciclos, unidade jogável e unidade final declaradas, build e teste **apenas** na unidade final, cada conteúdo autoral mapeado para um critério obrigatório e aprovação do hash exato. |
 | implementation → verification | Tentativa aprovada e atual para cada unidade, arquivos do candidato inalterados e evidências íntegras. |
 | verification → complete | Relatório do Verificador submetido para o candidato exato, resultado para todo critério, obrigatórios aprovados e evidência para cada aprovado. |
 
-O estado é *event-sourced*: cada mudança grava `_ge-ms/_state/history/NNNNNNNNNNNN.json` com o snapshot completo, e a concorrência é controlada por `link()` com `EEXIST` ([migration-state.js:52](../src/ge-ms/migration-state.js#L52)).
+O estado é *event-sourced*: cada mudança grava `_ge-ms/_state/history/NNNNNNNNNNNN.json` com o snapshot completo, e a concorrência é controlada por `link()` com `EEXIST` ([migration-state.js:52](../src/ge-ms/migration/migration-state.js#L52)).
 
 ### 3.4 Implementação e validação final
 
@@ -205,13 +209,13 @@ A correção (`c958b68` e seguintes) eliminou a validação intermediária. O cu
 
 | ID | Causa-raiz | Evidência |
 | --- | --- | --- |
-| RC-1 | **O ambiente faz parte do plano.** O comando exato de build e teste é escrito na fase de planejamento e entra no hash aprovado. O CLI executa `check.command` a partir do plano aprovado. | [migration.js:298](../src/ge-ms/migration.js#L298), [migration-contracts.js:215](../src/ge-ms/migration-contracts.js#L215) [C] |
+| RC-1 | **O ambiente faz parte do plano.** O comando exato de build e teste é escrito na fase de planejamento e entra no hash aprovado. O CLI executa `check.command` a partir do plano aprovado. | [migration.js:298](../src/ge-ms/migration/migration.js#L298), [migration-contracts.js:215](../src/ge-ms/migration/migration-contracts.js#L215) [C] |
 | RC-2 | **O Planejador precisa acertar caminhos sem sondar o ambiente.** A instrução manda verificar interpretador, executável, caminhos e pré-requisitos de exportação, mas nenhuma ferramenta faz isso, e a execução fica reservada à validação final. | [planning/instructions.md:4](../src/ge-ms/modules/migration/workflows/planning/instructions.md#L4) [C] |
-| RC-3 | **Validação só no fim.** Build e teste são permitidos apenas na unidade final, e a observação jogável não pode ter comando. Erros de importação, de toolchain e de sintaxe aparecem todos juntos no fim. | [migration-contracts.js:116-121](../src/ge-ms/migration-contracts.js#L116) [C] |
-| RC-4 | **Classificação errada da falha de lançamento.** Só `EPERM` e `EACCES` têm tratamento de ambiente. `ENOENT` (executável não encontrado) e `EINVAL` caem como falha comum. Desde o Node 20.12.2 (CVE-2024-27980), `spawn` de `.bat` ou `.cmd` sem `shell` falha com `EINVAL`, caso do `RunUAT.bat` do Unreal. Como a correção muda o comando, ela exige replanejamento. | [technical-checks.js:10-31](../src/ge-ms/technical-checks.js#L10) [C] |
-| RC-5 | **O replanejamento descarta todo o progresso.** `replan` grava `attempts: []`, exige nova revisão com ID diferente e nova aprovação humana, e todas as unidades precisam ser refeitas. O modelo prevê invalidação seletiva. | [migration.js:133](../src/ge-ms/migration.js#L133), [migration.js:166-168](../src/ge-ms/migration.js#L166) [C] |
-| RC-6 | **A autocorreção na unidade final é cara.** A unidade final não tem caminhos próprios (template com `paths: []`), então corrigir código reabre as unidades donas dos arquivos, invalida a cadeia de dependências e pede nova aprovação humana de build. Depois de uma falha, a mesma checagem não pode rodar de novo na mesma tentativa. | [migration-contracts.js:84](../src/ge-ms/migration-contracts.js#L84), [migration.js:277-280](../src/ge-ms/migration.js#L277), [plan.json](../src/ge-ms/modules/migration/templates/plan.json) [C] |
-| RC-7 | **Bloqueios que se encadeiam.** Uma falha de lançamento cria `repair_block` imediato, e `replan` recusa executar enquanto houver `repair_block`. O agente precisa primeiro de `allow-retry` do desenvolvedor. | [migration.js:36](../src/ge-ms/migration.js#L36), [migration.js:150](../src/ge-ms/migration.js#L150) [C] |
+| RC-3 | **Validação só no fim.** Build e teste são permitidos apenas na unidade final, e a observação jogável não pode ter comando. Erros de importação, de toolchain e de sintaxe aparecem todos juntos no fim. | [migration-contracts.js:116-121](../src/ge-ms/migration/migration-contracts.js#L116) [C] |
+| RC-4 | **Classificação errada da falha de lançamento.** Só `EPERM` e `EACCES` têm tratamento de ambiente. `ENOENT` (executável não encontrado) e `EINVAL` caem como falha comum. Desde o Node 20.12.2 (CVE-2024-27980), `spawn` de `.bat` ou `.cmd` sem `shell` falha com `EINVAL`, caso do `RunUAT.bat` do Unreal. Como a correção muda o comando, ela exige replanejamento. | [technical-checks.js:10-31](../src/ge-ms/checks/technical-checks.js#L10) [C] |
+| RC-5 | **O replanejamento descarta todo o progresso.** `replan` grava `attempts: []`, exige nova revisão com ID diferente e nova aprovação humana, e todas as unidades precisam ser refeitas. O modelo prevê invalidação seletiva. | [migration.js:133](../src/ge-ms/migration/migration.js#L133), [migration.js:166-168](../src/ge-ms/migration/migration.js#L166) [C] |
+| RC-6 | **A autocorreção na unidade final é cara.** A unidade final não tem caminhos próprios (template com `paths: []`), então corrigir código reabre as unidades donas dos arquivos, invalida a cadeia de dependências e pede nova aprovação humana de build. Depois de uma falha, a mesma checagem não pode rodar de novo na mesma tentativa. | [migration-contracts.js:84](../src/ge-ms/migration/migration-contracts.js#L84), [migration.js:277-280](../src/ge-ms/migration/migration.js#L277), [plan.json](../src/ge-ms/modules/migration/templates/plan.json) [C] |
+| RC-7 | **Bloqueios que se encadeiam.** Uma falha de lançamento cria `repair_block` imediato, e `replan` recusa executar enquanto houver `repair_block`. O agente precisa primeiro de `allow-retry` do desenvolvedor. | [migration.js:36](../src/ge-ms/migration/migration.js#L36), [migration.js:150](../src/ge-ms/migration/migration.js#L150) [C] |
 | RC-8 | **Sem detector de laço.** Nada compara a assinatura do erro entre ciclos, e não há orçamento de replanejamentos. | Ausência no código [C] |
 
 ```mermaid
@@ -230,16 +234,16 @@ flowchart TD
 
 Exemplos plausíveis no destino Godot [H]: export templates ausentes para a versão do editor, exportação antes da primeira importação do projeto (Godot 4.2+ tem `--import`), caminho do executável diferente de `godot` no PATH. Todos são corrigidos com um comando ou uma instalação, mas o protocolo atual os transforma em uma nova revisão do plano.
 
-**Reprodução controlada.** O cenário `env-failure` do [harness](../research/harness/README.md) executa o GE-MS `0809196` com um agente roteirizado, sem modelo, e um plano cujo comando de build aponta um executável inexistente. Uma única falha `ENOENT` gerou 1 replanejamento, refez a unidade jogável já aprovada, exigiu 2 aprovações de plano e 2 aprovações de validação, e elevou os turnos de 11 para 16 em relação ao cenário sem falha. O mecanismo de RC-1, RC-4 e RC-5 fica demonstrado no código real; a magnitude com agentes LLM depende da linha de base (R0.4).
+**Reprodução controlada.** O cenário `env-failure` do [harness](../research/harness/README.md) executa o GE-MS `0809196` com um agente roteirizado, sem modelo, e um plano cujo comando de build aponta um executável inexistente. Uma única falha `ENOENT` gerou 1 replanejamento, refez a unidade jogável já aprovada, exigiu 2 aprovações de plano e 2 aprovações de validação, e elevou os turnos de 11 para 16 em relação ao cenário sem falha. O mecanismo de RC-1, RC-4 e RC-5 fica demonstrado no código real; a magnitude com agentes LLM depende das execuções com LLM (R0.4).
 
 ### 5.3 P1c — jogo diferente do original e assets recriados
 
 | ID | Causa-raiz | Evidência |
 | --- | --- | --- |
 | RC-9 | **Falta uma ferramenta de transferência.** Copiar e registrar assets é uma tarefa determinística, mas está a cargo do LLM. No destino, um asset precisa de metadados próprios (`.import` no Godot, `.meta` com GUID no Unity, `.uasset` importado no Unreal, `.yy` e registro no `.yyp` no GameMaker). Sem poder abrir a engine, o caminho de menor resistência é desenhar formas por código. | Ausência de ferramenta [C]; comportamento [H] |
-| RC-10 | **A verificação de conteúdo confere presença, não uso.** `verifyContent` checa o hash em `copy` e só a existência do arquivo em `import` e `adapt`. Não verifica se cenas e scripts referenciam o asset, nem detecta assets novos fora do mapa. | [migration-artifacts.js:107](../src/ge-ms/migration-artifacts.js#L107), [migration-artifacts.js:114-131](../src/ge-ms/migration-artifacts.js#L114) [C] |
+| RC-10 | **A verificação de conteúdo confere presença, não uso.** `verifyContent` checa o hash em `copy` e só a existência do arquivo em `import` e `adapt`. Não verifica se cenas e scripts referenciam o asset, nem detecta assets novos fora do mapa. | [migration-artifacts.js:107](../src/ge-ms/migration/migration-artifacts.js#L107), [migration-artifacts.js:114-131](../src/ge-ms/migration/migration-artifacts.js#L114) [C] |
 | RC-11 | **Reescrita "de memória".** Snake é um jogo canônico. O modelo tende a produzir uma implementação típica do gênero em vez de traduzir a lógica da origem. Não há rastreabilidade símbolo a símbolo entre origem e destino. | [H], ver Pan et al. (2024) sobre erros de tradução de código por LLMs |
-| RC-12 | **A observação jogável é inverificável.** A regra exige um arquivo de evidência e proíbe comando executável. Um agente LLM não joga no editor, então a evidência pode ser produzida sem execução real. | [migration-contracts.js:119](../src/ge-ms/migration-contracts.js#L119), [migration.js:350-353](../src/ge-ms/migration.js#L350) [C]; fabricação [H] |
+| RC-12 | **A observação jogável é inverificável.** A regra exige um arquivo de evidência e proíbe comando executável. Um agente LLM não joga no editor, então a evidência pode ser produzida sem execução real. | [migration-contracts.js:119](../src/ge-ms/migration/migration-contracts.js#L119), [migration.js:350-353](../src/ge-ms/migration/migration.js#L350) [C]; fabricação [H] |
 | RC-13 | **O Verificador depende da evidência do implementador.** O teste final é escrito e executado pelo Especialista, e o Verificador avalia esse resultado. Isso reduz a independência prevista no modelo. | [verification/instructions.md](../src/ge-ms/modules/migration/workflows/verification/instructions.md) [C] |
 
 ### 5.4 P2 — agentes rasos e estrutura do gdks não aproveitada
@@ -423,6 +427,8 @@ src/ge-ms/recipes/<origem>-to-<destino>/
   pitfalls.md           diferenças de ordem de atualização, coordenadas, unidades
 ```
 
+**Situação:** os pacotes ficaram em `src/ge-ms/modules/migration/knowledge/<engine>/` (`project-format.md`, `import-and-assets.md` e `error-catalog.md`), e cada receita é um arquivo único, `src/ge-ms/modules/migration/recipes/<origem>-to-<destino>.md`.
+
 O conteúdo é escrito para as rotas do corpus experimental primeiro. O catálogo de erros cresce com os logs das execuções: cada falha nova vira uma entrada, o que transforma a experiência acumulada em capacidade em vez de regra.
 
 ### 6.8 Política de conteúdo original
@@ -456,7 +462,7 @@ Tamanho relativo: P (até 3 dias), M (1 a 2 semanas), G (3 semanas ou mais).
 | R0.1 | Exportação do modelo e matriz de rastreabilidade completa | P | Todo elemento rotulado mapeado ou marcado como desvio justificado |
 | R0.2 | Corpus: 3 jogos (canônico, não canônico, conteúdo autoral rico) × 2 ou 3 rotas, com roteiro de entrada e oráculo de estado. Formato do traço e comparação prontos no harness (`oracle`) | M | Cada jogo roda o roteiro e grava um traço determinístico |
 | R0.3 | Harness: instala uma versão marcada, roda com papel humano roteirizado e coleta tokens, tempo e eventos. **Implementado** em [`research/harness`](../research/harness/README.md); validado com o agente roteirizado | M | Uma execução completa sem intervenção manual não roteirizada |
-| R0.4 | Linha de base com a versão `0809196`, N ≥ 3 por célula. Configuração A pronta em `ablation.json`; execução com LLM pendente | M | Dados brutos e métricas publicados no repositório de experimentos |
+| R0.4 | Execuções com LLM segundo o [protocolo](../research/protocolo-experimental.md), com e sem o GE-MS, N = 5 por grupo e célula. Pendente | M | Dados brutos e métricas publicados no repositório de experimentos |
 | R0.5 | Protocolo de codificação de falhas (MAST e classes de domínio). **Livro de códigos e ferramentas implementados** ([protocolo](../research/protocolo-experimental.md), §8; `failures --blind` e `kappa`) | P | Concordância κ ≥ 0,7 em uma amostra |
 
 ### Fase 1 — Romper o laço de replanejamento
@@ -492,13 +498,13 @@ Tamanho relativo: P (até 3 dias), M (1 a 2 semanas), G (3 semanas ou mais).
 | Turnos do desenvolvedor | 16 | 11 |
 | Onde a falha apareceu | Build final | `ge-ms env check`, na configuração |
 
-No caminho sem falha, as duas versões têm os mesmos 11 turnos. Os tokens desses cenários são sintéticos e não medem custo real; a magnitude com agentes LLM depende da linha de base (R0.4).
+No caminho sem falha, as duas versões têm os mesmos 11 turnos. Os tokens desses cenários são sintéticos e não medem custo real; a magnitude com agentes LLM depende das execuções com LLM (R0.4).
 
 ### Fase 2 — Validação incremental barata
 
 | ID | Entrega | Tam. | Hipótese e métrica |
 | --- | --- | :---: | --- |
-| R2.1 | `ge-ms check quick` por engine, com resumo e cache | M | H2: tokens por migração concluída caem em relação à linha de base sem aumentar falhas na unidade final |
+| R2.1 | `ge-ms check quick` por engine, com resumo e cache | M | Tokens por migração concluída; falhas na unidade final |
 | R2.2 | Observação jogável executável (smoke headless) ou tarefa explícita ao desenvolvedor | M | Evidências jogáveis com execução registrada: 100 % |
 | R2.3 | Orçamentos por nível da pirâmide | P | Execuções por nível |
 
@@ -521,14 +527,14 @@ No caminho sem falha, as duas versões têm os mesmos 11 turnos. Os tokens desse
 | `env-failure` | Turnos / replanejamentos | 16 / 1 | 11 / 0 |
 | `happy` | Turnos / tentativas | 11 / 2 | 11 / 2 |
 
-O caminho sem falha não ganhou turnos nem tentativas com os novos níveis de validação. Os tokens desses cenários são sintéticos; a magnitude com agentes LLM depende da linha de base (R0.4).
+O caminho sem falha não ganhou turnos nem tentativas com os novos níveis de validação. Os tokens desses cenários são sintéticos; a magnitude com agentes LLM depende das execuções com LLM (R0.4).
 
 ### Fase 3 — Conteúdo original
 
 | ID | Entrega | Tam. | Hipótese e métrica |
 | --- | --- | :---: | --- |
 | R3.1 | `ge-ms source scan` | M | `authored_content` gerado sem LLM |
-| R3.2 | `ge-ms assets transfer` por engine | G | H3: ARR ≥ 95 % e NAC = 0 sem exceção aprovada |
+| R3.2 | `ge-ms assets transfer` por engine | G | H2: ARR ≥ 95 % e NAC = 0 sem exceção aprovada |
 | R3.3 | `check provenance` e `check bindings` | M | Detecção de substituições plantadas: 100 % |
 | R3.4 | ARR e NAC no relatório de verificação | P | — |
 
@@ -558,10 +564,10 @@ A linha do ARR por bytes mostra por que a verificação antiga não percebia o p
 | ID | Entrega | Tam. | Hipótese e métrica |
 | --- | --- | :---: | --- |
 | R4.1 | Esquema de agente SOP com validação | M | Todo agente passa no schema e cobre suas capacidades da matriz |
-| R4.2 | Reescrita dos 5 papéis com capacidades do modelo e `ge-ms next` | G | H4: critérios aprovados sobem e tentativas por unidade caem |
+| R4.2 | Reescrita dos 5 papéis com capacidades do modelo e `ge-ms next` | G | Critérios aprovados; tentativas por unidade |
 | R4.3 | Pacotes de conhecimento, começando por Godot e pela engine de origem do corpus | G | Falhas `import` e `compile` por unidade |
 | R4.4 | Receitas para as rotas do corpus | G | Cobertura de símbolos |
-| R4.5 | Anotações `src:` e checagem de cobertura de símbolos | M | H5: cobertura ≥ 95 % e menos reescrita no jogo não canônico |
+| R4.5 | Anotações `src:` e checagem de cobertura de símbolos | M | H3: cobertura ≥ 95 % no jogo não canônico |
 
 **Situação: R4.1 a R4.5 implementados** no commit `ea082e3`. As capacidades seguem a proposta do §6.6 e precisam ser conferidas com o diagrama (R0.1); cada agente registra isso em `model.status`.
 
@@ -605,50 +611,31 @@ O que precisa de validação com o IDE: o formato das entradas novas quando o pr
 
 ### Fase 6 — Avaliação final
 
-Ablação incremental das configurações A (linha de base) a F (arquitetura completa), análise estatística e redação. A ordem das fases é deliberada: a Fase 0 vem primeiro porque sem linha de base não há como demonstrar melhoria; a Fase 1 ataca o custo que aparece agora.
+Execuções com LLM sobre o corpus, com o GE-MS e com um grupo de controle sem ele, análise e redação.
 
-**Situação: ferramentas de avaliação implementadas** no commit `8b2ee93`; a ordem aleatória e o oráculo de estado vêm a partir dele, ainda sem commit. As execuções com LLM dependem do corpus (R0.2) e de uma máquina com as engines.
+**Situação: ferramentas de avaliação implementadas.** As execuções dependem do corpus (R0.2), do grupo de controle no harness e de uma máquina com as engines.
 
 | Item | Como ficou |
 | --- | --- |
-| Protocolo | [`research/protocolo-experimental.md`](../research/protocolo-experimental.md) fixa, para registro antes das execuções: questões, hipóteses H1–H5 com regra de decisão, desenho A–F com N = 5 por célula em ordem aleatória, corpus, medidas, plano de análise, codificação de falhas, ameaças e registro de desvios. |
-| Ablação | `ge-ms-harness matrix` gera uma especificação por configuração a partir de um modelo. [`ablation.json`](../research/experiments/ablation.json) lista o commit de cada fase, e o harness instala cada commit a partir de um clone em cache. |
-| Análise | `ge-ms-harness analyze` compara duas configurações com mediana e quartis, diferença de medianas com IC 95 % por bootstrap (semente fixa), δ de Cliff, Mann-Whitney sobre as execuções, Wilcoxon sobre as medianas por célula, Fisher para o sucesso e Holm na família de medidas. As funções ficam em `research/harness/lib/stats.js`, sem dependências, testadas com valores exatos calculados à mão. |
+| Protocolo | [`research/protocolo-experimental.md`](../research/protocolo-experimental.md) fixa, para registro antes das execuções: questões, hipóteses H1–H5 com regra de decisão, grupo de controle, desenho com N = 5 por grupo e célula em ordem aleatória, corpus, medidas, plano de análise, codificação de falhas, ameaças e registro de desvios. |
+| Análise | `ge-ms-harness report` resume cada célula com mediana, quartis e IC de Wilson para o sucesso. `ge-ms-harness analyze` compara os dois grupos com mediana e quartis, diferença de medianas com IC 95 % por bootstrap (semente fixa), δ de Cliff, Mann-Whitney sobre as execuções, Wilcoxon sobre as medianas por célula, Fisher para o sucesso e Holm na família de medidas. As funções ficam em `research/harness/lib/stats.js`, sem dependências, testadas com valores exatos calculados à mão. |
 | R0.5 | `ge-ms-harness failures --blind` extrai falhas, bloqueios e replanejamentos com o trecho do turno do agente. Na versão cega, configuração e rota ficam ocultas, as linhas são embaralhadas e a chave vai para um arquivo à parte. `ge-ms-harness kappa` calcula o κ de Cohen entre dois codificadores e lista as divergências. |
 | Ordem aleatória | `ge-ms-harness schedule --seed` sorteia a ordem de todas as repetições; a ordem depende só da semente e do conjunto de especificações, e grava o digest de cada uma. `ge-ms-harness campaign` roda a ordem uma execução por vez: rodar de novo retoma depois da última concluída, uma execução interrompida é repetida e marcada no log, e uma especificação alterada depois do sorteio é recusada. A posição de cada execução vai para `campaign_order`, para verificar a deriva. |
 | Oráculo de estado | Os jogos gravam um objeto JSON por passo do roteiro (`step` e o estado observado). `ge-ms-harness oracle` compara o traço do destino com o da origem campo a campo, com campos ignorados, tolerâncias e nomes equivalentes fixados antes das execuções. Com `oracle` na especificação, o harness roda o jogo migrado ao fim de cada execução concluída; `oracle_agreement` entra em `runs.csv`, no resumo e em `analyze`. A instrumentação de cada jogo é parte do corpus (R0.2). |
 
-**Demonstração da ablação com o agente roteirizado** (4 cenários × 6 configurações, N = 1, rota GameMaker → Godot 4 no fixture `mini-snake`). Cada célula traz os turnos do desenvolvedor e, quando diferentes de zero, replanejamentos, tentativas falhas, ARR (originais usados) e mídias novas.
-
-| Configuração | `happy` | `env-failure` | `broken-reference` | `substituted-asset` |
-| --- | --- | --- | --- | --- |
-| A `0809196` | 11 | 16; 1 replan.; 1 falha | 13; 1 falha | 11; ARR 0,67; 1 nova |
-| B Fase 1 `e28d5b0` | 11 | 11, falha no `env check` | 13; 1 falha | 11; ARR 0,67; 1 nova |
-| C Fase 2 `fd14d5e` | 11 | 11 | 11, falha no `check quick` | 11; ARR 0,67; 1 nova |
-| D Fase 3 `c8b3e0f` | 11 | 11 | 11 | 11; ARR 1,00, bloqueio de conteúdo |
-| E Fase 4 `ea082e3` | 11 | 11 | 11 | 11; ARR 1,00 |
-| F Fase 5 `a23876c` | 11 | 11 | 11 | 11; ARR 1,00 |
-
-Leitura:
-
-- Cada efeito aparece na fase que o projetou, no cenário que o provoca, e se mantém nas fases seguintes. A Fase 1 tira o replanejamento por ambiente (16 → 11 turnos, 4 → 2 tentativas). A Fase 2 tira a tentativa falha por referência quebrada, que passa a ser corrigida dentro da tentativa (13 → 11 turnos, 2 → 1 aprovação de validação). A Fase 3 tira a substituição de conteúdo (ARR 0,67 → 1,00, 1 → 0 mídia nova). O caminho sem falha tem 11 turnos em todas as configurações.
-- E e F não mudam o processo do agente roteirizado, como esperado: ele segue um roteiro fixo e não lê os prompts dos agentes nem os pacotes de conhecimento. Os efeitos das Fases 4 e 5 (H4, H5) só podem ser medidos com LLM. A única diferença visível em E é que o GE-MS passa a relatar a cobertura de símbolos (1,0).
-- `analyze` roda de ponta a ponta sobre esses dados (F × A: sucesso 4/4 nos dois; turnos 12 → 11 em mediana; p de Holm = 1). Com N = 1 por célula e agente determinístico, os valores-p não são testes, como define o protocolo (§7): as diferenças acima são descrições exatas do mecanismo. Os tokens são sintéticos e proporcionais aos turnos. O tempo de relógio de A é maior mesmo no caminho sem falha (1,18 contra 0,94 min, com os mesmos 11 turnos), então mede o harness e a instalação, provavelmente a chamada de status repetida quando `--full` não existe, e não entra na leitura.
-- **Desvio do harness encontrado e corrigido.** Na primeira rodada, as quatro execuções de B pararam no limite de turnos: o agente roteirizado gravava uma checagem `smoke`, que só existe a partir da Fase 2, no registro de ambiente de uma instalação da Fase 1, e repetia o diagnóstico recusado. O agente passou a incluir a checagem só quando a instalação declara `validation_policy: incremental`, e as quatro especificações de B rodaram de novo. Fica registrado porque é o tipo de desvio que o protocolo exige anotar, e porque mostra que o agente roteirizado precisa ser conferido contra cada commit da ablação.
-
-Pendências da avaliação: o corpus (R0.2), a linha de base com LLM (R0.4), o registro do protocolo e as execuções A–F com N = 5 dependem de uma máquina com as engines e de orçamento de LLM. A meta de κ ≥ 0,70 (R0.5) depende da codificação dessas execuções, e a matriz de rastreabilidade (R0.1) continua dependendo do diagrama legível.
+Pendências da avaliação: o corpus (R0.2), o registro do protocolo e as execuções com LLM (R0.4) dependem de uma máquina com as engines e de orçamento de LLM. A meta de κ ≥ 0,70 (R0.5) depende da codificação dessas execuções, e a matriz de rastreabilidade (R0.1) continua dependendo do diagrama legível.
 
 ## 8. Metodologia de avaliação
 
 ### 8.1 Enquadramento
 
-**Design Science Research** (Hevner et al., 2004; Peffers et al., 2007). O GE-MS é o artefato, e cada versão marcada é uma iteração com problema, objetivo, projeto, demonstração e avaliação. As iterações existentes viram dados históricos: I0 v1 (build por unidade), I1 sem builds intermediários, I2 política de assets. A partir da Fase 1, cada iteração testa hipóteses registradas antes da execução.
+**Design Science Research** (Hevner et al., 2004; Peffers et al., 2007). O GE-MS é o artefato, avaliado por hipóteses registradas antes das execuções e comparado com o mesmo agente sem ele.
 
 ### 8.2 Variáveis
 
 | Tipo | Variáveis |
 | --- | --- |
-| Independente | Configuração do GE-MS (versão marcada ou fator da ablação) |
+| Independentes | Grupo (com ou sem o GE-MS), jogo e rota |
 | Dependentes: custo | Tokens de entrada, saída, cache e raciocínio por fase; custo em US$; tempo de relógio; chamadas de ferramenta |
 | Dependentes: eficácia | Migração concluída (sim ou não); taxa de critérios aprovados; ARR; NAC; cobertura de símbolos; concordância de traço de estado com o oráculo |
 | Dependentes: processo | Tentativas por unidade; replanejamentos; falhas por classe; intervenções humanas; laços com assinatura repetida |
@@ -657,17 +644,17 @@ Pendências da avaliação: o corpus (R0.2), a linha de base com LLM (R0.4), o r
 ### 8.3 Desenho
 
 - **Corpus.** Inclua um jogo **não canônico**, com mecânica própria. Em um jogo canônico como Snake, um bom resultado pode vir de reescrita a partir do conhecimento prévio do modelo, e não de migração (RC-11).
-- **Repetições.** N = 5 por célula (configuração × jogo × rota) quando o orçamento permitir, e no mínimo N = 3, com o estudo então reportado como exploratório.
-- **Pareamento.** Compare configurações no mesmo jogo e rota.
-- **Estatística.** Mediana e IQR; teste de Wilcoxon pareado; tamanho de efeito delta de Cliff; IC por bootstrap. Para taxas de sucesso, IC de Wilson.
+- **Repetições.** N = 5 por grupo e célula (jogo × rota) quando o orçamento permitir, e no mínimo N = 3, com o estudo então reportado como exploratório.
+- **Controle.** O mesmo agente, com os mesmos fatos e limites, sem o GE-MS.
+- **Estatística.** Mediana e quartis por grupo e célula; diferença de medianas com IC por bootstrap; tamanho de efeito delta de Cliff; IC de Wilson para proporções.
 - **Papel humano roteirizado.** Uma política fixa de aprovação, por exemplo aprovar se o plano passa no contrato e pedir a correção X no caso Y, elimina a variação do experimentador.
-- **Higiene do repositório.** Uma hipótese por commit ou tag (`exp/I3-env-separado`). Mudanças amplas como `c958b68` impedem atribuir efeitos.
+- **Versão única.** Todas as execuções com o GE-MS usam o mesmo commit.
 
 ### 8.4 Ameaças à validade (Wohlin et al., 2012)
 
 | Tipo | Ameaça | Mitigação |
 | --- | --- | --- |
-| Interna | Várias mudanças por iteração; atualização silenciosa do modelo pelo provedor | Ablação incremental; registrar a versão do modelo e a data de cada execução |
+| Interna | Atualização silenciosa do modelo pelo provedor | Ordem aleatória; registrar a versão do modelo e a data de cada execução |
 | Interna | Variação do comportamento humano | Papel humano roteirizado |
 | Construto | Tokens como proxy de custo; critérios escritos pelo próprio sistema como proxy de equivalência | Reportar US$ e tempo; usar oráculo de traço independente do GE-MS |
 | Construto | Evidência produzida pelo agente sem execução (RC-12) | Toda evidência deve ter um log de execução vinculado |
@@ -706,7 +693,7 @@ Execute na raiz do repositório com Node 20 ou mais recente.
 ```js
 import { execSync } from 'node:child_process';
 const sh = c => execSync(c, { encoding: 'utf8', maxBuffer: 1e8 });
-const prompt = /^src\/ge-ms\/.*(\.agent\.yaml|instructions\.md|workflow\.yaml|engine-profile\.yaml|templates\/.*\.(md|json))$/;
+const prompt = /^src\/gems\/.*(\.agent\.yaml|instructions\.md|workflow\.yaml|engine-profile\.yaml|templates\/.*\.(md|json))$/;
 const rule = /\b(must|only|never|before|exactly|requires?|do not|stop|reserve|separate(ly)?|explicit(ly)?)\b/gi;
 for (const c of process.argv.slice(2)) {
   const files = sh(`git ls-tree -r --name-only ${c}`).split('\n');
@@ -717,7 +704,7 @@ for (const c of process.argv.slice(2)) {
     rules += (t.match(rule) || []).length;
   }
   let throws = 0;
-  for (const f of files.filter(f => /^src\/ge-ms\/.*\.js$/.test(f))) {
+  for (const f of files.filter(f => /^src\/gems\/.*\.js$/.test(f))) {
     throws += (sh(`git show ${c}:${f}`).match(/throw new Error/g) || []).length;
   }
   console.log(c, { words, rules, throws });
@@ -728,25 +715,15 @@ for (const c of process.argv.slice(2)) {
 node evolution.mjs 2d2f52e 6c922ae 95044f7 499c78d 9f7f9f0 c958b68 df82906 c98125f 32e3b69 f9334ed
 ```
 
-**Ablação com o agente roteirizado** (Fase 6). As especificações em `research/experiments/ablation/` saem de `matrix` (um modelo por cenário); as execuções vão para `ablation/runs/`, fora do git.
-
-```shell
-for s in "" -env-failure -broken-reference -substituted-asset; do node research/harness/bin/ge-ms-harness.js matrix research/experiments/example-scripted$s.json research/experiments/ablation.json --out research/experiments/ablation; done
-for f in research/experiments/ablation/*.json; do node research/harness/bin/ge-ms-harness.js run "$f"; done
-node research/harness/bin/ge-ms-harness.js report research/experiments/ablation/runs
-node research/harness/bin/ge-ms-harness.js analyze research/experiments/ablation/runs --baseline A-0809196 --treatment F-fase5
-node research/harness/bin/ge-ms-harness.js failures research/experiments/ablation/runs --blind
-```
-
 **Composição dos prompts** (`classify.mjs`): divide os arquivos em frases com mais de 3 palavras e classifica cada uma pelas expressões abaixo.
 
 ```js
-const gov = /\b(ge-ms|attempts?|approv\w*|digest|sha-?256|revision|handoff|advance|actor|replan\w*|retry|cli|contract|orchestrator|verifier|record(ed|s)?|evidence|blocker|phase|workflow|dispatch|delegat\w*|session|developer)\b/i;
+const gov = /\b(gems|attempts?|approv\w*|digest|sha-?256|revision|handoff|advance|actor|replan\w*|retry|cli|contract|orchestrator|verifier|record(ed|s)?|evidence|blocker|phase|workflow|dispatch|delegat\w*|session|developer)\b/i;
 const dom = /\b(script|scene|node|assets?|sprite|tile\w*|signal|physics|input|animation|room|object|prefab|blueprint|gdscript|gml|c#|c\+\+|class|lifecycle|_ready|_process|import\w*|texture|audio|layer|collision|export|resource|editor|uasset|tscn|yyp?|instance|timer|camera|ui|umg|component|godot|unity|unreal|gamemaker)\b/i;
 ```
 
 ```shell
-node classify.mjs HEAD '^src/ge-ms/(core|modules)/.*(agent\.yaml|instructions\.md)$'
-node classify.mjs HEAD '^src/ge-ms/engine-profiles/.*agent\.yaml$'
+node classify.mjs 0809196 '^src/gems/(core|modules)/.*(agent\.yaml|instructions\.md)$'
+node classify.mjs 0809196 '^src/gems/engine-profiles/.*agent\.yaml$'
 node classify.mjs aacb139 '^src/modules/engines/.*agent\.yaml$'
 ```

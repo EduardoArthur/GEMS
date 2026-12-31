@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { coverageReport, destinationAnnotations, sourceSymbols } from '../../src/ge-ms/coverage.js';
+import { coverageReport, destinationAnnotations, sourceSymbols } from '../../src/ge-ms/content/coverage.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 
 test('lists source functions and events and matches src: annotations in the destination', async () => {

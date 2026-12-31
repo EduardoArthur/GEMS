@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { agreement, analysisMarkdown, analyze, extractFailures, parseCsv, writeMatrix } from '../../research/harness/lib/analyze.js';
+import { agreement, analysisMarkdown, analyze, extractFailures, parseCsv } from '../../research/harness/lib/analyze.js';
 import { findRuns, toCsv } from '../../research/harness/lib/report.js';
 import { withSandbox } from '../helpers/sandbox.js';
 
@@ -105,24 +105,6 @@ test('reads oracle agreement and campaign order from the run folders', async () 
     assert.deepEqual([first.oracle_agreement, first.oracle_field_agreement, first.campaign_order], ['0.5100', '0.9000', '2']);
     assert.equal(rows.find(row => row.run_id === 'F-snake-5').oracle_agreement, '');
   }, 'ge-ms-analyze-oracle');
-});
-
-test('writes one ablation specification per configuration with re-anchored paths', async () => {
-  await withSandbox(async ({ path }) => {
-    await mkdir(join(path, 'experiments', 'matrix'), { recursive: true });
-    const template = join(path, 'experiments', 'scenario.json');
-    await writeFile(template, JSON.stringify({
-      id: 'scenario', label: 'x', game: 'mini', gems: { path: '../..' }, agent: { runtime: 'scripted' }, scripted: { scenario: 'env-failure' },
-      source: { path: 'fixtures/source' }, target: { template: 'fixtures/template' }
-    }));
-    const configs = join(path, 'experiments', 'configs.json');
-    await writeFile(configs, JSON.stringify([{ label: 'A', ref: 'aaa' }, { label: 'B', ref: 'bbb' }]));
-    const files = await writeMatrix(template, configs, join(path, 'experiments', 'matrix'));
-    assert.equal(files.length, 2);
-    const spec = JSON.parse(await readFile(files[1], 'utf8'));
-    assert.deepEqual([spec.id, spec.label, spec.game, spec.gems, spec.source.path, spec.target.template, spec.outputDir],
-      ['scenario-B', 'B', 'mini/env-failure', { ref: 'bbb' }, '../fixtures/source', '../fixtures/template', 'runs']);
-  }, 'ge-ms-matrix');
 });
 
 test('extracts failures for coding and measures agreement between coders', async () => {

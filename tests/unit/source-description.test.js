@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scanSource } from '../../src/ge-ms/content.js';
-import { sourceSymbols } from '../../src/ge-ms/coverage.js';
-import { languages } from '../../src/ge-ms/languages.js';
-import { globToRegExp } from '../../src/ge-ms/project-files.js';
-import { describedAdapter } from '../../src/ge-ms/source-description.js';
+import { scanSource } from '../../src/ge-ms/content/content.js';
+import { sourceSymbols } from '../../src/ge-ms/content/coverage.js';
+import { languages } from '../../src/ge-ms/content/languages.js';
+import { globToRegExp } from '../../src/ge-ms/shared/project-files.js';
+import { describedAdapter } from '../../src/ge-ms/content/source-description.js';
 import { withSandbox, writeFiles } from '../helpers/sandbox.js';
 import { javaDescription, javaSource, unknownDescription, unknownSource } from '../helpers/unknown-source.js';
 

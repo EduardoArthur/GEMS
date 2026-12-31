@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { sha256 } from './project-files.js';
+import { sha256 } from '../shared/project-files.js';
 
 /**
  * Classes of a failed build, test or environment check. Each class has one owner and one route:

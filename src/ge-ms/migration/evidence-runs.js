@@ -1,4 +1,4 @@
-import { publishRecord, recordDirectory } from './output-records.js';
+import { publishRecord, recordDirectory } from '../shared/output-records.js';
 
 export const evidenceRunsDirectory = 'evidence-runs';
 

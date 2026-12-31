@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import zlib from 'node:zlib';
-import { sha256 } from './project-files.js';
+import { sha256 } from '../shared/project-files.js';
 import { hasUsage, totalUsage } from './usage-counters.js';
 
 /**

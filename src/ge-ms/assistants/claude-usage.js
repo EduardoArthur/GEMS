@@ -3,8 +3,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import {
   assignReadings, directoryEntries, parseWindow, readLogEvents, retrospectiveUsage, sessionFromEnvironment, sessionLogPattern, validSession
-} from '../session-logs.js';
-import { counter } from '../usage-counters.js';
+} from '../usage/session-logs.js';
+import { counter } from '../usage/usage-counters.js';
 
 /**
  * Token usage from Claude Code. Each session is a transcript `<config>/projects/<project>/<session>.jsonl`

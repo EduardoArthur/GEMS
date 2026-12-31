@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { readHistory } from './metrics.js';
 import { columns, findRuns, quantile } from './report.js';
 import { bootstrapMedianDifference, cliffsDelta, cohensKappa, fisherExact, holm, mannWhitney, median, wilcoxonSignedRank } from './stats.js';
@@ -79,31 +79,6 @@ export function analysisMarkdown(result) {
   }
   lines.push('', 'Cliff δ is P(treatment > baseline) − P(treatment < baseline). Deterministic runs (the scripted agent) give no variance: read their differences as exact, not as tests.', '');
   return lines.join('\n');
-}
-
-/** One specification per configuration, so the ablation runs each phase's commit with the same game and route. */
-export async function writeMatrix(templateFile, configsFile, outputDirectory) {
-  const template = JSON.parse(await readFile(templateFile, 'utf8'));
-  const configs = JSON.parse(await readFile(configsFile, 'utf8'));
-  // Relative paths in the template are re-anchored to the output folder.
-  const anchor = value => (typeof value === 'string' && !isAbsolute(value) ? relative(outputDirectory, resolve(dirname(templateFile), value)).split(sep).join('/') || '.' : value);
-  template.source = { ...template.source, path: anchor(template.source?.path) };
-  if (template.target?.template) template.target = { ...template.target, template: anchor(template.target.template) };
-  // Every configuration of the matrix writes to the same runs folder, next to its specifications.
-  template.outputDir = 'runs';
-  const written = [];
-  for (const config of configs) {
-    // A scripted scenario is a condition of the experiment: it joins the game in the cell key.
-    const game = template.agent?.runtime === 'scripted' ? `${template.game}/${template.scripted?.scenario ?? 'happy'}` : template.game;
-    const spec = {
-      ...template, id: `${template.id}-${config.label}`, label: config.label, game,
-      description: config.description ?? template.description, gems: { ref: config.ref }
-    };
-    const file = join(outputDirectory, `${spec.id}.json`);
-    await writeFile(file, `${JSON.stringify(spec, null, 2)}\n`);
-    written.push(file);
-  }
-  return written;
 }
 
 const csvCell = value => {

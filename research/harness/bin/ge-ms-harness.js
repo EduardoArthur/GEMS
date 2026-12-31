@@ -2,7 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { Command } from 'commander';
-import { agreement, analysisMarkdown, analyze, extractFailures, writeMatrix } from '../lib/analyze.js';
+import { agreement, analysisMarkdown, analyze, extractFailures } from '../lib/analyze.js';
 import { runSchedule, writeSchedule } from '../lib/campaign.js';
 import { runOracle } from '../lib/oracle.js';
 import { writeReport } from '../lib/report.js';
@@ -28,14 +28,6 @@ program.command('run <spec>')
     const records = await runExperiment(spec, { repetitions: options.repetitions ?? spec.repetitions, prepareOnly: options.prepareOnly });
     const failed = records.filter(record => record.outcome && !record.outcome.completed).length;
     console.log(`${records.length} run(s) in ${resolve(spec.outputDir, spec.id)}; ${failed} did not complete.`);
-  });
-
-program.command('matrix <template> <configs>')
-  .description('Write one specification per configuration (label and GE-MS ref) from a template, for the ablation')
-  .option('-o, --out <dir>', 'Folder for the specifications (default: the template folder)')
-  .action(async (template, configs, options) => {
-    const files = await writeMatrix(resolve(template), resolve(configs), resolve(options.out ?? dirname(resolve(template))));
-    console.log(files.join('\n'));
   });
 
 program.command('schedule <specs...>')
